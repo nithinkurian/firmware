@@ -6,6 +6,20 @@ fw_targets.append('STM32H743N_CUSTR_001')#STM32 H743 Nucleo  Custom RTOS
 fw_targets.append('STM32H743N_FREER_001')#STM32 H743 Nucleo  FreeRTOS
 fw_targets.append('X8664______PTHRE_001')#x86_64 pthread
 
+#DEMO=<name> on the command line selects a startup experiment in main.c
+demos = {
+	'none':           None,
+	'fault_undef':    'DEMO_FAULT_UNDEFINED_INSTRUCTION',
+	'fault_invstate': 'DEMO_FAULT_INVALID_STATE',
+	'fault_div0':     'DEMO_FAULT_DIVIDE_BY_ZERO',
+	'mco2':           'DEMO_MCO2_OUTPUT',
+}
+demo = ARGUMENTS.get('DEMO', 'none')
+if demo not in demos:
+	print('Unknown DEMO=' + demo + ', choose one of: ' + ', '.join(demos))
+	Exit(2)
+demo_define = demos[demo]
+Export('demo_define')
 
 for target in fw_targets:
 	Alias(target, 'build/scons/'+target+'/')
@@ -16,22 +30,9 @@ for target in fw_targets:
 		variant_dir='build/scons/'+target+'/',
 		src_dir='src', duplicate=False)
 
-# Copy helper run script into each variant_dir so CI and users can call it from build tree
-import shutil
-import os
-# Install a single run.sh into build/scons/run.sh using SCons so it's tracked/cleaned
-import SCons.Script
-env = DefaultEnvironment() if 'DefaultEnvironment' in globals() else Environment()
-run_src = File('run.sh')
-run_dst_dir = Dir('build/scons')
-# install will place run.sh into build/scons/run.sh
-installed = env.Install(run_dst_dir, run_src)
-# Ensure installed file is executable (post action so it doesn't create a self-source rule)
-try:
-	env.AddPostAction(installed, SCons.Script.Chmod('$TARGET', 0o755))
-except Exception:
-	# Fallback: attempt to create a command that runs after install
-	env.Command(None, installed, SCons.Script.Chmod('$TARGET', 0o755))
+run_script = Install('build/scons', 'run.sh')
+AddPostAction(run_script, Chmod('$TARGET', 0o755))
+
 Alias('libs', 'build/scons/libs/')
 
 libs = [

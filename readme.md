@@ -1,3 +1,61 @@
+# Quick start
+```sh
+./build.sh                                  # build all targets (toolchain and scons are in tools/)
+./build.sh run X8664______PTHRE_001         # run the PC build, no board needed
+./build.sh openocd                          # terminal 1, board connected
+./build.sh loadsemi STM32H743N_CUSTR_001    # terminal 2, flash; printf output shows in the openocd terminal
+./build.sh debug STM32H743N_FREER_001       # flash and debug in gdb -tui
+./build.sh DEMO=fault_div0                  # build with a startup experiment, see Demos below
+./build.sh help
+```
+
+Targets are named `<Board><Number><Type><OS>`:
+
+| Target | Board | RTOS |
+|---|---|---|
+| `STM32H743N_CUSTR_001` | STM32H743ZI Nucleo | Custom RTOS |
+| `STM32H743N_FREER_001` | STM32H743ZI Nucleo | FreeRTOS |
+| `X8664______PTHRE_001` | PC | pthreads |
+
+Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, plus `.map` and `.list` files and the generated `flash*.gdb` and `debug*.gdb` scripts. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
+
+# Code map
+| Topic | Where |
+|---|---|
+| Application (tasks, queue, timer, semaphore demo) | `src/common/main.c` |
+| RTOS API shared by all backends | `src/os/include/rtos.h` |
+| Custom RTOS scheduler, SysTick, PendSV context switch | `src/os/custom_rtos/task_scheduler.c`, `src/bsp/stm32h743_nucleo/hal_cpu.c` |
+| Custom RTOS queue, notification, timer, semaphore | `src/os/custom_rtos/*.c` |
+| FreeRTOS kernel and wrapper | `src/os/freertos/`, wrapper in `freertos.c` |
+| pthread backend for the PC build | `src/os/x86_pthread/` |
+| Vector table, Reset_Handler, SystemInit | `src/bsp/stm32h743_nucleo/stm32_startup.c` |
+| Linker script and memory map | `src/bsp/stm32h743_nucleo/stm32_ls.ld` |
+| newlib syscalls (`_write`, `_sbrk`) | `src/bsp/stm32h743_nucleo/syscalls.c` |
+| Fault enable and handlers | `src/bsp/stm32h743_nucleo/hal_processor_faults.c` |
+| Fault and clock experiments | `hal_processor_faults_test.c`, `hal_clock_measurement_test.c` |
+| Register-level GPIO and USART drivers | `src/bsp/stm32h743_nucleo/stm32h743xx_*_driver.c` |
+| HAL used by common code (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
+| Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/Environments.py`, `src/**/lib_*.py` |
+| GDB script templates | `src/flash_template.gdb`, `src/debug_template.gdb` |
+
+Notes:
+- [Custom RTOS internals](docs/notes/custom_rtos.md)
+- [Memory map and startup](docs/notes/memory_and_startup.md)
+- [Flashing, debugging and semihosting](docs/notes/flash_debug_semihosting.md)
+
+# Demos
+`./build.sh DEMO=<name>` compiles one experiment into the start of `main()`. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers report through `printf`, so flash the semihosting image (`loadsemi`) to see their output.
+
+| DEMO | What it does |
+|---|---|
+| `none` (default) | Normal firmware |
+| `fault_undef` | Executes `0xFFFFFFFF` written to DTCM at `0x20010000`, UsageFault (undefined instruction) |
+| `fault_invstate` | Jumps to an even address (Thumb bit clear), UsageFault (invalid state) |
+| `fault_div0` | Integer divide by zero with the DIV_0_TRP trap enabled, UsageFault |
+| `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer |
+
+On the PC target these functions are empty stubs.
+
 # 1.Board
 - STM32H743ZI Nucleo
 - PC
@@ -31,7 +89,6 @@
 
 ## 3.1 Build System
 - scons
-- make
 
 ## 3.2 Loading
 - automated loading using gdb
@@ -44,7 +101,6 @@
 - rtos simulator
 - target dll
 - Event driven pc testing
-- make : haerachial make - fix make
 - Emacs + GDB
 - trace support
 - SWV over commandline

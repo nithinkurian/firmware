@@ -1,0 +1,33 @@
+# Memory map and startup (STM32H743ZI)
+
+Code: `src/bsp/stm32h743_nucleo/stm32_ls.ld` and `stm32_startup.c`.
+
+## Memory regions in the linker script
+| Region | Address | Size | Used for |
+|---|---|---|---|
+| ITCM RAM | `0x00000000` | 64K | unused |
+| Flash | `0x08000000` | 2M | `.isr-vector`, `.text`, `.rodata`, `.data` load image |
+| DTCM RAM | `0x20000000` | 128K | custom RTOS stacks (see custom_rtos.md), fault demo writes `0x20010000` |
+| AXI SRAM | `0x24000000` | 512K | `.data`, `.bss`, newlib heap (`_sbrk` starts at `end`), initial MSP `0x24080000` |
+| SRAM1-3 (D2) | `0x30000000` | 288K | unused |
+| SRAM4 (D3) | `0x38000000` | 64K | unused |
+
+Only `FLASH` and `SRAM` (AXI) are used by the sections. The FreeRTOS heap (`heap_4.c`, 22K `configTOTAL_HEAP_SIZE`) is a static array, so it sits in `.bss` in AXI SRAM.
+
+## Vector table
+`uint32_t vectors[]` in `stm32_startup.c`, placed in `.isr-vector` at the start of flash:
+- word 0: initial MSP = `0x24080000` (end of AXI SRAM)
+- word 1: `Reset_Handler`
+- the rest: system exceptions and IRQs, all weak aliases of `Default_Handler` (`while(1)`). Any handler defined elsewhere replaces its alias, for example the fault handlers in `hal_processor_faults.c`, or SysTick and PendSV in the custom RTOS. FreeRTOS maps its port handlers to these names in `FreeRTOSConfig.h`.
+
+## Reset_Handler
+1. `SystemInit()`: enables full access to the FPU (CP10/CP11 in CPACR) and resets the RCC configuration. No PLL is set up, so the core runs on the **64 MHz HSI** (`SystemCoreClock = HSI_CLK`).
+2. Copy `.data` from its flash load address (`_la_data`) to SRAM (`_sdata`..`_edata`).
+3. Zero `.bss` (`_sbss`..`_ebss`).
+4. `__libc_init_array()` runs the newlib/C++ constructors.
+5. `main()`.
+
+## Faults
+`enable_processor_faults()` sets MEMFAULTENA, BUSFAULTENA and USGFAULTENA in SHCSR and DIV_0_TRP in CCR. Without these, everything escalates to HardFault and divide by zero returns 0.
+`UsageFault_Handler` is naked: it passes MSP (the stacked frame) to `UsageFault_Handler_c`, which prints UFSR and the stacked R0-R3, R12, LR, PC and xPSR. Note that it always reads MSP. A fault taken while a custom-RTOS task runs on PSP will dump the wrong stack; checking bit 2 of EXC_RETURN would fix that.
+Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme).

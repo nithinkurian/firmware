@@ -50,13 +50,16 @@ int main(void)
 	//enabling processor faults
 	enable_processor_faults();
 
-	//enable one by one for testing
-	//generate_undefined_instruction_usagefault();
-	//generate_invalid_state_usagefault();
-	//generate_divide_by_zero_usagefault();
-
-	//mcu clock out testing
-	//mco2_output();
+	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
+#if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)
+	generate_undefined_instruction_usagefault();
+#elif defined(DEMO_FAULT_INVALID_STATE)
+	generate_invalid_state_usagefault();
+#elif defined(DEMO_FAULT_DIVIDE_BY_ZERO)
+	generate_divide_by_zero_usagefault();
+#elif defined(DEMO_MCO2_OUTPUT)
+	mco2_output();
+#endif
 
 	//Initialize LED
 	led_init();

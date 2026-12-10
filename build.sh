@@ -3,11 +3,11 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Configuration with sensible defaults; can be overridden via environment
 PYTHON="${PYTHON:-python3}"
 SCONS="${SCONS:-tools/scons/scons-local-4.9.1/scons.py}"
-ARM_GCC_PATH="${ARM_GCC_PATH:-tools/gcc-arm-none-eabi-10.3-2021.10/bin/}"
-ARM_GCC_GDB="${ARM_GCC_GDB:-${ARM_GCC_PATH}arm-none-eabi-gdb}"
 
 arguments=()
 
@@ -31,21 +31,16 @@ Commands:
   analyzer              - run logic analyzer appimage
   help                  - show this message
 
+  openocd, load, loadsemi, debug, debugsemi, run and analyzer are handled by run.sh.
+
+Build options (passed to scons):
+  DEMO=<name>           - startup experiment: none, fault_undef, fault_invstate,
+                          fault_div0, mco2 (see SConstruct)
+
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB
 EOF
 }
-
-# Resolve arm-none-eabi-gdb: prefer given path, fall back to PATH
-if [[ -n "${ARM_GCC_GDB:-}" && -x "$ARM_GCC_GDB" ]]; then
-	: # use as-is
-else
-	if command_exists arm-none-eabi-gdb; then
-		ARM_GCC_GDB="$(command -v arm-none-eabi-gdb)"
-	else
-		ARM_GCC_GDB=""
-	fi
-fi
 
 # Runtime flags with defaults
 VERBOSE=${VERBOSE:-0}
@@ -76,13 +71,11 @@ if command -v getopt >/dev/null 2>&1; then
 				DRY_RUN=1; shift
 				;;
 			-t|--toolchain)
-				ARM_GCC_PATH="$2"
-				# also update default gdb path when toolchain path changed
-				ARM_GCC_GDB="${ARM_GCC_PATH%/}/arm-none-eabi-gdb"
+				export ARM_GCC_PATH="$2"
 				shift 2
 				;;
 			-g|--gdb)
-				ARM_GCC_GDB="$2"
+				export ARM_GCC_GDB="$2"
 				shift 2
 				;;
 			--)
@@ -112,65 +105,8 @@ while [[ $# -gt 0 ]]; do
 			tree build -I tools/ -I reference_project -I docs
 			exit 0
 			;;
-		openocd)
-			command_exists openocd || die "openocd not found"
-			openocd -f board/st_nucleo_h743zi.cfg
-			exit 0
-			;;
-		load)
-			shift
-			target_id="${1:-}"
-			[[ -n "$target_id" ]] || die "load requires a target id"
-			[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash.gdb" "build/scons/$target_id/firmware.elf"
-			exit 0
-			;;
-		loadsemi)
-			shift
-			target_id="${1:-}"
-			[[ -n "$target_id" ]] || die "loadsemi requires a target id"
-			[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash_semi.gdb" "build/scons/$target_id/firmware_semi.elf"
-			exit 0
-			;;
-		debug)
-			shift
-			target_id="${1:-}"
-			[[ -n "$target_id" ]] || die "debug requires a target id"
-			if [[ "$target_id" = "X8664______PTHRE_001" ]]; then
-				command_exists gdb || die "gdb not found"
-				gdb -tui "build/scons/$target_id/firmware.elf"
-			else
-				[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-				"$ARM_GCC_GDB" --command="build/scons/$target_id/debug.gdb" -tui "build/scons/$target_id/firmware.elf"
-			fi
-			exit 0
-			;;
-		debugsemi)
-			shift
-			target_id="${1:-}"
-			[[ -n "$target_id" ]] || die "debugsemi requires a target id"
-			[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-			"$ARM_GCC_GDB" --command="build/scons/$target_id/debug_semi.gdb" -tui "build/scons/$target_id/firmware_semi.elf"
-			exit 0
-			;;
-		run)
-			shift
-			target_id="${1:-}"
-			[[ -n "$target_id" ]] || die "run requires a target id"
-			elf="build/scons/$target_id/firmware.elf"
-			[[ -f "$elf" ]] || die "ELF not found: $elf"
-			if [[ ! -x "$elf" ]]; then
-				echo "Warning: $elf is not executable; attempting to run anyway"
-			fi
-			"$elf"
-			exit 0
-			;;
-		analyzer)
-			app="tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
-			[[ -x "$app" ]] || die "Logic analyzer not found or not executable: $app"
-			"$app"
-			exit 0
+		openocd|load|loadsemi|debug|debugsemi|run|analyzer)
+			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)
 			usage
@@ -185,4 +121,3 @@ done
 
 # Default: pass remaining arguments to scons
 "$PYTHON" "$SCONS" -Q "${arguments[@]:-}"
-

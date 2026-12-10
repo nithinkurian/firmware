@@ -25,8 +25,8 @@ fi
 if [[ -z "${REPO_ROOT:-}" ]]; then
     REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 fi
-PYTHON="${PYTHON:-python3}"
-SCONS="${SCONS:-tools/scons/scons-local-4.9.1/scons.py}"
+# Directory holding the <build_id>/ folders; defaults to where this script is installed (build/scons)
+BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR}"
 ARM_GCC_PATH="${ARM_GCC_PATH:-${REPO_ROOT}/tools/gcc-arm-none-eabi-10.3-2021.10/bin/}"
 ARM_GCC_GDB="${ARM_GCC_GDB:-${ARM_GCC_PATH%/}/arm-none-eabi-gdb}"
 
@@ -68,35 +68,35 @@ case "$action" in
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "load requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-        "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash.gdb" "${SCRIPT_DIR}/${build_id}/firmware.elf"
+        "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash.gdb" "${BUILD_DIR}/${build_id}/firmware.elf"
         ;;
     loadsemi)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "loadsemi requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-        "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash_semi.gdb" "${SCRIPT_DIR}/${build_id}/firmware_semi.elf"
+        "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash_semi.gdb" "${BUILD_DIR}/${build_id}/firmware_semi.elf"
         ;;
     debug)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "debug requires a build id"
         if [[ "$build_id" == "X8664______PTHRE_001" ]]; then
             command_exists gdb || die "gdb not found"
-            gdb -tui "${SCRIPT_DIR}/${build_id}/firmware.elf"
+            gdb -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         else
             [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-            "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/debug.gdb" -tui "${SCRIPT_DIR}/${build_id}/firmware.elf"
+            "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug.gdb" -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         fi
         ;;
     debugsemi)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "debugsemi requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-    "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/debug_semi.gdb" -tui "${SCRIPT_DIR}/${build_id}/firmware_semi.elf"
+        "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug_semi.gdb" -tui "${BUILD_DIR}/${build_id}/firmware_semi.elf"
         ;;
     run)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "run requires a build id"
-    elf="${SCRIPT_DIR}/${build_id}/firmware.elf"
+        elf="${BUILD_DIR}/${build_id}/firmware.elf"
         [[ -f "$elf" ]] || die "ELF not found: $elf"
         if [[ ! -x "$elf" ]]; then
             echo "Warning: $elf is not executable; attempting to run anyway"
@@ -104,7 +104,7 @@ case "$action" in
         "$elf"
         ;;
     analyzer)
-    app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
+        app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
         [[ -x "$app" ]] || die "Logic analyzer not found or not executable: $app"
         "$app"
         ;;

@@ -1,0 +1,34 @@
+# Flashing, debugging and semihosting
+
+## Flow
+1. `./build.sh openocd`: starts OpenOCD with its built-in `board/st_nucleo_h743zi.cfg` (ST-LINK on the Nucleo). GDB server on `localhost:3333`.
+2. `./build.sh load <target>` or `loadsemi <target>`: runs `arm-none-eabi-gdb --command=build/scons/<target>/flash*.gdb <elf>`.
+3. `./build.sh debug <target>` or `debugsemi <target>`: same, but stays in `gdb -tui`. The script leaves the target running; press Ctrl-C to halt.
+
+All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_DIR=build/scons`, and `build/scons/run.sh` (installed by the build) can be used directly from any directory.
+GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to `arm-none-eabi-gdb` on `PATH`. Override it with `ARM_GCC_GDB`, or with `build.sh -g <gdb>` / `-t <toolchain bin dir>`.
+
+## Generated GDB scripts
+Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_STM32H743N_*.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise.
+```
+target remote localhost:3333
+monitor reset init
+load                         # GDB sends the ELF it was started with; OpenOCD erases and programs flash
+monitor arm semihosting enable   # _semi only
+monitor reset halt
+monitor resume
+monitor exit                 # flash scripts only: also stops OpenOCD
+detach
+quit
+```
+`load` is used instead of `monitor flash write_image erase <path>` because OpenOCD resolves that path against its own working directory, so loading would break whenever OpenOCD was started outside the repo root.
+
+## Where output goes
+| Build | `printf` | `serial_transmit` |
+|---|---|---|
+| `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | Discarded: `_write` calls `__io_putchar`, a weak symbol that is never defined, so the linker turns the call into a no-op | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
+| `firmware_semi.elf` (`--specs=rdimon.specs`) | Semihosting: appears in the **OpenOCD** terminal | USART3 as above |
+
+To get `printf` onto the UART in the normal build, define `__io_putchar` to call `hal_usart3_transmit`.
+
+A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first `printf`. The x86 build prints straight to stdout; `initialise_monitor_handles()` is an empty stub there.
