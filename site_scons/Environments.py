@@ -21,6 +21,7 @@ def get_stm32_env():
 	env.Append(LINKFLAGS='-mcpu=cortex-m7') #cortex-m7
 	env.Append(LINKFLAGS='-mthumb') #thumb instruction set
 	env.Append(LINKFLAGS='-mfloat-abi=hard') #use hardware floating point
+	env.Append(LINKFLAGS='-Wl,--build-id') #image hash, printed in fault dumps (see stm32_ls.ld)
 	link_libs_as_group(env)
 	return env
 

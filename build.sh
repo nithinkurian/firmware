@@ -28,10 +28,11 @@ Commands:
   debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except pc)
   debugsemi <target_id> - same for firmware_semi.elf  (needs openocd running)
   run <target_id>       - run built ELF on host (pc), no board or openocd
+  decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
   help                  - show this message
 
-  openocd, load, loadsemi, debug, debugsemi, run and analyzer are handled by run.sh.
+  openocd, load, loadsemi, debug, debugsemi, run, decode and analyzer are handled by run.sh.
 
 Targets (listed in SConstruct):
   h7-rtos   STM32H743 Nucleo, custom RTOS
@@ -121,7 +122,7 @@ while [[ $# -gt 0 ]]; do
 			tree build -I tools/ -I reference_project -I docs
 			exit 0
 			;;
-		openocd|load|loadsemi|debug|debugsemi|run|analyzer)
+		openocd|load|loadsemi|debug|debugsemi|run|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)

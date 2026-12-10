@@ -30,4 +30,21 @@ Only `FLASH` and `SRAM` (AXI) are used by the sections. The FreeRTOS heap (`heap
 ## Faults
 `enable_processor_faults()` sets MEMFAULTENA, BUSFAULTENA and USGFAULTENA in SHCSR and DIV_0_TRP in CCR. Without these, everything escalates to HardFault and divide by zero returns 0.
 All four fault handlers share one naked entry (`FAULT_ENTRY` in `hal_processor_faults.c`). It checks EXC_RETURN bit 2 to pick MSP (fault in `main` or a handler) or PSP (fault in an RTOS task), then passes that stacked frame, the fault number and EXC_RETURN to `fault_report`. That logs CFSR/HFSR (with the UsageFault reason and MMFAR/BFAR when valid) and the stacked R0-R3, R12, LR, PC and xPSR, then blinks the red LED forever: 1 blink for HardFault, 2 MemManage, 3 BusFault, 4 UsageFault, then a pause.
+The dump also has a `build=` line, which holds the first 4 bytes of the GNU build ID (`-Wl,--build-id`, placed in flash by `stm32_ls.ld`). Every fault status bit that is set gets its name and a hint (for example `INVPC: invalid EXC_RETURN ... (corrupted stack or saved context)`). A `trace` line lists return addresses found on the stack above the frame. At -O0 that is usually the call chain, though stale values can appear.
+
+To turn the dump into code, copy the `fault` lines from the terminal and run:
+```sh
+./build.sh decode h7-rtos            # paste, then Ctrl-D
+./build.sh decode h7-rtos fault.log  # or from a saved log
+```
+It picks `firmware.elf` or `firmware_semi.elf` by build ID and warns if neither matches, which means the board runs a different build. It then prints the cause lines and, for PC, LR and each trace address, the function, file:line and source line (`arm-none-eabi-addr2line`):
+```text
+  PC    0x08001872  generate_divide_by_zero_usagefault at src/bsp/h7/hal_processor_faults_test.c:54
+          return 10/x;
+  LR    0x0800072d  led_blink_task at src/common/main.c:140
+          generate_divide_by_zero_usagefault();
+```
+With a debugger attached you can do the same by hand: `info symbol 0x08001872` or `list *0x08001872` in GDB.
+For IMPRECISERR the stacked PC is a few instructions after the store that failed. INVPC, UNSTKERR and STKERR usually mean a corrupted or overflowed stack: check for a `stack overflow in task slot` line first.
+
 Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme). `fault_div0_task` faults inside a task, which exercises the PSP path.

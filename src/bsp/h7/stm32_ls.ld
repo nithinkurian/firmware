@@ -35,6 +35,13 @@ SECTIONS
 		. = ALIGN(4);
 		_etext = .;
 	}> FLASH
+	/* GNU build ID (linked with --build-id): a hash of the image, printed in fault dumps so
+	   './build.sh decode' picks the ELF that matches the firmware actually running. */
+	.note.gnu.build-id :
+	{
+		__build_id_start = .;
+		KEEP(*(.note.gnu.build-id))
+	}> FLASH
 	/* Initialised data: runs from SRAM (VMA) but its initial values are stored in flash (LMA, "AT> FLASH").
 	   Reset_Handler copies _la_data.. to _sdata.._edata. */
 	_la_data = LOADADDR(.data);

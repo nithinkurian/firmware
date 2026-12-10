@@ -56,6 +56,8 @@ Actions:
   debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except pc)
   debugsemi <build_id>   - same for firmware_semi.elf  (needs openocd running)
   run <build_id>         - run the host ELF (pc), no board or openocd
+  decode <build_id> [log] - turn a fault dump (pasted, or a log file) into function, file:line and
+                           source text, using the ELF that matches the dump's build ID; no board needed
   analyzer               - run logic analyzer AppImage
 
 Board workflow:
@@ -76,6 +78,97 @@ require_openocd() {
     local listeners
     listeners="$(ss -ltn 2>/dev/null)" || return 0
     grep -q ':3333 ' <<<"$listeners" || die "OpenOCD is not running on localhost:3333. Start it first in another terminal: ./build.sh openocd"
+}
+
+# Binutils next to the ARM gdb (vendored toolchain), else from PATH
+arm_tool() {
+    local tool="${ARM_GCC_PATH%/}/arm-none-eabi-$1"
+    [[ -x "$tool" ]] || tool="$(command -v "arm-none-eabi-$1" || true)"
+    [[ -n "$tool" ]] || die "arm-none-eabi-$1 not found; set ARM_GCC_PATH"
+    echo "$tool"
+}
+
+# Prints "<label> <addr>  <function> at <file>:<line>" and the source line.
+# Return addresses (LR, trace) point after the call, so look up addr-2 to land on the BL itself.
+decode_address() {
+    local elf="$1" label="$2" addr="$3" is_return="$4" addr2line="$5"
+    local value=$((addr))
+    if (( value >= 0xF0000000 )); then
+        printf '  %-5s %s  EXC_RETURN value: the fault hit while returning from an exception\n' "$label" "$addr"
+        return
+    fi
+    local lookup=$(( value & ~1 ))
+    (( is_return )) && lookup=$(( lookup - 2 ))
+    local where
+    where="$("$addr2line" -f -p -C -e "$elf" "$(printf '0x%08x' "$lookup")" | sed 's/ (discriminator [0-9]*)//')"
+    printf '  %-5s %s  %s\n' "$label" "$addr" "${where//${REPO_ROOT}\//}"
+
+    local file_line="${where##* at }" file line
+    file="${file_line%:*}"
+    line="${file_line##*:}"
+    [[ -f "$file" ]] || file="${REPO_ROOT}/${file}"
+    if [[ -f "$file" && "$line" =~ ^[0-9]+$ ]]; then
+        printf '          %s\n' "$(sed -n "${line}{s/^[[:space:]]*//;p;}" "$file")"
+    fi
+}
+
+# Reads a fault dump (file argument or stdin), picks the ELF whose build ID matches the "build=" line,
+# and decodes PC, LR and the trace addresses to function, file:line and source text.
+decode_fault() {
+    local build_id="$1" input="${2:-}"
+    local dir="${BUILD_DIR}/${build_id}"
+    [[ -d "$dir" ]] || die "no build output for '${build_id}' in ${BUILD_DIR}"
+    local addr2line readelf
+    addr2line="$(arm_tool addr2line)"
+    readelf="$(arm_tool readelf)"
+
+    local log
+    if [[ -n "$input" ]]; then
+        log="$(cat -- "$input")"
+    else
+        [[ -t 0 ]] && echo "Paste the fault lines from the serial/openocd terminal, then press Ctrl-D:" >&2
+        log="$(cat)"
+    fi
+    # drop ANSI colours and CR
+    log="$(sed 's/\x1b\[[0-9;]*m//g; s/\r$//' <<<"$log")"
+    grep -q 'fault' <<<"$log" || die "no 'fault' lines in the input"
+
+    local want elf="" candidate
+    want="$(grep -oE 'build=[0-9a-f]{8}' <<<"$log" | tail -n 1 | cut -d= -f2 || true)"
+    for candidate in "${dir}/firmware.elf" "${dir}/firmware_semi.elf"; do
+        [[ -f "$candidate" && -n "$want" ]] || continue
+        if "$readelf" -n "$candidate" | grep -q "Build ID: ${want}"; then
+            elf="$candidate"
+        fi
+    done
+    if [[ -z "$elf" ]]; then
+        elf="${dir}/firmware.elf"
+        if [[ -n "$want" ]]; then
+            echo "WARNING: no ELF in ${dir} has build ${want}; the board runs a different build. Rebuild/reflash, or the lines below are wrong." >&2
+        else
+            echo "WARNING: no build= line in the input, assuming ${elf}" >&2
+        fi
+    fi
+    echo "ELF: ${elf}"
+    echo
+    echo "Cause:"
+    grep -E 'fault +: ' <<<"$log" | sed -E 's/^.*fault +: //' | grep -vE '^ *(R0|R12|trace|build)=?' | sed 's/^ */  /'
+    echo
+    echo "Code:"
+    local pc lr addr
+    pc="$(grep -oE 'PC=0x[0-9a-fA-F]+' <<<"$log" | tail -n 1 | cut -d= -f2 || true)"
+    lr="$(grep -oE 'LR=0x[0-9a-fA-F]+' <<<"$log" | tail -n 1 | cut -d= -f2 || true)"
+    [[ -n "$pc" ]] && decode_address "$elf" "PC" "$pc" 0 "$addr2line"
+    [[ -n "$lr" ]] && decode_address "$elf" "LR" "$lr" 1 "$addr2line"
+    local trace
+    trace="$(grep -E 'fault +: +trace' <<<"$log" | tail -n 1 | grep -oE '0x[0-9a-fA-F]{8}' || true)"
+    if [[ -n "$trace" ]]; then
+        echo
+        echo "Possible call chain (return addresses found on the stack, innermost first):"
+        while IFS= read -r addr; do
+            decode_address "$elf" "<-" "$addr" 1 "$addr2line"
+        done <<<"$trace"
+    fi
 }
 
 if [[ $# -lt 1 ]]; then
@@ -131,6 +224,11 @@ case "$action" in
             echo "Warning: $elf is not executable; attempting to run anyway"
         fi
         "$elf"
+        ;;
+    decode)
+        build_id="${1:-}"
+        [[ -n "$build_id" ]] || die "decode requires a build id"
+        decode_fault "$build_id" "${2:-}"
         ;;
     analyzer)
         app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
