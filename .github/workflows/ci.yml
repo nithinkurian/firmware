@@ -25,6 +25,9 @@ jobs:
       - name: Shellcheck test script
         run: shellcheck test/lint_scripts.sh
 
+      - name: UART tool tests (pseudo-terminal, no board)
+        run: python3 test/test_uart_tool.py
+
   build:
     name: Build (scons)
     runs-on: ubuntu-latest

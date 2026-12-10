@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Tests scripts/uart.py without a board: a pseudo-terminal stands in for the ST-LINK port."""
+
+import os
+import pty
+import subprocess
+import sys
+import time
+import unittest
+
+TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts', 'uart.py')
+
+BOOT = [
+	'\x1b[0m00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15)\x1b[0m\r',
+	'00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK)\r',
+	'00:00:10.008 I timer  : sending "Welcome to queue" (16 bytes)\r',
+	'00:00:10.014 I rx     : got "Welcome to queue" (16 bytes)\r',
+]
+FAULT = [
+	'\x1b[1;31m00:00:00.004 E fault  : UsageFault CFSR=0x02000000 HFSR=0x00000000\x1b[0m\r',
+	'00:00:00.004 E fault  :   DIVBYZERO: integer divide by zero with CCR.DIV_0_TRP set\r',
+]
+
+
+def run_tool(lines, *args, delay=0.3):
+	"""Starts the tool on the pty slave, writes lines to the master, returns (exit code, stdout)."""
+	master, slave = pty.openpty()
+	slave_path = os.ttyname(slave)
+	tool = subprocess.Popen([sys.executable, TOOL, '--port', slave_path, '--no-log', *args],
+							stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+	time.sleep(delay)	#let it open and flush the port
+	for line in lines:
+		os.write(master, (line + '\n').encode())
+		time.sleep(0.02)
+	try:
+		output, _ = tool.communicate(timeout=15)
+	finally:
+		os.close(master)
+		os.close(slave)
+	return tool.returncode, output
+
+
+class UartToolTest(unittest.TestCase):
+	def test_expect_in_order_passes(self):
+		code, output = run_tool(BOOT, '--expect', r'boot .*build=', '--expect', r'rx +: got')
+		self.assertEqual(code, 0, output)
+		self.assertIn('PASS', output)
+
+	def test_missing_expect_times_out(self):
+		code, output = run_tool(BOOT, '--expect', 'never printed', '--timeout', '1.5')
+		self.assertEqual(code, 1, output)
+		self.assertIn('TIMEOUT', output)
+
+	def test_error_line_fails(self):
+		code, output = run_tool(BOOT[:2] + FAULT, '--expect', r'rx +: got', '--timeout', '5')
+		self.assertEqual(code, 2, output)
+		self.assertIn('FAIL on line', output)
+
+	def test_allow_errors_for_fault_demos(self):
+		code, output = run_tool(BOOT[:2] + FAULT, '--expect', 'UsageFault', '--expect', 'DIVBYZERO',
+								'--allow-errors', '--timeout', '5')
+		self.assertEqual(code, 0, output)
+
+	def test_fail_pattern(self):
+		code, output = run_tool(BOOT, '--expect', r'rx +: got', '--fail', 'sending')
+		self.assertEqual(code, 2, output)
+
+	def test_colours_stripped_on_request(self):
+		code, output = run_tool(BOOT, '--expect', r'boot', '--no-colour')
+		self.assertEqual(code, 0, output)
+		self.assertNotIn('\x1b[', output)
+
+
+if __name__ == '__main__':
+	unittest.main(verbosity=2)

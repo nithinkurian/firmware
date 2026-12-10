@@ -4,6 +4,7 @@
 #include "led.h"
 #include "serial.h"
 #include "log.h"
+#include "hal_board.h"
 #include "hal_processor_faults.h"
 #include "hal_processor_faults_test.h" //just for testing
 #include "rtos.h"
@@ -66,10 +67,11 @@ int main(void)
 	//Initialize USART
 	serial_init();
 
-	//Raw driver write, kept as a check of the USART path without printf/log
-	uint8_t msg[] = "Serial Init...\r\n";
-	serial_transmit(msg,strlen((char *)msg));
-	LOG_INF("main", "%s starting", get_rtos_name());
+	//Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
+	//and why it started; an unexpected watchdog or brown-out reset shows up here
+	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
+			hal_build_id(), GIT_REV, __DATE__, __TIME__);
+	LOG_INF("boot", "reset cause: %s", hal_reset_cause());
 
 	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
 #if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)

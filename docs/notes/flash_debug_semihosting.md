@@ -33,6 +33,6 @@ quit
 Output before `serial_init()` is dropped in the normal build; the lamp test covers that window.
 `hal_usart_transmit` copies each buffer into a 1 KB ring in one go (interrupts off for a few microseconds) and `USART3_IRQHandler` sends it byte by byte. Lines from different tasks therefore never mix, which they did when every byte was sent by polling and a 1 ms tick could switch tasks mid-line. In handler mode or with interrupts masked (fault handlers, PendSV, critical sections) it drains the ring and sends by polling, so fault dumps still come out in order.
 The semihosting image doesn't need this: the core is halted for each semihosting call, so a line can't be interrupted.
-Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`, and raw `serial_transmit` strings carry their own; serial terminals need the CR to return to column 0. Open the port with `screen /dev/ttyACM0 115200` or similar.
+Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`, and raw `serial_transmit` strings carry their own; serial terminals need the CR to return to column 0. Open the port with `./build.sh uart` (logs and checks output, see the readme), gtkterm, or `screen /dev/ttyACM0 115200`.
 
 A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first log line. The x86 build writes straight to stdout; `initialise_monitor_handles()` is an empty stub there.

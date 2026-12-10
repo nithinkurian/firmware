@@ -1,3 +1,4 @@
+import subprocess
 import sys
 
 #(target name, board, os): the board is src/bsp/<board>, the OS is src/os/<os>,
@@ -36,6 +37,12 @@ colour = ARGUMENTS.get('COLOUR', '1')
 common_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
 if demos[demo]:
 	common_defines.append(demos[demo])
+#Git revision for the boot banner; "-dirty" means uncommitted changes were built
+try:
+	git_rev = subprocess.check_output(['git', 'describe', '--always', '--dirty'], stderr=subprocess.DEVNULL, text=True).strip()
+except (OSError, subprocess.CalledProcessError):
+	git_rev = 'unknown'
+common_defines.append('GIT_REV=\\"' + git_rev + '\\"')
 Export('common_defines')
 
 for target_name, board, os_name in fw_targets:

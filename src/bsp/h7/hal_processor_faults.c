@@ -2,6 +2,7 @@
 #include "cortexm7.h"
 #include "led.h"
 #include "log.h"
+#include "hal_board.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
@@ -38,9 +39,8 @@
 #define TRACE_MAX		8
 #define TRACE_SCAN_WORDS	256
 
-//Linker symbols: end of code in flash, and the GNU build ID note (linked with --build-id)
+//Linker symbol: end of code in flash
 extern const uint32_t _etext;
-extern const uint8_t __build_id_start[];
 
 //MemManage, BusFault and UsageFault are disabled after reset, so these faults escalate to HardFault.
 //Enabling them in SHCSR gives each its own handler and status bits in CFSR.
@@ -119,13 +119,6 @@ static bool is_code_address(uint32_t value)
 	return (value >= FLASH_START) && (value < (uint32_t)&_etext);
 }
 
-//First 4 bytes of the build ID hash. Note layout: namesz, descsz, type, "GNU\0", then the hash.
-static void log_build_id(void)
-{
-	const uint8_t *hash = __build_id_start + 16;
-	LOG_ERR("fault", "  build=%02x%02x%02x%02x", hash[0], hash[1], hash[2], hash[3]);
-}
-
 static void log_cfsr_bits(uint32_t cfsr)
 {
 	for(uint32_t i = 0; i < sizeof(cfsr_bits)/sizeof(cfsr_bits[0]); i++)
@@ -176,7 +169,7 @@ void fault_report(uint32_t *frame, uint32_t fault, uint32_t exc_return)
 	uint32_t hfsr = SCB->HFSR;
 
 	LOG_ERR("fault", "%s CFSR=0x%08lx HFSR=0x%08lx", fault_name[fault], cfsr, hfsr);
-	log_build_id();
+	LOG_ERR("fault", "  build=%08lx", hal_build_id());
 	log_cfsr_bits(cfsr);
 	if(hfsr & HFSR_FORCED)
 	{

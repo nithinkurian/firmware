@@ -1,0 +1,51 @@
+#include "hal_board.h"
+#include "stm32h743xx.h"
+#include <stdbool.h>
+#include <stddef.h>
+
+//GNU build ID note placed in flash by stm32_ls.ld: namesz, descsz, type, "GNU\0", then the hash
+extern const uint8_t __build_id_start[];
+
+//RCC_RSR (RM0433 8.7.40). Several flags can be set together (a power-on also sets PINRSTF and
+//BORRSTF), so they are checked from the most specific cause to the most general.
+#define RCC_RSR_RMVF		(1U << 16)	//write 1: clear all reset flags
+#define RCC_RSR_BORRSTF		(1U << 21)
+#define RCC_RSR_PINRSTF		(1U << 22)
+#define RCC_RSR_PORRSTF		(1U << 23)
+#define RCC_RSR_SFTRSTF		(1U << 24)
+#define RCC_RSR_IWDG1RSTF	(1U << 26)
+#define RCC_RSR_WWDG1RSTF	(1U << 28)
+#define RCC_RSR_LPWRRSTF	(1U << 30)
+
+const char * hal_board_name(void)
+{
+	return "h7";
+}
+
+uint32_t hal_build_id(void)
+{
+	const uint8_t *hash = __build_id_start + 16;
+	return ((uint32_t)hash[0] << 24) | ((uint32_t)hash[1] << 16) | ((uint32_t)hash[2] << 8) | hash[3];
+}
+
+const char * hal_reset_cause(void)
+{
+	static const char *cause = NULL;
+	if(cause != NULL)
+	{
+		return cause;
+	}
+
+	uint32_t rsr = RCC->RSR;
+	if(rsr & RCC_RSR_PORRSTF)        cause = "power-on";
+	else if(rsr & RCC_RSR_BORRSTF)   cause = "brown-out (supply dipped)";
+	else if(rsr & RCC_RSR_IWDG1RSTF) cause = "independent watchdog (IWDG1)";
+	else if(rsr & RCC_RSR_WWDG1RSTF) cause = "window watchdog (WWDG1)";
+	else if(rsr & RCC_RSR_LPWRRSTF)  cause = "low-power mode entry error";
+	else if(rsr & RCC_RSR_SFTRSTF)   cause = "software reset (SYSRESETREQ: debugger reset or NVIC_SystemReset)";
+	else if(rsr & RCC_RSR_PINRSTF)   cause = "NRST pin (reset button or ST-LINK)";
+	else                             cause = "unknown";
+
+	RCC->RSR |= RCC_RSR_RMVF;
+	return cause;
+}

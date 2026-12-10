@@ -28,11 +28,12 @@ Commands:
   debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except pc)
   debugsemi <target_id> - same for firmware_semi.elf  (needs openocd running)
   run <target_id>       - run built ELF on host (pc), no board or openocd
+  uart [options]        - serial console: log to build/logs/, --expect checks, --decode <target_id>
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
   help                  - show this message
 
-  openocd, load, loadsemi, debug, debugsemi, run, decode and analyzer are handled by run.sh.
+  openocd, load, loadsemi, debug, debugsemi, run, uart, decode and analyzer are handled by run.sh.
 
 Targets (listed in SConstruct):
   h7-rtos   STM32H743 Nucleo, custom RTOS
@@ -66,7 +67,8 @@ DRY_RUN=${DRY_RUN:-0}
 # Parse options (short and long) using getopt. Supported options:
 # -h|--help, -c|--clean, -v|--verbose, -n|--dry-run, -t|--toolchain <path>, -g|--gdb <path>
 if command -v getopt >/dev/null 2>&1; then
-	PARSED=$(getopt -o hcvnt:g: -l help,clean,verbose,dry-run,toolchain:,gdb: -- "$@") || {
+	# "+": stop at the first command, so arguments of delegated actions (uart --port ...) pass through
+	PARSED=$(getopt -o +hcvnt:g: -l help,clean,verbose,dry-run,toolchain:,gdb: -- "$@") || {
 		usage
 		exit 2
 	}
@@ -122,7 +124,7 @@ while [[ $# -gt 0 ]]; do
 			tree build -I tools/ -I reference_project -I docs
 			exit 0
 			;;
-		openocd|load|loadsemi|debug|debugsemi|run|decode|analyzer)
+		openocd|load|loadsemi|debug|debugsemi|run|uart|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)

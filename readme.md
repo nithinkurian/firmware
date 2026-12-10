@@ -5,6 +5,7 @@
 ./build.sh openocd            # terminal 1, board connected
 ./build.sh loadsemi h7-rtos   # terminal 2, flash; printf output shows in the openocd terminal
 ./build.sh debug h7-free      # flash and debug in gdb -tui
+./build.sh uart               # serial console on the ST-LINK port, logged to build/logs/
 ./build.sh DEMO=fault_div0    # build with a startup experiment, see Demos below
 ./build.sh help
 ```
@@ -59,12 +60,24 @@ Notes:
 On the PC target these functions are empty stubs.
 
 # Logs and LEDs
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message.
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, and why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`).
 ```text
+00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
+00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK)
 00:00:10.008 I timer  : sending "Welcome to queue" (16 bytes)
 00:00:10.014 I rx     : got "Welcome to queue" (16 bytes)
 ```
 Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
+
+## UART tool
+`./build.sh uart` (`scripts/uart.py`, plain Python, no pyserial) finds the ST-LINK port, shows the output with colours and writes a clean copy with PC timestamps to `build/logs/`. Close gtkterm first: two programs on one port each get part of the bytes.
+```sh
+./build.sh uart                                              # monitor, Ctrl-C to stop
+./build.sh uart --expect 'boot .*build=' --expect 'rx +: got' # PASS once both appear in order, else exit 1 after 30 s
+./build.sh uart --decode h7-rtos                             # decode fault dumps as they arrive
+./build.sh uart --decode h7-rtos --allow-errors --expect 'UsageFault'   # check a DEMO=fault_* build
+```
+With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is given. `--fail REGEX` adds more failure patterns. `--port -` reads stdin, for example OpenOCD's semihosting output. `test/test_uart_tool.py` tests the tool on a pseudo-terminal and runs in CI.
 
 | LED | Meaning |
 |---|---|

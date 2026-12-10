@@ -56,6 +56,8 @@ Actions:
   debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except pc)
   debugsemi <build_id>   - same for firmware_semi.elf  (needs openocd running)
   run <build_id>         - run the host ELF (pc), no board or openocd
+  uart [options]         - serial console: show, log (build/logs/), --expect checks, --decode <build_id>;
+                           see '$(basename "$0") uart --help'. Close gtkterm first
   decode <build_id> [log] - turn a fault dump (pasted, or a log file) into function, file:line and
                            source text, using the ELF that matches the dump's build ID; no board needed
   analyzer               - run logic analyzer AppImage
@@ -94,7 +96,7 @@ decode_address() {
     local elf="$1" label="$2" addr="$3" is_return="$4" addr2line="$5"
     local value=$((addr))
     if (( value >= 0xF0000000 )); then
-        printf '  %-5s %s  EXC_RETURN value: the fault hit while returning from an exception\n' "$label" "$addr"
+        printf '  %-5s %s  EXC_RETURN value: the interrupted code was an exception handler (LR still held its EXC_RETURN)\n' "$label" "$addr"
         return
     fi
     local lookup=$(( value & ~1 ))
@@ -224,6 +226,12 @@ case "$action" in
             echo "Warning: $elf is not executable; attempting to run anyway"
         fi
         "$elf"
+        ;;
+    uart)
+        tool="${REPO_ROOT}/scripts/uart.py"
+        [[ -f "$tool" ]] || die "UART tool not found: $tool"
+        command_exists python3 || die "python3 not found"
+        exec python3 "$tool" "$@"
         ;;
     decode)
         build_id="${1:-}"
