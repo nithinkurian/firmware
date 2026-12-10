@@ -1,0 +1,34 @@
+/*
+ * The PC has no Cortex-M faults, clock outputs or FPU register file to check: every demo is skipped
+ * except the FPU one, which still exercises the task switching with a float across a delay.
+ */
+
+#include "hal_demo.h"
+#include "rtos.h"
+
+bool hal_demo_fault_undefined_instruction(void)
+{
+	return false;
+}
+
+bool hal_demo_fault_invalid_state(void)
+{
+	return false;
+}
+
+bool hal_demo_fault_divide_by_zero(void)
+{
+	return false;
+}
+
+bool hal_demo_mco2_output(void)
+{
+	return false;
+}
+
+bool hal_demo_fpu_check(float value)
+{
+	volatile float held = value;
+	rtos_delay_ms(1);
+	return held == value;
+}

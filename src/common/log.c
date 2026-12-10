@@ -70,7 +70,9 @@ void log_write(int level, const char *tag, const char *format, ...)
 
 	memcpy(line + length, LINE_END, end_length);
 	length += end_length;
-	write(STDOUT_FILENO, line, length);
+	//Nowhere to report a failed write to
+	ssize_t written = write(STDOUT_FILENO, line, length);
+	(void)written;
 
 	if(level == LOG_LEVEL_ERR)
 	{

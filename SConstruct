@@ -11,7 +11,7 @@ fw_targets = [
 	('pc',      'pc', 'pthread'),
 ]
 
-#DEMO=<name> on the command line selects a startup experiment in main.c
+#DEMO=<name> on the command line selects an experiment in src/common/demo.c
 demos = {
 	'none':           None,
 	'fault_undef':    'DEMO_FAULT_UNDEFINED_INSTRUCTION',
@@ -32,11 +32,17 @@ if log not in log_levels:
 	print('Unknown LOG=' + log + ', choose one of: ' + ', '.join(log_levels))
 	Exit(2)
 colour = ARGUMENTS.get('COLOUR', '1')
+#OPT=0|g|1|2|s, applied in site_scons/Environments.py
+from Environments import opt_levels
+if ARGUMENTS.get('OPT', '0') not in opt_levels:
+	print('Unknown OPT=' + ARGUMENTS.get('OPT') + ', choose one of: ' + ', '.join(opt_levels))
+	Exit(2)
 
 #Defines for the common library only (main.c, log.c)
 common_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
 if demos[demo]:
 	common_defines.append(demos[demo])
+	common_defines.append('DEMO_NAME=\\"' + demo + '\\"')
 #Git revision for the boot banner; "-dirty" means uncommitted changes were built
 try:
 	git_rev = subprocess.check_output(['git', 'describe', '--always', '--dirty'], stderr=subprocess.DEVNULL, text=True).strip()
@@ -44,6 +50,15 @@ except (OSError, subprocess.CalledProcessError):
 	git_rev = 'unknown'
 common_defines.append('GIT_REV=\\"' + git_rev + '\\"')
 Export('common_defines')
+
+#CLOCK=hsi|pll400 selects the board's system clock (src/bsp/h7/hal_clock.c), board libraries only
+clocks = {'hsi': 'CLOCK_HSI', 'pll400': 'CLOCK_PLL400'}
+clock = ARGUMENTS.get('CLOCK', 'hsi')
+if clock not in clocks:
+	print('Unknown CLOCK=' + clock + ', choose one of: ' + ', '.join(clocks))
+	Exit(2)
+bsp_defines = [clocks[clock]]
+Export('bsp_defines')
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')

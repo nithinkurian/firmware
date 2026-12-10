@@ -39,12 +39,12 @@ To turn the dump into code, copy the `fault` lines from the terminal and run:
 ```
 It picks `firmware.elf` or `firmware_semi.elf` by build ID and warns if neither matches, which means the board runs a different build. It then prints the cause lines and, for PC, LR and each trace address, the function, file:line and source line (`arm-none-eabi-addr2line`):
 ```text
-  PC    0x08001872  generate_divide_by_zero_usagefault at src/bsp/h7/hal_processor_faults_test.c:54
-          return 10/x;
-  LR    0x0800072d  led_blink_task at src/common/main.c:140
-          generate_divide_by_zero_usagefault();
+  PC    0x08001d16  hal_demo_fault_divide_by_zero at src/bsp/h7/hal_demo.c:39
+          volatile int result = 10 / divisor;
+  LR    0x08000f07  fault_task at src/common/demo.c:34
+          report(hal_demo_fault_divide_by_zero());
 ```
-With a debugger attached you can do the same by hand: `info symbol 0x08001872` or `list *0x08001872` in GDB.
-For IMPRECISERR the stacked PC is a few instructions after the store that failed. INVPC, UNSTKERR and STKERR usually mean a corrupted or overflowed stack: check for a `stack overflow in task slot` line first.
+With a debugger attached you can do the same by hand: `info symbol 0x08001d16` or `list *0x08001d16` in GDB.
+For IMPRECISERR the stacked PC is a few instructions after the store that failed. INVPC, UNSTKERR and STKERR usually mean a corrupted or overflowed stack: check for a `stack overflow in task` line first.
 
-Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme). `fault_div0_task` faults inside a task, which exercises the PSP path.
+Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme). `fault_div0_task` faults inside a demo task, which exercises the PSP path.

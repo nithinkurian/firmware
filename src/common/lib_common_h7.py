@@ -7,6 +7,7 @@ sources.append('main.c')
 sources.append('led.c')
 sources.append('serial.c')
 sources.append('log.c')
+sources.append('demo.c')
 
 Import('common_defines')
 

@@ -398,7 +398,7 @@ void SystemInit (void)
   /* Reset the RCC clock configuration to the default reset state ------------*/
 
    /* Increasing the CPU frequeny */
-  if(FLASH_LATENCY_DEFAULT  > (*((volatile uint32_t*)0x52002000UL) | FLASH_ACR_LATENCY))
+  if(FLASH_LATENCY_DEFAULT  > (*((volatile uint32_t*)0x52002000UL) & FLASH_ACR_LATENCY))
   //if(FLASH_LATENCY_DEFAULT  > (READ_BIT((FLASH->ACR), FLASH_ACR_LATENCY)))
   {
     /* Program the new number of wait states to the LATENCY bits in the FLASH_ACR register */
@@ -416,7 +416,7 @@ void SystemInit (void)
   RCC->CR &= 0xEAF6ED7FU;
 
    /* Decreasing the number of wait states because of lower CPU frequency */
-  if(FLASH_LATENCY_DEFAULT  < (*((volatile uint32_t*)0x52002000UL) | FLASH_ACR_LATENCY))
+  if(FLASH_LATENCY_DEFAULT  < (*((volatile uint32_t*)0x52002000UL) & FLASH_ACR_LATENCY))
   //if(FLASH_LATENCY_DEFAULT  < (READ_BIT((FLASH->ACR), FLASH_ACR_LATENCY)))
   {
     *((volatile uint32_t*)0x52002000UL) = (*((volatile uint32_t*)0x52002000UL) & (~(FLASH_ACR_LATENCY))) | (FLASH_LATENCY_DEFAULT);

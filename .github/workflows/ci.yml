@@ -22,11 +22,16 @@ jobs:
       - name: Syntax check and shellcheck build.sh, run.sh
         run: bash test/lint_scripts.sh
 
-      - name: Shellcheck test script
-        run: shellcheck test/lint_scripts.sh
+      - name: Shellcheck test scripts
+        run: shellcheck test/lint_scripts.sh test/smoke_pc.sh
 
       - name: UART tool tests (pseudo-terminal, no board)
         run: python3 test/test_uart_tool.py
+
+      - name: Kernel timeout tests (tick wrap-around)
+        run: |
+          gcc -Wall -Wextra -Werror -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o /tmp/test_kernel_timeout
+          /tmp/test_kernel_timeout
 
   build:
     name: Build (scons)
@@ -42,9 +47,19 @@ jobs:
       - name: Run build stage (scons)
         run: ./build.sh
 
+      - name: Smoke test the pc build (boot, queue, notifications, timer)
+        run: bash test/smoke_pc.sh
+
       - name: Upload build artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: scons-build
           path: build/scons
+
+      #After the upload: these builds overwrite build/scons
+      - name: Build options (optimised, PLL clock, a demo)
+        run: |
+          ./build.sh OPT=2
+          ./build.sh CLOCK=pll400
+          ./build.sh DEMO=fpu_tasks

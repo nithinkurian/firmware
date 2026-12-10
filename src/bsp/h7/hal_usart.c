@@ -139,6 +139,15 @@ static void transmit_polled(const uint8_t *buffer, uint32_t length)
     irq_restore(primask);
 }
 
+//Sends whatever is still queued, by polling; for stops where interrupts won't run again
+void hal_usart_flush(void)
+{
+    if(usart3_ready)
+    {
+        transmit_polled(NULL, 0);
+    }
+}
+
 //The board's console UART (USART3 here); common code doesn't need to know which instance it is.
 //Also the target of newlib's _write (syscalls.c), so printf and log_write end up here.
 //Output before hal_usart_init() is dropped. Bytes are sent unchanged.

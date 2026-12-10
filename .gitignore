@@ -10,3 +10,9 @@ src/ReferenceProject/Debug/*
 /tools/scons/scons-local-4.9.1/scons-local-4.9.1/SCons/*/__pycache__/*
 /tools/scons/scons-local-4.9.1/scons-local-4.9.1/SCons/*/*/__pycache__/*
 site_scons/__pycache__/*
+__pycache__/
+
+#STM32CubeIDE workspace state and build output of the reference project
+reference_project/.metadata/
+reference_project/*/Debug/
+reference_project/*/Release/

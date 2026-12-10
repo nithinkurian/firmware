@@ -1,5 +1,14 @@
 import os
 from SCons.Environment import Environment
+from SCons.Script import ARGUMENTS
+
+#OPT=<level> on the command line, the same for every library and target.
+#Default 0: every variable and line is where gdb expects it. g keeps debugging usable with some
+#optimisation; 1, 2 and s (size) show what the compiler does to timing loops and missing volatiles.
+opt_levels = ['0', 'g', '1', '2', 's']
+
+def opt_flag():
+	return '-O' + ARGUMENTS.get('OPT', '0')
 
 def get_stm32_env():
 	env = Environment(ENV={'PATH': os.environ['PATH']}, tools = ['default', 'textfile'])
@@ -12,7 +21,7 @@ def get_stm32_env():
 	env.Append(CFLAGS='-mfloat-abi=hard') #use hardware floating point
 	env.Append(CFLAGS='-std=gnu11') #gnu 11 standard
 	env.Append(CFLAGS='-Wall')
-	env.Append(CFLAGS='-O0') #no optimization
+	env.Append(CFLAGS=opt_flag())
 	env.Append(CFLAGS='-g3')
 	env.Append(CFLAGS='-ggdb')
 
@@ -33,7 +42,8 @@ def link_libs_as_group(env):
 def get_x86_64_env():
 	env = Environment()
 	env.VariantDir('build/scons/', '.', duplicate=0)
-	env.Append(CFLAGS='-O0')
+	env.Append(CFLAGS='-Wall')
+	env.Append(CFLAGS=opt_flag())
 	env.Append(CFLAGS='-g3')
 	env.Append(CFLAGS='-ggdb')
 

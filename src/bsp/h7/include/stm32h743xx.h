@@ -447,7 +447,6 @@ typedef struct
 /*******************************MISC MACROS*********************************/
 //Need to move to RCC headers
 #define HSI_CLK                 64000000U
-#define SYSTICK_TIM_CLK         HSI_CLK
 #define NO_PR_BITS_IMPLEMENTED  4
 
 

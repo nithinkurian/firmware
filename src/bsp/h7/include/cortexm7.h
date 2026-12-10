@@ -1,6 +1,7 @@
 #ifndef CORTEX_M7_H
 #define CORTEX_M7_H
 
+#include <stdint.h>
 #include "common.h"
 
 

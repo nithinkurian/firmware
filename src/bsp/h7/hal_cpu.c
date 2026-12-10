@@ -5,6 +5,7 @@
  */
 
 #include "hal_cpu.h"
+#include "hal_usart.h"
 #include "rtos.h"
 #include "stm32h743xx.h"
 
@@ -47,6 +48,22 @@ void enable_interrupt()
 	}
 }
 
+uint32_t get_interrupt_nesting(void)
+{
+	return critical_nesting;
+}
+
+//The log line that explains the stop may still be in the UART ring: send it by polling,
+//since the TX interrupt can't run any more
+void cpu_halt(void)
+{
+	__asm volatile ("cpsid i" : : : "memory");
+	hal_usart_flush();
+	while(1)
+	{
+	}
+}
+
 //SHPR[n] holds the priority of system handler n+4: SHPR[10] = PendSV (14), SHPR[11] = SysTick (15).
 //Both at the lowest level: they never preempt each other or any peripheral IRQ, so a context
 //switch only happens once all other interrupt work is done.
@@ -56,18 +73,13 @@ void init_scheduler_exception_priorities(void)
 	SCB->SHPR[SHPR_SYSTICK] = LOWEST_EXCEPTION_PRIORITY;
 }
 
-void __disable_irq(void)
-{
-	__asm volatile ("cpsid i" : : : "memory");
-}
-
 //SysTick is a 24-bit down counter in the core. It counts RVR..0, then reloads and raises
-//the SysTick exception, so the period is (RVR + 1) clock cycles.
-//64 MHz HSI / 1000 Hz - 1 = 63999 fits in 24 bits.
+//the SysTick exception, so the period is (RVR + 1) clock cycles of the CPU clock.
+//64 MHz HSI / 1000 Hz - 1 = 63999, 400 MHz PLL / 1000 Hz - 1 = 399999: both fit in 24 bits.
 void init_systick_timer(uint32_t tick_hz)
 {
 	//Systick timer is 24bit
-	uint32_t count_value = (SYSTICK_TIM_CLK/tick_hz) - 1;
+	uint32_t count_value = (SystemCoreClock/tick_hz) - 1;
 
 	//load the value in to SVR
 	WRITE_REG(SYSTICK->RVR,0,count_value,0xFFFFFF);

@@ -1,10 +1,10 @@
 /*
- * Custom RTOS scheduler: round robin, 1 ms tick, preemptive.
+ * Custom RTOS scheduler: fixed priorities, round robin among equal priorities, 1 ms tick, preemptive.
  *
- * - SysTick_Handler: counts ticks, wakes blocked tasks, pends PendSV.
- * - Blocking calls (delay, queue, notification) mark the task blocked and pend PendSV.
+ * - SysTick_Handler: counts ticks, wakes tasks whose wait timed out, pends PendSV.
+ * - Blocking (port_wait, used by the objects in src/os/kernel) marks the task blocked and pends PendSV.
  * - PendSV_Handler: saves the running task's registers on its own stack (PSP),
- *   picks the next ready task, restores its registers and returns into it.
+ *   picks the next task, restores its registers and returns into it.
  *
  * Tasks run in Thread mode on PSP; handlers and the scheduler use MSP.
  * See docs/notes/custom_rtos.md.
@@ -16,54 +16,47 @@
 #include <inttypes.h>
 #include "log.h"
 #include "task_scheduler.h"
-#include "notification.h"
-#include "queue.h"
-#include "software_timer.h"
-
 
 
 static void idle_task(void* parameters); //Idle task
 
 
 __attribute__((naked)) void init_scheduler_stack(uint32_t sched_top_of_stack);
-void init_tasks_stack(void);
-void switch_sp_to_psp(void);
 __attribute__((naked)) void switch_sp_to_psp(void);
 void pend_pendsv();
 uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* parameters));
-void update_global_tick_count(void);
-uint32_t get_tick_count(void);
-void init_idle_task_stack(void);
-void init_timer_manager_stack(void);
-void unblock_tasks(void);
+static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint32_t stack_top, uint32_t stack_size, uint8_t priority);
+static void schedule(void);
 
 
 //Fixed slots: 0 = idle task, 1 = software timer manager, 2.. = tasks from create_task()
+#define IDLE_SLOT	0U
+#define TIMER_SLOT	1U
 TCB_t user_tasks[MAX_TASKS];
-uint32_t g_tick_count = 0;
+volatile uint32_t g_tick_count = 0;
 //Index of the running task. Starts at 1: run_scheduler() runs the timer manager first.
-uint32_t current_task = 1;
+uint32_t current_task = TIMER_SLOT;
 //Top of stack for the next create_task(); stacks are carved downwards from FIRST_STACK_START.
-//Must stay 8-byte aligned (AAPCS), so stack sizes should be multiples of 8.
+//Must stay 8-byte aligned (AAPCS), so stack sizes are multiples of 8.
 uint32_t next_task_start = FIRST_STACK_START;
-uint8_t idle_task_index = 0;
-uint8_t timer_manager_index = 1;
 uint8_t next_task_index = 2;
-uint32_t tick_in_hz = 0;
+static bool scheduler_running = false;
 
-//The lowest words of every task stack hold a known pattern. A task that runs past the end of
-//its stack overwrites them (and then the next task's saved context, which shows up later as a
-//random fault). Checking on every switch-out catches it close to the cause. Several words, because
-//a large local buffer can skip over a single one.
-#define STACK_CANARY		0xDEADBEEFU
+//Every stack is filled with a known word when the task is created. Words still holding it were
+//never used, which gives the high-water mark (get_task_stack_unused). The lowest few must always
+//hold it: a task that runs past the end of its stack overwrites them (and then the next task's
+//saved context, which shows up later as a random fault). Checking them on every switch-out
+//catches it close to the cause. Several words, because a large local buffer can skip over one.
+#define STACK_FILL			0xA5A5A5A5U
 #define STACK_CANARY_WORDS	8
 
-static void set_stack_canary(TCB_t *tcb, uint32_t stack_top, uint32_t stack_size)
+static void paint_stack(TCB_t *tcb, uint32_t stack_top, uint32_t stack_size)
 {
 	tcb->stack_limit = (uint32_t *)(stack_top - stack_size);
-	for(int i = 0; i < STACK_CANARY_WORDS; i++)
+	tcb->stack_size = stack_size;
+	for(uint32_t i = 0; i < stack_size / 4U; i++)
 	{
-		tcb->stack_limit[i] = STACK_CANARY;
+		tcb->stack_limit[i] = STACK_FILL;
 	}
 }
 
@@ -71,7 +64,7 @@ static bool stack_canary_intact(const TCB_t *tcb)
 {
 	for(int i = 0; i < STACK_CANARY_WORDS; i++)
 	{
-		if(tcb->stack_limit[i] != STACK_CANARY)
+		if(tcb->stack_limit[i] != STACK_FILL)
 		{
 			return false;
 		}
@@ -79,8 +72,24 @@ static bool stack_canary_intact(const TCB_t *tcb)
 	return true;
 }
 
+uint32_t get_task_stack_unused(taskhandle_t task)
+{
+	const TCB_t *tcb = task;
+	uint32_t words = 0;
+	while(words < tcb->stack_size / 4U && tcb->stack_limit[words] == STACK_FILL)
+	{
+		words++;
+	}
+	return words * 4U;
+}
 
-void idle_task(void* parameters)
+taskhandle_t get_timer_task(void)
+{
+	return &user_tasks[TIMER_SLOT];
+}
+
+//Never blocks. A WFI here would let the core sleep until the next interrupt (see docs/todo.md).
+static void idle_task(void* parameters)
 {
 	while(1);
 }
@@ -93,12 +102,11 @@ char * get_rtos_name()
 //Never returns. Called from main() on MSP (initial stack from the vector table).
 void run_scheduler()
 {
-	tick_in_hz = TICK_HZ;
 	init_scheduler_exception_priorities();
 
 	//Build the fake initial frames for the two built-in tasks
-	init_idle_task_stack();
-	init_timer_manager_stack();
+	init_task(&user_tasks[IDLE_SLOT], idle_task, "idle", IDLE_STACK_START, SIZE_TASK_STACK, RTOS_PRIORITY_IDLE);
+	init_task(&user_tasks[TIMER_SLOT], timer_manager, "timer", TIMER_STACK_START, SIZE_TASK_STACK, RTOS_PRIORITY_MAX);
 
 	//Handlers get their own stack at the top of DTCM. run_scheduler keeps running after this:
 	//it has no locals and never returns, so the frame it left on the old stack is not used again.
@@ -106,185 +114,138 @@ void run_scheduler()
 
 	//Thread mode now uses PSP = slot 1's stack, so the code below already runs "as" slot 1
 	switch_sp_to_psp();
-	if(user_tasks[1].task_handler == NULL)
-	{
-		LOG_ERR("sched", "no task created before run_scheduler");
-		while(1);
-	}
 
 	//Start the tick last: a PendSV before the switch to PSP would save context to PSP = 0
+	scheduler_running = true;
 	init_systick_timer(TICK_HZ);
 
 	//Slot 1 (timer manager) is started by a plain call, not by an exception return,
 	//so the fake frame built for it is never popped. Every other task starts through PendSV.
-	user_tasks[1].task_handler(NULL);
+	user_tasks[TIMER_SLOT].task_handler(NULL);
 }
 
-//stack_size is in bytes, a multiple of 8. priority is ignored: round robin only.
-//The handle returned is the TCB pointer.
-taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_t priority)
+static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint32_t stack_top, uint32_t stack_size, uint8_t priority)
 {
-	//disable interrupt
-	disable_interrupt();
-	if(next_task_index >= MAX_TASKS)
+	tcb->k.name = name;
+	tcb->k.priority = priority;
+	tcb->k.notify_value = 0;
+	tcb->k.notify_pending = false;
+	tcb->task_handler = task_handler;
+	tcb->current_state = TASK_READY_STATE;
+	tcb->wait_object = NULL;
+	paint_stack(tcb, stack_top, stack_size);
+	tcb->psp_value = task_stack_init(stack_top, task_handler);
+}
+
+//stack_size is in bytes, a multiple of 8. The handle returned is the TCB pointer.
+taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
+{
+	if(stack_size % 8U != 0 || stack_size < MIN_TASK_STACK)
 	{
-		LOG_ERR("sched", "no free task control block, increase MAX_TASKS");
-		while(1);
+		LOG_ERR("sched", "%s: stack size %u must be a multiple of 8 and >= %u", name, (unsigned)stack_size, MIN_TASK_STACK);
+		return NULL;
 	}
-	TCB_t * next_task = &user_tasks[next_task_index];
-	next_task->task_handler = task_handler;
-	next_task->psp_value = next_task_start;
-	next_task->current_state = TASK_READY_STATE;
-	next_task->psp_value=task_stack_init(next_task->psp_value,next_task->task_handler);
-	set_stack_canary(next_task, next_task_start, stack_size);
-
-	next_task_start -= stack_size;
-	next_task_index++;
-
-	//enable interrupt
-	enable_interrupt();
-	return next_task;
-}
-
-void init_idle_task_stack(void)
-{
-	//disable interrupt
-	disable_interrupt();
-	user_tasks[idle_task_index].psp_value = IDLE_STACK_START;
-	user_tasks[idle_task_index].task_handler = idle_task;
-	user_tasks[idle_task_index].current_state = TASK_READY_STATE;
-	user_tasks[idle_task_index].psp_value=task_stack_init(user_tasks[idle_task_index].psp_value,user_tasks[idle_task_index].task_handler);
-	set_stack_canary(&user_tasks[idle_task_index], IDLE_STACK_START, SIZE_TASK_STACK);
-
-	//enable interrupt
-	enable_interrupt();
-}
-
-void init_timer_manager_stack(void)
-{
-
-	//disable interrupt
-	disable_interrupt();
-	user_tasks[timer_manager_index].psp_value = TIMER_STACK_START;
-	user_tasks[timer_manager_index].task_handler = timer_manager;
-	user_tasks[timer_manager_index].current_state = TASK_READY_STATE;
-	user_tasks[timer_manager_index].psp_value=task_stack_init(user_tasks[timer_manager_index].psp_value,user_tasks[timer_manager_index].task_handler);
-	set_stack_canary(&user_tasks[timer_manager_index], TIMER_STACK_START, SIZE_TASK_STACK);
-
-	//enable interrupt
-	enable_interrupt();
-}
-
-
-//Blocking works the same way everywhere: mark the task blocked with a wake-up tick, pend PendSV,
-//and the switch happens when enable_interrupt() clears PRIMASK. The task resumes on the line after
-//enable_interrupt() once unblock_tasks() makes it ready again.
-//The idle task (slot 0) must never block, hence the current_task check.
-void rtos_delay_tick(uint32_t tick_count)
-{
-	//disable interrupt
-	disable_interrupt();
-
-	if(current_task)
+	if(priority > RTOS_PRIORITY_MAX)
 	{
-		user_tasks[current_task].block_count = get_rtos_tick_count() + tick_count;
-		user_tasks[current_task].current_state = TASK_BLOCKED_STATE;
-		schedule();
+		LOG_WRN("sched", "%s: priority %u above RTOS_PRIORITY_MAX, using %u", name, (unsigned)priority, RTOS_PRIORITY_MAX);
+		priority = RTOS_PRIORITY_MAX;
 	}
 
-	//enable interrupt
-	enable_interrupt();
-}
-
-void rtos_delay_ms(uint32_t ms)
-{
-    uint32_t tick_count = tick_in_hz*ms/1000;
-    rtos_delay_tick(tick_count);
-}
-
-//Periodic delay: wakes at previous wake time + ms, not now + ms, so the period doesn't drift
-//with the time the task spent running.
-void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
-{
-    //disable interrupt
+	TCB_t *tcb = NULL;
 	disable_interrupt();
-
-	if(current_task)
+	if(next_task_index < MAX_TASKS && next_task_start - stack_size >= SRAM_START)
 	{
-		user_tasks[current_task].block_count = (*previous_wake_time) + tick_in_hz*ms/1000;
-		user_tasks[current_task].current_state = TASK_BLOCKED_STATE;
-		*previous_wake_time = user_tasks[current_task].block_count;
-		schedule();
+		tcb = &user_tasks[next_task_index];
+		init_task(tcb, task_handler, name, next_task_start, stack_size, priority);
+		next_task_start -= stack_size;
+		next_task_index++;
 	}
-
-	//enable interrupt
 	enable_interrupt();
-}
 
-void rtos_delay_until_absolute(uint32_t absolute_time)
-{
-    //disable interrupt
-	disable_interrupt();
-
-	if(current_task)
+	if(tcb == NULL)
 	{
-		user_tasks[current_task].block_count = absolute_time;
-		user_tasks[current_task].current_state = TASK_BLOCKED_STATE;
-		schedule();
+		LOG_ERR("sched", "%s: no free task slot (MAX_TASKS) or DTCM stack space", name);
 	}
-
-	//enable interrupt
-	enable_interrupt();
+	return tcb;
 }
 
 uint32_t get_rtos_tick_count()
 {
-    return get_tick_count();
+	return g_tick_count;
 }
 
-//Called every tick from SysTick_Handler. There are no wait lists: every blocked task is polled
-//and made ready if its timeout passed, a notification arrived, or the queue it waits on changed.
-//Simple and O(tasks) per tick, fine for a handful of tasks.
-void unblock_tasks(void)
+/*
+ * Port for src/os/kernel (see kernel.h). The critical section is PRIMASK, which also masks
+ * SysTick and PendSV, so nothing can switch tasks or change task states inside it.
+ */
+void port_enter_critical(void)
 {
-	//a timer was created or re-armed: the timer manager must recompute its next expiry
-	if(timer_modified)
+	disable_interrupt();
+}
+
+void port_exit_critical(void)
+{
+	enable_interrupt();
+}
+
+kernel_task_t *port_current_task(void)
+{
+	return scheduler_running ? &user_tasks[current_task].k : NULL;
+}
+
+//Marks the task blocked and pends PendSV. The switch happens in enable_interrupt(), when PRIMASK
+//clears; the task resumes on the next line once SysTick (timeout) or port_wake() made it ready.
+//That only works at nesting depth 1: with an outer critical section still open, PendSV stays masked.
+void port_wait(const void *object, uint32_t ticks)
+{
+	TCB_t *self = &user_tasks[current_task];
+	if(!scheduler_running || current_task == IDLE_SLOT || get_interrupt_nesting() != 1U)
 	{
-		if(user_tasks[timer_manager_index].current_state != TASK_READY_STATE)
+		kernel_fatal("blocking call before run_scheduler, from the idle task, or inside a critical section");
+	}
+	self->wait_object = object;
+	kernel_timeout_start(&self->wait_timeout, get_rtos_tick_count(), ticks);
+	self->current_state = TASK_BLOCKED_STATE;
+	schedule();
+	enable_interrupt();
+	disable_interrupt();
+}
+
+//Readies the waiters; switches at once only if one of them outranks the running task,
+//otherwise it runs when it gets its turn
+void port_wake(const void *object)
+{
+	bool preempt = false;
+	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
+	{
+		TCB_t *tcb = &user_tasks[i];
+		if(tcb->current_state == TASK_BLOCKED_STATE && object != NULL && tcb->wait_object == object)
 		{
-			user_tasks[timer_manager_index].current_state = TASK_READY_STATE;
+			tcb->current_state = TASK_READY_STATE;
+			tcb->wait_object = NULL;
+			if(tcb->k.priority > user_tasks[current_task].k.priority)
+			{
+				preempt = true;
+			}
 		}
 	}
-	for(int i =1; i < next_task_index; i++)
+	if(preempt)
 	{
-		if(user_tasks[i].current_state != TASK_READY_STATE)
-		{
-			if(user_tasks[i].block_count <= get_rtos_tick_count())
-			{
-				user_tasks[i].current_state = TASK_READY_STATE;
-			}
-			else if(user_tasks[i].notification_status == NOTIFICATION_PRESENT)
-			{
-				user_tasks[i].current_state = TASK_READY_STATE;
-			}
-            else if(user_tasks[i].currently_waiting_queue != (uint32_t)NULL)
-            {
-                if(user_tasks[i].queue_waiting_state == WAITING_ON_FULL_QUEUE)
-                {
-                    if(!is_queue_full((queuehandle_t)user_tasks[i].currently_waiting_queue))
-                    {
-                        user_tasks[i].current_state = TASK_READY_STATE;
-                    }
-                }
-                else if(user_tasks[i].queue_waiting_state == WAITING_ON_EMPTY_QUEUE)
-                {
-                    if(!is_queue_empty((queuehandle_t)user_tasks[i].currently_waiting_queue))
-                    {
-                        user_tasks[i].current_state = TASK_READY_STATE;
-                    }
-                }
-            }
+		schedule();
+	}
+}
 
+//Called every tick from SysTick_Handler. There are no timeout lists: every blocked task is polled.
+//O(tasks) per tick, fine for a handful of tasks.
+static void wake_timed_out_tasks(void)
+{
+	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
+	{
+		TCB_t *tcb = &user_tasks[i];
+		if(tcb->current_state == TASK_BLOCKED_STATE && kernel_timeout_left(&tcb->wait_timeout) == 0U)
+		{
+			tcb->current_state = TASK_READY_STATE;
+			tcb->wait_object = NULL;
 		}
 	}
 }
@@ -320,54 +281,47 @@ void save_psp_value(uint32_t current_psp_value)
 	 user_tasks[current_task].psp_value = current_psp_value;
 }
 
-//Round robin: the next ready task after current_task, skipping the idle task (slot 0).
-//Falls back to idle only when no other task is ready. Called from PendSV_Handler.
+//The highest priority ready task. Among equal priorities the search starts after current_task,
+//so they take turns (round robin); the current task is checked last and keeps running only if no
+//other task of its priority is ready. The idle task (slot 0) runs only when nothing else is ready.
+//Called from PendSV_Handler.
 void update_next_task(void)
 {
 	//Runs in PendSV for the task being switched out. log_write falls back to polled UART output in
 	//handler mode, so the message still gets out; the stop leaves the red LED on.
 	if(!stack_canary_intact(&user_tasks[current_task]))
 	{
-		LOG_ERR("sched", "stack overflow in task slot %"PRIu32" (stack bottom %p)", current_task, (void *)user_tasks[current_task].stack_limit);
-		while(1);
+		LOG_ERR("sched", "stack overflow in task %s (stack bottom %p)", user_tasks[current_task].k.name, (void *)user_tasks[current_task].stack_limit);
+		cpu_halt();
 	}
 
-	int state =  TASK_BLOCKED_STATE;
-	for(int i = 0; i < next_task_index; i++)
+	uint32_t next = IDLE_SLOT;
+	for(uint32_t n = 1; n <= next_task_index; n++)
 	{
-		current_task++;
-		current_task %= next_task_index;
-		state = user_tasks[current_task].current_state;
-		if( (state == TASK_READY_STATE) && (current_task != 0))
-			break;
+		uint32_t i = (current_task + n) % next_task_index;
+		if(i == IDLE_SLOT || user_tasks[i].current_state != TASK_READY_STATE)
+		{
+			continue;
+		}
+		if(next == IDLE_SLOT || user_tasks[i].k.priority > user_tasks[next].k.priority)
+		{
+			next = i;
+		}
 	}
-	if(state != TASK_READY_STATE)
-	{
-		current_task = 0;
-	}
+	current_task = next;
 }
 
-void schedule(void)
+static void schedule(void)
 {
 	pend_pendsv();
 }
 
-void update_global_tick_count(void)
-{
-	g_tick_count++;
-}
-
-uint32_t get_tick_count(void)
-{
-	return g_tick_count;
-}
-
-//1 ms tick. Pends PendSV every tick, so tasks of equal state share the CPU in 1 ms slices
-//(time slicing) even if they never block.
+//1 ms tick. Pends PendSV every tick, so ready tasks of the same priority share the CPU in 1 ms
+//slices (time slicing) even if they never block.
 void SysTick_Handler(void)
 {
-	update_global_tick_count();
-	unblock_tasks();
+	g_tick_count++;
+	wake_timed_out_tasks();
 	pend_pendsv();
 }
 
@@ -410,9 +364,4 @@ __attribute__ ((naked)) void PendSV_Handler(void)
 
 	//Returns to the next task with its own EXC_RETURN
 	__asm volatile("BX LR");
-}
-
-TCB_t * get_current_task_tcb()
-{
-    return &user_tasks[current_task];
 }

@@ -1,0 +1,97 @@
+/*
+ * Fixed-size item queue on a ring buffer, also used for semaphores (semaphore.c).
+ * A task that finds the queue full (send) or empty (receive) waits on the queue; every send and
+ * receive wakes the waiters, which then check again.
+ */
+
+#include "kernel.h"
+#include "log.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct
+{
+	uint8_t *buffer;
+	uint32_t length;	//items
+	uint32_t item_size;	//bytes
+	uint32_t head;		//next slot to write
+	uint32_t tail;		//next slot to read
+	uint32_t count;		//items in the queue
+} queue_t;
+
+queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
+{
+	if(queue_length == 0 || item_size == 0)
+	{
+		LOG_ERR("queue", "create: length and item size must be > 0");
+		return NULL;
+	}
+	//newlib malloc; on the board the heap is in AXI SRAM after .bss (_sbrk in syscalls.c)
+	queue_t *queue = malloc(sizeof(queue_t) + queue_length * item_size);
+	if(queue == NULL)
+	{
+		LOG_ERR("queue", "create: out of heap");
+		return NULL;
+	}
+	queue->buffer = (uint8_t *)(queue + 1);
+	queue->length = queue_length;
+	queue->item_size = item_size;
+	queue->head = 0;
+	queue->tail = 0;
+	queue->count = 0;
+	return queue;
+}
+
+bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms)
+{
+	queue_t *queue = handle;
+	if(queue == NULL || data == NULL)
+	{
+		kernel_fatal("send_to_queue: NULL queue or data");
+	}
+	kernel_timeout_t timeout;
+	kernel_timeout_start(&timeout, get_rtos_tick_count(), kernel_ms_to_ticks(ms));
+
+	port_enter_critical();
+	while(queue->count == queue->length)
+	{
+		if(!kernel_wait(queue, &timeout))
+		{
+			port_exit_critical();
+			return false;
+		}
+	}
+	memcpy(queue->buffer + queue->head * queue->item_size, data, queue->item_size);
+	queue->head = (queue->head + 1U) % queue->length;
+	queue->count++;
+	port_wake(queue);
+	port_exit_critical();
+	return true;
+}
+
+bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
+{
+	queue_t *queue = handle;
+	if(queue == NULL || data == NULL)
+	{
+		kernel_fatal("receive_from_queue: NULL queue or data");
+	}
+	kernel_timeout_t timeout;
+	kernel_timeout_start(&timeout, get_rtos_tick_count(), kernel_ms_to_ticks(ms));
+
+	port_enter_critical();
+	while(queue->count == 0)
+	{
+		if(!kernel_wait(queue, &timeout))
+		{
+			port_exit_critical();
+			return false;
+		}
+	}
+	memcpy(data, queue->buffer + queue->tail * queue->item_size, queue->item_size);
+	queue->tail = (queue->tail + 1U) % queue->length;
+	queue->count--;
+	port_wake(queue);
+	port_exit_critical();
+	return true;
+}

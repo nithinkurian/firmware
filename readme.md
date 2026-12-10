@@ -6,7 +6,8 @@
 ./build.sh loadsemi h7-rtos   # terminal 2, flash; printf output shows in the openocd terminal
 ./build.sh debug h7-free      # flash and debug in gdb -tui
 ./build.sh uart               # serial console on the ST-LINK port, logged to build/logs/
-./build.sh DEMO=fault_div0    # build with a startup experiment, see Demos below
+./build.sh DEMO=fault_div0    # build with an experiment, see Demos below
+bash test/smoke_pc.sh         # run the PC build and check its output (also in CI)
 ./build.sh help
 ```
 
@@ -18,34 +19,47 @@ Targets are named `<board>-<os>`, matching `src/bsp/<board>/` and `src/os/<os>/`
 | `h7-free` | `h7`: STM32H743ZI Nucleo-144 | `free`: FreeRTOS |
 | `pc` | `pc`: x86_64 host | `pthread`: pthreads (the only PC OS, so no suffix) |
 
+Build options (not remembered, give them on every build):
+
+| Option | Values | Default |
+|---|---|---|
+| `DEMO=` | experiments, see Demos | `none` |
+| `LOG=` | `err`, `wrn`, `inf`, `dbg` | `inf` |
+| `COLOUR=` | `0` turns ANSI colours off | `1` |
+| `OPT=` | `0`, `g`, `1`, `2`, `s` (`-O<level>` for every library) | `0` |
+| `CLOCK=` | `hsi` (64 MHz), `pll400` (400 MHz from PLL1, not yet run on hardware) | `hsi` |
+
 Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, plus `.map` and `.list` files and the generated `flash*.gdb` and `debug*.gdb` scripts. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
 
 # Code map
 | Topic | Where |
 |---|---|
-| Application (tasks, queue, timer, semaphore demo) | `src/common/main.c` |
+| Application (tasks, queue, timer, semaphore, mutex) | `src/common/main.c` |
+| `DEMO=` experiments | `src/common/demo.c`, board parts in `src/bsp/<board>/hal_demo.c` |
 | RTOS API shared by all backends | `src/os/include/rtos.h` |
+| Queue, semaphore, mutex, notification, delay, timers (custom RTOS and pthread) | `src/os/kernel/`, port in `kernel.h` |
 | Custom RTOS scheduler, SysTick, PendSV context switch | `src/os/rtos/task_scheduler.c`, `src/bsp/h7/hal_cpu.c` |
-| Custom RTOS queue, notification, timer, semaphore | `src/os/rtos/*.c` |
 | FreeRTOS kernel and wrapper | `src/os/free/`, wrapper in `freertos.c` |
-| pthread backend for the PC build | `src/os/pthread/` |
+| pthread port for the PC build | `src/os/pthread/task_scheduler.c` |
+| System clock (HSI or PLL1 400 MHz) | `src/bsp/h7/hal_clock.c` |
 | Vector table, Reset_Handler, SystemInit | `src/bsp/h7/stm32_startup.c` |
 | Linker script and memory map | `src/bsp/h7/stm32_ls.ld` |
 | newlib syscalls (`_write`, `_sbrk`) | `src/bsp/h7/syscalls.c` |
 | Fault enable and handlers | `src/bsp/h7/hal_processor_faults.c` |
-| Fault and clock experiments | `hal_processor_faults_test.c`, `hal_clock_measurement_test.c` |
 | Register-level GPIO and USART drivers | `src/bsp/h7/stm32h743xx_*_driver.c` |
 | HAL used by common code (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
-| Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/Environments.py`, `src/**/lib_*.py` |
+| Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/*.py`, `src/**/lib_*.py` |
+| Tests (no board) | `test/`: script lint, UART tool, kernel timeouts, PC smoke test |
 | GDB script templates | `src/flash_template.gdb`, `src/debug_template.gdb` |
 
 Notes:
 - [Custom RTOS internals](docs/notes/custom_rtos.md)
 - [Memory map and startup](docs/notes/memory_and_startup.md)
 - [Flashing, debugging and semihosting](docs/notes/flash_debug_semihosting.md)
+- [To do](docs/todo.md): planned work (WFI idle, watchdog, UART shell, tools download)
 
 # Demos
-`./build.sh DEMO=<name>` compiles one experiment into `main()`, after the UART is initialised, or into the tasks. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers log CFSR/HFSR and the stacked registers (on the ST-LINK serial port at 115200 with `load`, or in the OpenOCD terminal with `loadsemi`), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. Paste the dump into `./build.sh decode h7-rtos` to get the function, file:line and source line for PC, LR and the call chain (see [memory and startup](docs/notes/memory_and_startup.md#faults)).
+`./build.sh DEMO=<name>` compiles one experiment from `src/common/demo.c`. `main()` calls `demo_start()` after the boot banner: fault demos fire there, the task demos create their own tasks next to the normal application. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers log CFSR/HFSR and the stacked registers (on the ST-LINK serial port at 115200 with `load`, or in the OpenOCD terminal with `loadsemi`), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. Paste the dump into `./build.sh decode h7-rtos` to get the function, file:line and source line for PC, LR and the call chain (see [memory and startup](docs/notes/memory_and_startup.md#faults)).
 
 | DEMO | What it does |
 |---|---|
@@ -53,19 +67,20 @@ Notes:
 | `fault_undef` | Executes `0xFFFFFFFF` written to DTCM at `0x20010000`, UsageFault (undefined instruction) |
 | `fault_invstate` | Jumps to an even address (Thumb bit clear), UsageFault (invalid state) |
 | `fault_div0` | Integer divide by zero with the DIV_0_TRP trap enabled, UsageFault |
-| `fault_div0_task` | Same, inside an RTOS task, so the fault frame is on PSP |
-| `fpu_tasks` | Two tasks hold values in S16 across context switches, prints `FPU ... ok` or `MISMATCH` |
-| `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer |
+| `fault_div0_task` | Same, inside a demo task, so the fault frame is on PSP |
+| `fpu_tasks` | Two demo tasks hold values in S16 across context switches, log every 1000 checks, error on a mismatch |
+| `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer: 8 MHz, or 50 MHz with `CLOCK=pll400` |
 
-On the PC target these functions are empty stubs.
+On the PC target the board demos log "not supported" and are skipped; `fpu_tasks` runs with a plain float.
 
 # Logs and LEDs
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, and why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`).
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s a status line shows the message counters and how many bytes of each task's stack were never used.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
-00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK)
-00:00:10.008 I timer  : sending "Welcome to queue" (16 bytes)
-00:00:10.014 I rx     : got "Welcome to queue" (16 bytes)
+00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: HSI 64 MHz
+00:00:05.008 I timer  : sending "Welcome to queue" (16 bytes)
+00:00:05.009 I status : sent=1 received=0 stack unused (bytes): blink=... notify=... rx=... timer=...
+00:00:05.014 I rx     : got "Welcome to queue" (16 bytes)
 ```
 Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
 
@@ -96,17 +111,17 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 - notification
 - Queue
 - Software timer
-- semaphores
+- semaphores (counting and binary)
+- mutex (no priority inheritance in the custom RTOS)
 - delay
 - delay until
-
-### *2.1.1 Planned*
-- task priority
+- task priorities (custom RTOS and FreeRTOS)
+- stack high-water marks and overflow canary
 
 ## 2.2 Supported RTOSes
 - Custom RTOS
 - FreeRTOS
-- x86 pthread
+- pthread (PC)
 
 ### *2.2.1 Planned*
 - μC/OS-III
@@ -127,7 +142,6 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 - Loading and debugging using gdb
 
 ## *3.4 Planned*
-- PC test
 - rtos simulator
 - target dll
 - Event driven pc testing
@@ -136,7 +150,6 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 - SWV over commandline
 - debugging using IDE
 - named pipe for hal simulation.
-- Testing source to seperate place
 
 
 # 4. Firmware Features
@@ -148,7 +161,6 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 ## *4.2 Planned*
 - bootloader over UART,USB, SPI, I2C
 - Serial Protocol for communication to PC
-- Need to improve x86 tick interval to ms
 - C++
 
 
@@ -179,7 +191,10 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 - BinaryFlasher PC tool for flashing over boot loader
 
 # 7. CI-CD
-TBD
+GitHub Actions (`.github/workflows/ci.yml`):
+- Lint: shellcheck, UART tool tests, kernel timeout tests.
+- Build: all targets, then the PC smoke test.
+- Option builds: `OPT=2`, `CLOCK=pll400`, `DEMO=fpu_tasks`.
 
 # Links
 [Mark Down Cheatsheet](https://www.markdownguide.org/cheat-sheet/)

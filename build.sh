@@ -51,9 +51,11 @@ Board workflow:
 
 Build options (passed to scons):
   DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
-                          fault_div0_task, fpu_tasks, mco2 (see SConstruct)
+                          fault_div0_task, fpu_tasks, mco2 (see src/common/demo.c)
   LOG=err|wrn|inf|dbg   - log level (default inf; dbg also logs PC LED changes)
   COLOUR=0              - no ANSI colours in log lines
+  OPT=0|g|1|2|s         - optimisation level for everything (default 0)
+  CLOCK=hsi|pll400      - board system clock: HSI 64 MHz (default) or PLL1 400 MHz
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB

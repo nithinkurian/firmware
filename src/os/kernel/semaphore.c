@@ -1,0 +1,80 @@
+/*
+ * Counting semaphores: give increments the count up to max_count without waiting, take waits
+ * while the count is 0. A binary semaphore is a counting semaphore with max_count 1.
+ */
+
+#include "kernel.h"
+#include "log.h"
+#include <stdlib.h>
+
+typedef struct
+{
+	uint32_t count;
+	uint32_t max_count;
+} semaphore_t;
+
+semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial_count)
+{
+	if(max_count == 0 || initial_count > max_count)
+	{
+		LOG_ERR("sem", "create: need 0 < max_count and initial_count <= max_count");
+		return NULL;
+	}
+	semaphore_t *semaphore = malloc(sizeof(semaphore_t));
+	if(semaphore == NULL)
+	{
+		LOG_ERR("sem", "create: out of heap");
+		return NULL;
+	}
+	semaphore->count = initial_count;
+	semaphore->max_count = max_count;
+	return semaphore;
+}
+
+semaphore_handle_t create_binary_semaphore()
+{
+	return create_counting_semaphore(1, 0);
+}
+
+bool take_semaphore(semaphore_handle_t handle,uint32_t ms)
+{
+	semaphore_t *semaphore = handle;
+	if(semaphore == NULL)
+	{
+		kernel_fatal("take_semaphore: NULL handle");
+	}
+	kernel_timeout_t timeout;
+	kernel_timeout_start(&timeout, get_rtos_tick_count(), kernel_ms_to_ticks(ms));
+
+	port_enter_critical();
+	while(semaphore->count == 0)
+	{
+		if(!kernel_wait(semaphore, &timeout))
+		{
+			port_exit_critical();
+			return false;
+		}
+	}
+	semaphore->count--;
+	port_exit_critical();
+	return true;
+}
+
+bool give_semaphore(semaphore_handle_t handle)
+{
+	semaphore_t *semaphore = handle;
+	if(semaphore == NULL)
+	{
+		kernel_fatal("give_semaphore: NULL handle");
+	}
+	bool given = false;
+	port_enter_critical();
+	if(semaphore->count < semaphore->max_count)
+	{
+		semaphore->count++;
+		port_wake(semaphore);
+		given = true;
+	}
+	port_exit_critical();
+	return given;
+}

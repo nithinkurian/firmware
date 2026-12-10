@@ -1,179 +1,191 @@
+/*
+ * pthread backend: every task is a host thread, scheduled by the host OS (priorities ignored).
+ *
+ * Port for src/os/kernel (see kernel.h): one mutex is the critical section, like PRIMASK on the
+ * board, and one condition variable is the "scheduler". port_wait() sleeps on it, port_wake()
+ * wakes every sleeper and each checks its own condition again (kernel.h allows such wake-ups).
+ * Slots match the custom RTOS where it matters: slot 1 is the timer manager, user tasks from 2.
+ * There is no idle task: the host idles by itself.
+ */
 
+#define _GNU_SOURCE	//pthread_setname_np
 #include "rtos.h"
 #include "hal_cpu.h"
 #include "log.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <errno.h>
 #include "task_scheduler.h"
-#include "sleep.h"
-#include "software_timer.h"
 
-extern uint32_t tick_in_hz;
+#define TIMER_SLOT	1U
 
+static TCB_t user_tasks[MAX_TASKS];
+static uint32_t next_task_index = 2;
 
-TCB_t user_tasks[MAX_TASKS];
-uint8_t current_task = 1;
-
-
-pthread_t threads[MAX_TASKS],timer_thread;
-int thread_args[MAX_TASKS] = {0,1,2,3,4}, timer_thread_args;
-int i, result;
-extern uint32_t tick_in_hz;
-
-uint8_t next_task_index = 1;
-
-void idle_task(void* parameters); //Idle task
-TCB_t * get_current_task_tcb();
-void print_queue(queuehandle_t handle);
-bool is_queue_empty(queuehandle_t handle);
-bool is_queue_full(queuehandle_t handle);
-
-// Function executed by the thread
-void *thread_function(void *arg) {
-    int thread_id = *(int*)arg;
-    int pthread_id = pthread_self();
-    user_tasks[thread_id].thread_id=pthread_id;
-    user_tasks[thread_id].task_handler(NULL);
-    pthread_exit(NULL);
-}
-
-void *timer_thread_function(void *arg) {
-    int thread_id = *(int*)arg;
-    timer_manager(NULL);
-    pthread_exit(NULL);
-}
-
-void idle_task(void* parameters)
-{
-    while(1)
-    {
-        sleep_ms(100);
-    }
-}
+//Error checking: entering twice from the same thread fails (EDEADLK) instead of hanging silently
+static pthread_mutex_t kernel_lock;
+static pthread_cond_t kernel_cond;
+static __thread TCB_t *self;
 
 char * get_rtos_name()
 {
-    return "x86Pthread";
+	return "pthread";
 }
 
-taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_t priority)
+static void kernel_lock_create(void)
 {
-    if(next_task_index >= MAX_TASKS)
-    {
-        LOG_ERR("sched", "no free task control block, increase MAX_TASKS");
-        while(1);
-    }
+	pthread_mutexattr_t mutex_attr;
+	pthread_mutexattr_init(&mutex_attr);
+	pthread_mutexattr_settype(&mutex_attr, PTHREAD_MUTEX_ERRORCHECK);
+	pthread_mutex_init(&kernel_lock, &mutex_attr);
 
-    user_tasks[next_task_index].task_handler = task_handler;
-    next_task_index++;
-    return &user_tasks[next_task_index-1];
+	pthread_condattr_t cond_attr;
+	pthread_condattr_init(&cond_attr);
+	pthread_condattr_setclock(&cond_attr, CLOCK_MONOTONIC);	//timeouts unaffected by wall clock changes
+	pthread_cond_init(&kernel_cond, &cond_attr);
 }
 
-//Monotonic ms at the first get_rtos_tick_count() call, so ticks start at 0 with the first log line
-static uint32_t initial;
-static bool initial_set = false;
+//Objects can be created and used from main() before run_scheduler(), so initialise on first use
+static void kernel_lock_init(void)
+{
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, kernel_lock_create);
+}
+
+static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint8_t priority)
+{
+	tcb->k.name = name;
+	tcb->k.priority = priority;
+	tcb->k.notify_value = 0;
+	tcb->k.notify_pending = false;
+	tcb->task_handler = task_handler;
+}
+
+//stack_size is accepted for API compatibility; threads get the host default (8 MB on Linux)
+taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
+{
+	if(next_task_index >= MAX_TASKS)
+	{
+		LOG_ERR("sched", "%s: no free task slot, increase MAX_TASKS", name);
+		return NULL;
+	}
+	if(priority > RTOS_PRIORITY_MAX)
+	{
+		LOG_WRN("sched", "%s: priority %u above RTOS_PRIORITY_MAX, using %u", name, (unsigned)priority, RTOS_PRIORITY_MAX);
+		priority = RTOS_PRIORITY_MAX;
+	}
+	TCB_t *tcb = &user_tasks[next_task_index++];
+	init_task(tcb, task_handler, name, priority);
+	return tcb;
+}
+
+uint32_t get_task_stack_unused(taskhandle_t task)
+{
+	return RTOS_STACK_UNKNOWN;
+}
+
+taskhandle_t get_timer_task(void)
+{
+	return &user_tasks[TIMER_SLOT];
+}
+
+static void *thread_function(void *arg)
+{
+	self = arg;
+	char name[16];	//Linux limit, including the '\0'
+	snprintf(name, sizeof(name), "%s", self->k.name);
+	pthread_setname_np(pthread_self(), name);
+	self->task_handler(NULL);
+	return NULL;
+}
+
+//Never returns while tasks run: the main thread waits for them
 void run_scheduler()
 {
-    
-    //Initialize systick
-    init_systick_timer(TICK_HZ);
-    (void)get_rtos_tick_count();
+	kernel_lock_init();
+	(void)get_rtos_tick_count();
+	init_task(&user_tasks[TIMER_SLOT], timer_manager, "timer", RTOS_PRIORITY_MAX);
 
-    user_tasks[0].task_handler = idle_task;
+	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
+	{
+		int result = pthread_create(&user_tasks[i].thread, NULL, thread_function, &user_tasks[i]);
+		if (result != 0) {
+			LOG_ERR("sched", "%s: thread creation failed: %s", user_tasks[i].k.name, strerror(result));
+			exit(1);
+		}
+	}
 
-    for(int i=0;i<next_task_index;i++)
-    {
-        result = pthread_create(&threads[i], NULL, thread_function, &thread_args[i]);
-        if (result != 0) {
-            LOG_ERR("sched", "task thread creation failed: %s", strerror(result));
-            exit(1);
-        }
-    }
-
-    result = pthread_create(&timer_thread, NULL, timer_thread_function, &timer_thread_args);
-    if (result != 0) {
-        LOG_ERR("sched", "timer thread creation failed: %s", strerror(result));
-        exit(1);
-    }
-    
-
-	// Wait for threads to finish
-    for(int i =0; i < next_task_index; i++)
-    {
-        pthread_join(threads[i], NULL);
-    }
-
-    LOG_INF("sched", "all threads completed");
+	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
+	{
+		pthread_join(user_tasks[i].thread, NULL);
+	}
+	LOG_INF("sched", "all threads completed");
 }
 
-
-
-//Milliseconds (TICK_HZ = 1000) from the monotonic clock; time(0) only had 1 s resolution
-uint32_t get_tick_count(void)
+static uint64_t monotonic_ms(void)
 {
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint32_t)((uint64_t)now.tv_sec * TICK_HZ + (uint64_t)now.tv_nsec / (1000000000U / TICK_HZ));
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000U + (uint64_t)now.tv_nsec / 1000000U;
 }
 
-
-void rtos_delay_tick(uint32_t tick_count)
+static uint64_t tick_start_ms;
+static void set_tick_start(void)
 {
-	//disable interrupt
-	disable_interrupt();
-
-	uint32_t initial_tick = get_rtos_tick_count();
-	while(initial_tick+ tick_count>get_rtos_tick_count())
-    {
-        sleep_ms(1);
-    }
-
-	//enable interrupt
-	enable_interrupt();
+	tick_start_ms = monotonic_ms();
 }
 
-void rtos_delay_ms(uint32_t ms)
-{
-    uint32_t tick_count = tick_in_hz*ms/1000;
-    rtos_delay_tick(tick_count);
-}
-
-void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
-{
-    //disable interrupt
-    disable_interrupt();
-
-    uint32_t initial_tick = *previous_wake_time;
-    while(initial_tick+ tick_in_hz*ms/1000>get_rtos_tick_count())
-    {
-        sleep_ms(1);
-    }
-    *previous_wake_time = initial_tick+ tick_in_hz*ms/1000;
-    //enable interrupt
-    enable_interrupt();
-}
-
+//Milliseconds since the first call, so ticks start at 0 with the first log line (TICK_HZ = 1000)
 uint32_t get_rtos_tick_count()
 {
-    if(!initial_set)
-    {
-        initial = get_tick_count();
-        initial_set = true;
-    }
-    return (get_tick_count() - initial);
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, set_tick_start);
+	return (uint32_t)(monotonic_ms() - tick_start_ms);
 }
 
-TCB_t * get_current_task_tcb()
+void port_enter_critical(void)
 {
-    int pthread_id = pthread_self();
+	kernel_lock_init();
+	int result = pthread_mutex_lock(&kernel_lock);
+	if(result != 0)
+	{
+		LOG_ERR("sched", "critical section: %s", strerror(result));
+		cpu_halt();
+	}
+}
 
-    for(int i =0; i < next_task_index; i++)
-    {
-        if(pthread_id == user_tasks[i].thread_id)
-        {
-            return &user_tasks[i];
-        }
-    }
-    return NULL;
+void port_exit_critical(void)
+{
+	pthread_mutex_unlock(&kernel_lock);
+}
+
+kernel_task_t *port_current_task(void)
+{
+	return self ? &self->k : NULL;
+}
+
+void port_wait(const void *object, uint32_t ticks)
+{
+	if(ticks == KERNEL_WAIT_FOREVER)
+	{
+		pthread_cond_wait(&kernel_cond, &kernel_lock);
+		return;
+	}
+	struct timespec deadline;
+	clock_gettime(CLOCK_MONOTONIC, &deadline);
+	deadline.tv_sec += ticks / TICK_HZ;
+	deadline.tv_nsec += (long)(ticks % TICK_HZ) * (1000000000L / TICK_HZ);
+	if(deadline.tv_nsec >= 1000000000L)
+	{
+		deadline.tv_sec++;
+		deadline.tv_nsec -= 1000000000L;
+	}
+	pthread_cond_timedwait(&kernel_cond, &kernel_lock, &deadline);
+}
+
+void port_wake(const void *object)
+{
+	pthread_cond_broadcast(&kernel_cond);
 }

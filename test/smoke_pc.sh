@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#Runs the pc build and checks its output with the UART tool, the same checks a board run gets:
+#boot banner, a message through the queue, the semaphore blinks and the status line.
+#Exit code is the UART tool's: 0 ok, 1 timeout, 2 an error line or --fail pattern.
+#Needs ./build.sh pc first.
+set -u
+
+cd "$(dirname "$0")/.." || exit 3
+firmware=build/scons/pc/firmware.elf
+if [ ! -x "$firmware" ]; then
+	echo "$firmware not found, run ./build.sh pc first"
+	exit 3
+fi
+
+#The firmware never exits by itself: timeout stops it if the checks hang, and it also ends
+#(SIGPIPE) as soon as the UART tool has seen everything and closed the pipe
+timeout 40 "$firmware" | python3 scripts/uart.py --port - --no-log --no-colour --timeout 30 \
+	--expect 'boot +: pc pthread build=' \
+	--expect 'swtmr +: timer manager running' \
+	--expect 'rx +: got "Welcome to queue"' \
+	--expect 'notify +: DATA_RECEIVED' \
+	--expect 'notify +: LED_BLINK_OFF' \
+	--expect 'status +: sent=2 received=[12] ' \
+	--expect 'rx +: got "Welcome to queue"'

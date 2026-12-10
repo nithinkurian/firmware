@@ -52,7 +52,7 @@
 #define configUSE_TICK_HOOK						0
 #define configCPU_CLOCK_HZ						( SystemCoreClock )
 #define configTICK_RATE_HZ						( ( TickType_t ) 1000 )
-#define configMAX_PRIORITIES					( 56 )
+#define configMAX_PRIORITIES					( 8 )	//RTOS_PRIORITY_MAX + 1, see rtos.h
 #define configMINIMAL_STACK_SIZE				( ( uint16_t ) 512 )
 #define configTOTAL_HEAP_SIZE					( ( size_t ) 22 * 1024 )
 #define configMAX_TASK_NAME_LEN					( 16 )
@@ -73,7 +73,7 @@
 
 /* Software timer definitions. */
 #define configUSE_TIMERS						1
-#define configTIMER_TASK_PRIORITY				( 2 )
+#define configTIMER_TASK_PRIORITY				( 7 )	//RTOS_PRIORITY_MAX
 #define configTIMER_QUEUE_LENGTH				10
 #define configTIMER_TASK_STACK_DEPTH			512	//words; timer callbacks log
 
