@@ -26,11 +26,12 @@ The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freert
 - Software frame: EXC_RETURN = `0xFFFFFFFD` (thread mode, PSP, no FP frame), then R11-R4 = 0
 
 ## Start-up (`run_scheduler`)
-1. SysTick and PendSV set to the lowest priority, `0xF0` (`init_scheduler_exception_priorities`). Neither can preempt the other, and any IRQ preempts both. SysTick runs at 1 kHz from the 64 MHz HSI (`init_systick_timer`).
+1. SysTick and PendSV set to the lowest priority, `0xF0` (`init_scheduler_exception_priorities`). Neither can preempt the other, and any IRQ preempts both.
 2. Build the idle and timer-manager stacks.
 3. MSP is moved to `0x20020000` (`init_scheduler_stack`). Before this it is `0x24080000` from the vector table.
-4. `switch_sp_to_psp`: PSP = the current task's saved PSP, then CONTROL = 2, so thread mode uses PSP from here on.
-5. The task in slot 1 (the timer manager) is called directly as a normal function. It doesn't start through an exception return.
+4. `switch_sp_to_psp`: PSP = the current task's saved PSP, CONTROL = 2 and an `ISB`, so thread mode uses PSP from here on.
+5. SysTick starts at 1 kHz from the 64 MHz HSI (`init_systick_timer`). This is last because a tick before step 4 would run PendSV with PSP = 0.
+6. The task in slot 1 (the timer manager) is called directly as a normal function. It doesn't start through an exception return.
 
 ## Context switch
 - `SysTick_Handler`: tick++, `unblock_tasks()`, then pend PendSV.

@@ -1,12 +1,22 @@
+/*
+ * Startup code in C (no assembly startup file): vector table, Reset_Handler, SystemInit.
+ *
+ * At reset the core loads MSP from vectors[0] and PC from vectors[1] (Reset_Handler),
+ * with the vector table at the start of flash (0x08000000, placed by stm32_ls.ld).
+ * See docs/notes/memory_and_startup.md.
+ */
 #include<stdint.h>
 #include "stm32h743xx.h"
 
+//Initial MSP = end of AXI SRAM (the stack grows down). Used by main() until the
+//custom RTOS moves MSP to DTCM in run_scheduler().
 #define SRAM_START    0x24000000U
 #define SRAM_SIZE   ( (512U)*(1024U)) //512K
 #define SRAM_END    (SRAM_START) +  (SRAM_SIZE)
 
 #define STACK_START   SRAM_END
 
+//Symbols defined by the linker script. Only their addresses matter (&_sdata etc.), not their values.
 extern uint32_t _etext;
 extern uint32_t _sdata;
 extern uint32_t _edata;
@@ -21,6 +31,9 @@ void __libc_init_array(void);
 
 
 /* function prototypes of STM32H743 system  exception and IRQ handlers */
+//Every handler is a weak alias of Default_Handler (infinite loop). Defining a function with the
+//same name anywhere else (fault handlers, SysTick_Handler, PendSV_Handler, an IRQ handler)
+//replaces the alias at link time, no table edit needed.
 
 void Reset_Handler(void);
 void NMI_Handler(void)                        __attribute__ ((weak,alias("Default_Handler")));
@@ -189,6 +202,8 @@ void SAI4_IRQHandler(void)                    __attribute__ ((weak,alias("Defaul
 void WKUP_IRQHandler(void)                    __attribute__ ((weak,alias("Default_Handler")));     /* WKUP1 to WKUP6 pins                         */
 
 
+//Order is fixed by the hardware: initial MSP, then exception numbers 1..15 (system), then IRQ0..
+//Zero entries are reserved slots. Function addresses have bit 0 set (Thumb), as the core requires.
 uint32_t vectors[] __attribute__ ((section (".isr-vector"))) = {
 	STACK_START,
 	(uint32_t)Reset_Handler,
@@ -505,14 +520,16 @@ void SystemInit (void)
 
 }
 
+//First code after reset. SP is already set from vectors[0], so this can be C, as long as it
+//doesn't rely on initialised globals or zeroed statics before the copy and clear below.
 void Reset_Handler(void)
 {
-    //ldr   sp, =_estack; may not be needed
-    // from c reset handler this may not be proper
+    //ldr   sp, =_estack; not needed: the core loads SP from vectors[0] at reset
 
     SystemInit();
 
-	//Copy .data section to SRAM
+	//Copy .data section to SRAM: initialised globals are stored in flash after .text
+	//(load address _la_data) and must be copied to their run address in SRAM
 	uint32_t size = (uint32_t)&_edata - (uint32_t)&_sdata;
 	
 	uint8_t *pDst = (uint8_t*)&_sdata;//SRAM
@@ -532,7 +549,7 @@ void Reset_Handler(void)
 		*pDst++ = 0;
 	}
 	
-	//init for standard library
+	//init for standard library: runs .preinit_array/.init_array (C++ constructors, constructor attributes)
 	__libc_init_array();
 	
 	//call main()

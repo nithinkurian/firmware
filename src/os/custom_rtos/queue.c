@@ -1,3 +1,16 @@
+/*
+ * Fixed-size item queue on a ring buffer, also used for semaphores (semaphore.c).
+ *
+ * Indexes in QCB_t:
+ *   front = next slot to write, back = next slot to read, back == -1 means empty.
+ *   Full when back == front (and not empty).
+ *
+ * Blocking: a task that finds the queue full (send) or empty (receive) records which queue it
+ * waits on and calls rtos_delay_ms(ms). unblock_tasks() wakes it early when the queue changes,
+ * otherwise it wakes at the timeout. Either way the condition is checked again after waking.
+ *
+ * No critical sections: safe only because queues are used from tasks, never from ISRs.
+ */
 
 #include "rtos.h"
 #include <stdio.h>
@@ -44,6 +57,7 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
     q_handle->item_size =item_size;
     q_handle->front = 0;
     q_handle->back = -1;
+    //newlib malloc -> _sbrk in syscalls.c, heap in AXI SRAM after .bss
     q_handle->queue_buffer=malloc(queue_length*item_size);
 
     if(q_handle->queue_buffer == NULL)

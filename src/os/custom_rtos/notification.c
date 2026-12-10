@@ -1,3 +1,8 @@
+/*
+ * Direct-to-task notifications: a 32-bit value per task that other tasks OR bits into.
+ * notify_task_wait() blocks until a notification is present or the timeout passes, then returns
+ * and clears the accumulated bits. Modelled on FreeRTOS xTaskNotify / xTaskNotifyWait.
+ */
 
 #include "rtos.h"
 #include "hal_cpu.h"

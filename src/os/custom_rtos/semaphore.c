@@ -1,3 +1,8 @@
+/*
+ * Semaphores built on queues of 1-byte items: the number of items in the queue is the count.
+ * give = send one item with ms = 0 (doesn't wait for space, fails when the count is at max),
+ * take = receive one item (blocks up to ms while the count is 0).
+ */
 
 #include "rtos.h"
 #include "queue.h"

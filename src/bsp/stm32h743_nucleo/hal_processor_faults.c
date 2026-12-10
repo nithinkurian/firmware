@@ -5,6 +5,9 @@
 #include "cortexm7.h"
 
 
+//MemManage, BusFault and UsageFault are disabled after reset, so these faults escalate to HardFault.
+//Enabling them in SHCSR gives each its own handler and status bits in CFSR.
+//CCR.DIV_0_TRP (bit 4): integer divide by zero faults instead of returning 0.
 void enable_processor_faults(void)
 {
 
@@ -50,6 +53,9 @@ __attribute__ ((naked)) void UsageFault_Handler(void)
 	__asm ("B UsageFault_Handler_c");
 }
 
+//pBaseStackFrame points at the hardware-stacked frame: R0, R1, R2, R3, R12, LR, PC, xPSR.
+//Stacked PC is the faulting instruction; look it up in firmware.list.
+//UFSR = upper half of CFSR: bit 0 UNDEFINSTR, bit 1 INVSTATE, bit 9 DIVBYZERO.
 void UsageFault_Handler_c(uint32_t *pBaseStackFrame)
 {
 	uint16_t UFSR = (SCB->CFSR >> 16)& 0xFFFF;

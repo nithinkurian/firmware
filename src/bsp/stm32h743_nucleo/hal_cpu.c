@@ -1,9 +1,16 @@
+/*
+ * Cortex-M7 CPU services used by the custom RTOS: critical sections (PRIMASK),
+ * SysTick, PendSV, exception priorities and the initial stack frame of a task.
+ * See docs/notes/custom_rtos.md for how these fit together.
+ */
 
 #include "hal_cpu.h"
 #include "rtos.h"
 #include "stm32h743xx.h"
 
+//xPSR with only the T (Thumb) bit set. Cortex-M only runs Thumb code; T=0 on exception return faults (INVSTATE).
 #define DUMMY_XPSP			0x01000000U
+//EXC_RETURN value: return to Thread mode, use PSP, basic frame (no FPU registers stacked)
 #define EXC_RETURN_THREAD_PSP	0xFFFFFFFDU
 
 //STM32H7 implements 4 priority bits (upper nibble), 0xF0 is the lowest priority
@@ -13,9 +20,13 @@
 
 uint32_t SystemCoreClock = HSI_CLK;
 
+//Depth of nested disable_interrupt() calls. Global, not per task: a task only
+//switches out when this is 0, because PendSV is masked while PRIMASK is set.
 static uint32_t critical_nesting = 0;
 
 
+//PRIMASK=1 masks every exception with configurable priority (all IRQs, SysTick, PendSV).
+//NMI and HardFault still run.
 void disable_interrupt()
 {
 	__asm volatile ("cpsid i" : : : "memory");
@@ -36,6 +47,9 @@ void enable_interrupt()
 	}
 }
 
+//SHPR[n] holds the priority of system handler n+4: SHPR[10] = PendSV (14), SHPR[11] = SysTick (15).
+//Both at the lowest level: they never preempt each other or any peripheral IRQ, so a context
+//switch only happens once all other interrupt work is done.
 void init_scheduler_exception_priorities(void)
 {
 	SCB->SHPR[SHPR_PENDSV]  = LOWEST_EXCEPTION_PRIORITY;
@@ -47,6 +61,9 @@ void __disable_irq(void)
 	__asm volatile ("cpsid i" : : : "memory");
 }
 
+//SysTick is a 24-bit down counter in the core. It counts RVR..0, then reloads and raises
+//the SysTick exception, so the period is (RVR + 1) clock cycles.
+//64 MHz HSI / 1000 Hz - 1 = 63999 fits in 24 bits.
 void init_systick_timer(uint32_t tick_hz)
 {
 	//Systick timer is 24bit
@@ -63,30 +80,49 @@ void init_systick_timer(uint32_t tick_hz)
 	SET_BIT(SYSTICK->CSR,0);  // Enables the counter
 }
 
+//Moves MSP (used by handlers) to the scheduler stack in DTCM. Naked: no prologue may push to
+//the old stack, R0 holds the argument per AAPCS.
 __attribute__((naked)) void init_scheduler_stack(uint32_t sched_top_of_stack)
 {
 	__asm  volatile("MSR MSP,%0": : "r" (sched_top_of_stack) : );
 	__asm  volatile("BX LR");
 }
 
+//ICSR.PENDSVSET (bit 28). PendSV runs as soon as nothing of equal or higher priority is
+//active and PRIMASK is clear, which makes it a safe place to switch tasks.
 void pend_pendsv()
 {
 	//pend the pendsv exception
 	SET_BIT(SCB->ICSR,28);
 }
 
+/*
+ * Builds the stack a task would have if it had been interrupted just before its first
+ * instruction, so PendSV_Handler can start it with the normal "restore and return" path.
+ * Returns the new top of stack (lowest address) to store in the TCB.
+ *
+ *   high address  psp_value
+ *                 xPSR = 0x01000000    hardware frame, unstacked by the CPU
+ *                 PC   = task_handler  on exception return
+ *                 LR
+ *                 R12, R3, R2, R1, R0
+ *                 EXC_RETURN           software frame, restored by PendSV_Handler
+ *                 R11 .. R4            with LDMIA {R4-R11, LR}
+ *   low address   <- returned PSP
+ */
 uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* parameters))
 {
 	uint32_t *pPSP;
 	pPSP = (uint32_t *)psp_value;
 
 	pPSP--;//XPSR
-	*pPSP = DUMMY_XPSP;//0x00100000
+	*pPSP = DUMMY_XPSP;
 
-	pPSP--;//PC
-	*pPSP = (uint32_t) task_handler;
+	pPSP--;//PC, where the task starts. A Thumb function pointer has bit 0 set; a stacked PC must
+	       //have it clear (odd values are UNPREDICTABLE on exception return), Thumb state comes from xPSR.T
+	*pPSP = (uint32_t) task_handler & ~1U;
 
-	pPSP--;//LR
+	pPSP--;//LR of the task: tasks never return, so this is only reached on a bug (it faults)
 	*pPSP = EXC_RETURN_THREAD_PSP;
 
 	for(int j=0; j < 5; j++)//R12, R3, R2, R1, R0

@@ -493,7 +493,7 @@ void EXTI9_5_IRQHandler(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-    printf("EXTI15_10_IRQHandler called \n\r");
+    printf("EXTI15_10_IRQHandler called\n");
     //Need to give correct value (10-15)
     gpio_irq_handling(13);
 }

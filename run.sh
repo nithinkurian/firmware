@@ -25,8 +25,15 @@ fi
 if [[ -z "${REPO_ROOT:-}" ]]; then
     REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 fi
-# Directory holding the <build_id>/ folders; defaults to where this script is installed (build/scons)
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR}"
+# Directory holding the <build_id>/ folders: build/scons when run from the repo root,
+# otherwise the script's own folder (the copy installed in build/scons or a CI artifact)
+if [[ -z "${BUILD_DIR:-}" ]]; then
+    if [[ -d "$SCRIPT_DIR/build/scons" ]]; then
+        BUILD_DIR="$SCRIPT_DIR/build/scons"
+    else
+        BUILD_DIR="$SCRIPT_DIR"
+    fi
+fi
 ARM_GCC_PATH="${ARM_GCC_PATH:-${REPO_ROOT}/tools/gcc-arm-none-eabi-10.3-2021.10/bin/}"
 ARM_GCC_GDB="${ARM_GCC_GDB:-${ARM_GCC_PATH%/}/arm-none-eabi-gdb}"
 
@@ -43,14 +50,32 @@ usage() {
 Usage: $(basename "$0") <action> [args]
 
 Actions:
-  openocd                - run openocd with board/st_nucleo_h743zi.cfg
-  load <build_id>        - run arm-none-eabi-gdb with flash.gdb
-  loadsemi <build_id>    - run arm-none-eabi-gdb with flash_semi.gdb
-  debug <build_id>       - debug firmware (arm gdb or host gdb for x86)
-  debugsemi <build_id>   - debug semi-hosting firmware
-  run <build_id>         - run host ELF
+  openocd                - run openocd with board/st_nucleo_h743zi.cfg (GDB server on localhost:3333)
+  load <build_id>        - flash firmware.elf          (needs openocd running)
+  loadsemi <build_id>    - flash firmware_semi.elf     (needs openocd running)
+  debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except X8664______PTHRE_001)
+  debugsemi <build_id>   - same for firmware_semi.elf  (needs openocd running)
+  run <build_id>         - run the host ELF (X8664______PTHRE_001), no board or openocd
   analyzer               - run logic analyzer AppImage
+
+Board workflow:
+  1. Connect the Nucleo over USB (ST-LINK).
+  2. Terminal 1: $(basename "$0") openocd   - keep it running.
+  3. Terminal 2: $(basename "$0") load|loadsemi|debug|debugsemi <build_id>
+  load and loadsemi stop openocd when they finish (monitor exit), so start it again before the next load.
+  debug and debugsemi leave it running.
+  Output: printf goes to the ST-LINK serial port (115200) for load/debug,
+  and to the openocd terminal for loadsemi/debugsemi.
 EOF
+}
+
+# GDB scripts connect to OpenOCD on localhost:3333; fail early with a hint if it isn't listening.
+# Skipped when 'ss' is unavailable or fails, so it never blocks a working setup.
+require_openocd() {
+    command_exists ss || return 0
+    local listeners
+    listeners="$(ss -ltn 2>/dev/null)" || return 0
+    grep -q ':3333 ' <<<"$listeners" || die "OpenOCD is not running on localhost:3333. Start it first in another terminal: ./build.sh openocd"
 }
 
 if [[ $# -lt 1 ]]; then
@@ -68,12 +93,14 @@ case "$action" in
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "load requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        require_openocd
         "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash.gdb" "${BUILD_DIR}/${build_id}/firmware.elf"
         ;;
     loadsemi)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "loadsemi requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        require_openocd
         "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash_semi.gdb" "${BUILD_DIR}/${build_id}/firmware_semi.elf"
         ;;
     debug)
@@ -84,6 +111,7 @@ case "$action" in
             gdb -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         else
             [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+            require_openocd
             "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug.gdb" -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         fi
         ;;
@@ -91,6 +119,7 @@ case "$action" in
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "debugsemi requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        require_openocd
         "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug_semi.gdb" -tui "${BUILD_DIR}/${build_id}/firmware_semi.elf"
         ;;
     run)

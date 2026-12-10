@@ -1,3 +1,13 @@
+/*
+ * Software timers, run by the timer manager task (scheduler slot 1).
+ *
+ * The timer manager sleeps until the earliest expiry (rtos_delay_until_absolute), runs that
+ * timer's callback in task context (callbacks may use the RTOS API, but must not block for long),
+ * re-arms auto-reload timers and goes back to sleep.
+ * timer_modified tells it to recompute the earliest expiry; unblock_tasks() also wakes it
+ * early when the flag is set, for example when a new timer is created.
+ */
+
 #include "software_timer.h"
 #include <stdint.h>
 #include <stdbool.h>

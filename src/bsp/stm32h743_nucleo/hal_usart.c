@@ -44,11 +44,17 @@ void hal_usart_init(void)
 
 //Retargets printf (newlib _write in syscalls.c) to USART3, the ST-LINK virtual COM port.
 //Output before hal_usart_init() is dropped: TXE never sets while the peripheral is unclocked.
+//Code prints plain "\n"; serial terminals need "\r\n" to return to column 0, so CR is added here.
 int __io_putchar(int ch)
 {
     if(usart3_ready)
     {
         uint8_t c = (uint8_t)ch;
+        if(c == '\n')
+        {
+            uint8_t cr = '\r';
+            usart_send_data(&usart3_handle,&cr,1);
+        }
         usart_send_data(&usart3_handle,&c,1);
     }
     return ch;

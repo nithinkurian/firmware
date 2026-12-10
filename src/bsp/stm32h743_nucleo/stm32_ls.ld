@@ -1,5 +1,12 @@
+/*
+ * Linker script for STM32H743ZI. See docs/notes/memory_and_startup.md.
+ * ENTRY only marks the ELF entry point (used by GDB 'load' and the debugger);
+ * the hardware starts from the vector table at 0x08000000.
+ */
 ENTRY(Reset_Handler)
 
+/* Regions of the H743 memory map. Only FLASH and SRAM (AXI, D1 domain) are used below;
+   DTCM is used directly by address for the custom RTOS stacks (task_scheduler.h). */
 MEMORY
 {
   ITCMRAM (xrw)  : ORIGIN = 0x00000000, LENGTH = 64K   /*0x0001 0000*/
@@ -15,6 +22,7 @@ MEMORY
 
 SECTIONS
 {
+	/* Code and constants in flash. .isr-vector must be first: the core reads the vector table at 0x08000000. */
 	.text : 
 	{
 		*(.isr-vector)
@@ -27,6 +35,8 @@ SECTIONS
 		. = ALIGN(4);
 		_etext = .;
 	}> FLASH
+	/* Initialised data: runs from SRAM (VMA) but its initial values are stored in flash (LMA, "AT> FLASH").
+	   Reset_Handler copies _la_data.. to _sdata.._edata. */
 	_la_data = LOADADDR(.data);
 	.data :
 	{
@@ -37,6 +47,8 @@ SECTIONS
 		_edata = .;
 	}> SRAM AT> FLASH
 
+	/* Zero-initialised data: takes no flash space, Reset_Handler clears _sbss.._ebss.
+	   __bss_start__/__bss_end__ are the names newlib expects; 'end' is where _sbrk starts the heap. */
 	.bss :
 	{
 		_sbss = .;
