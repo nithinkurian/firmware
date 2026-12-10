@@ -21,7 +21,13 @@ def get_stm32_env():
 	env.Append(LINKFLAGS='-mcpu=cortex-m7') #cortex-m7
 	env.Append(LINKFLAGS='-mthumb') #thumb instruction set
 	env.Append(LINKFLAGS='-mfloat-abi=hard') #use hardware floating point
+	link_libs_as_group(env)
 	return env
+
+#common, bsp and os call into each other (e.g. bsp fault handlers use log_write from common);
+#a linker group rescans them until no new symbols resolve, so their order on the command line doesn't matter
+def link_libs_as_group(env):
+	env['_LIBFLAGS'] = '-Wl,--start-group ' + env['_LIBFLAGS'] + ' -Wl,--end-group'
 
 def get_x86_64_env():
 	env = Environment()
@@ -31,4 +37,5 @@ def get_x86_64_env():
 	env.Append(CFLAGS='-ggdb')
 
 	env.Append(CPPDEFINES='X86_64')
+	link_libs_as_group(env)
 	return env

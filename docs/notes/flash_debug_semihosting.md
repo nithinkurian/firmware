@@ -24,12 +24,13 @@ quit
 `load` is used instead of `monitor flash write_image erase <path>` because OpenOCD resolves that path against its own working directory, so loading would break whenever OpenOCD was started outside the repo root.
 
 ## Where output goes
-| Build | `printf` | `serial_transmit` |
+| Build | `LOG_*` / `printf` | `serial_transmit` |
 |---|---|---|
 | `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | USART3: `_write` calls `__io_putchar` in `hal_usart.c` | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
 | `firmware_semi.elf` (`--specs=rdimon.specs`) | Semihosting: appears in the **OpenOCD** terminal | USART3 as above |
 
-`printf` before `serial_init()` is dropped in the normal build (`__io_putchar` checks that USART3 is initialised).
-Bytes go out unchanged, so strings end lines with `\r\n` explicitly; serial terminals need the CR to return to column 0. Open the port with `screen /dev/ttyACM0 115200` or similar.
+`log_write` (`src/common/log.c`) formats a whole line and calls `write()`, which reaches the same `_write` as `printf` but skips stdio buffering.
+Output before `serial_init()` is dropped in the normal build (`__io_putchar` checks that USART3 is initialised); the lamp test covers that window.
+Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`, and raw `serial_transmit` strings carry their own; serial terminals need the CR to return to column 0. Open the port with `screen /dev/ttyACM0 115200` or similar.
 
-A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first `printf`. The x86 build prints straight to stdout; `initialise_monitor_handles()` is an empty stub there.
+A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first log line. The x86 build writes straight to stdout; `initialise_monitor_handles()` is an empty stub there.

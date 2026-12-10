@@ -1,14 +1,13 @@
 #include "hal_usart.h"
-#include <stdio.h>
-#include "print_colour.h"
+#include <unistd.h>
 
 void hal_usart_init(void)
 {
 
 }
 
-
+//Same path as log_write (unbuffered write to stdout), so raw serial output and log lines stay in order
 void hal_usart_transmit(uint8_t *buffer,uint16_t length)
 {
-    printf(BOLD_YELLOW"%.*s",(int)length,(char *)buffer);
+    write(STDOUT_FILENO, buffer, length);
 }

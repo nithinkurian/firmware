@@ -3,7 +3,7 @@
 #include "hal_cpu.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include <stdio.h> 
+#include "log.h"
 #include <limits.h>
 #include <stdint.h>
 #include <queue.h>
@@ -100,7 +100,7 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
   {
       if( xTimerStart( soft_timer, 0 ) != pdPASS )
       {
-          printf("Failed to create timer\n");
+          LOG_ERR("swtmr", "failed to start timer");
       }
   }
   return soft_timer;
@@ -123,6 +123,6 @@ bool take_semaphore(semaphore_handle_t handle,uint32_t ms)
 
 bool give_semaphore(semaphore_handle_t handle)
 {
-   return (xSemaphoreGive( handle ) != pdTRUE );
+   return (xSemaphoreGive( handle ) == pdTRUE );
 }
 

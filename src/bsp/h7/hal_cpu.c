@@ -142,3 +142,29 @@ uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* paramete
 	}
 	return (uint32_t)pPSP;
 }
+
+//DWT cycle counter. On Cortex-M7 the DWT is locked after reset: write the key to LAR first.
+#define DEMCR			(*(volatile uint32_t *)0xE000EDFCU)
+#define DEMCR_TRCENA	(1U << 24)
+#define DWT_CTRL		(*(volatile uint32_t *)0xE0001000U)
+#define DWT_CYCCNT		(*(volatile uint32_t *)0xE0001004U)
+#define DWT_LAR			(*(volatile uint32_t *)0xE0001FB0U)
+#define DWT_LAR_KEY		0xC5ACCE55U
+
+//Busy wait on the cycle counter: no SysTick or scheduler needed, so it also works before
+//run_scheduler and inside fault handlers. Unsigned subtraction handles CYCCNT wrap-around.
+void busy_delay_ms(uint32_t ms)
+{
+	DEMCR |= DEMCR_TRCENA;
+	DWT_LAR = DWT_LAR_KEY;
+	DWT_CTRL |= 1U;	//CYCCNTENA
+
+	const uint32_t cycles_per_ms = SystemCoreClock / 1000U;
+	while(ms--)
+	{
+		uint32_t start = DWT_CYCCNT;
+		while((DWT_CYCCNT - start) < cycles_per_ms)
+		{
+		}
+	}
+}

@@ -3,8 +3,7 @@
 #include "hal_cpu.h"
 #include "led.h"
 #include "serial.h"
-#include <stdio.h>
-#include "print_colour.h"
+#include "log.h"
 #include "hal_processor_faults.h"
 #include "hal_processor_faults_test.h" //just for testing
 #include "rtos.h"
@@ -15,9 +14,11 @@
  * Demo application, the same on every RTOS backend (src/os/include/rtos.h):
  *
  *   software timer (every TIMER_PERIOD_MS) --"Welcome to queue"--> data queue
- *   queue_receive_task   reads the string, notifies notification_task (DATA_RECEIVED)
- *   notification_task    toggles LEDs on each notification, gives the semaphore twice on DATA_RECEIVED
- *   led_blink_task       waits on the semaphore, blinks the yellow LED, notifies LED_BLINK_ON/OFF
+ *   queue_receive_task   reads the string, pulses BLUE, notifies notification_task (DATA_RECEIVED)
+ *   notification_task    logs each notification, gives the semaphore twice on DATA_RECEIVED
+ *   led_blink_task       YELLOW heartbeat; each semaphore take adds a long blink (LED_BLINK_ON/OFF)
+ *
+ * LED roles are described in led.h; RED is driven by LOG_ERR and the fault handlers.
  */
 
 //notification bits sent to notification_task
@@ -26,7 +27,11 @@
 #define DATA_RECEIVED		0x04
 
 #define LED_BLINK_TIME_MS 	500
+#define HEARTBEAT_PERIOD_MS	1000
+#define HEARTBEAT_FLASH_MS	50
+#define DATA_PULSE_MS		100
 #define TIMER_PERIOD_MS 	10000
+#define RECEIVE_TIMEOUT_MS	20000
 
 //Semi hosting init function
 extern void initialise_monitor_handles(void);
@@ -54,15 +59,15 @@ int main(void)
 
 	//Initialize LED
 	led_init();
+	led_lamp_test();
 
 	//Initialize USART
 	serial_init();
 
-	//Serial terminals need CR LF to start a new line; nothing translates line endings, so every string has them
+	//Raw driver write, kept as a check of the USART path without printf/log
 	uint8_t msg[] = "Serial Init...\r\n";
 	serial_transmit(msg,strlen((char *)msg));
-	printf(BOLD_DARK_GRAY"%"PRIu32": Initialized\r\n",get_rtos_tick_count());
-	printf("%"PRIu32": %s Initializing\r\n",get_rtos_tick_count(),get_rtos_name());
+	LOG_INF("main", "%s starting", get_rtos_name());
 
 	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
 #if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)
@@ -90,12 +95,12 @@ void timer_callback( timerhandle_t timer_handle )
 {
 	uint8_t index = 0;
 	char data[] = "Welcome to queue";
-	printf(BOLD_PURPLE"%"PRIu32": Timer : Sending Data, length %u : %s \r\n",get_rtos_tick_count(),(unsigned)strlen(data),data);
+	LOG_INF("timer", "sending \"%s\" (%u bytes)", data, (unsigned)strlen(data));
 	do
 	{
 		if(!send_to_queue(data_queue_handle,&data[index], 0))
 		{
-			printf(BOLD_PURPLE"%"PRIu32": Sending to data queue failed @ index: %d\r\n",get_rtos_tick_count(),index);
+			LOG_ERR("timer", "data queue full at index %u", (unsigned)index);
 			break;
 		}
 	}		
@@ -118,11 +123,11 @@ static void fpu_demo_step(const char *name, uint32_t *count, uint32_t offset)
 	__asm volatile("vmov.f32 %0, s16" : "=t"(actual));
 	if(actual == expected)
 	{
-		printf(BOLD_GREEN"%"PRIu32": FPU %s ok %"PRIu32"\r\n",get_rtos_tick_count(),name,(uint32_t)actual);
+		LOG_INF("fpu", "%s ok %"PRIu32, name, (uint32_t)actual);
 	}
 	else
 	{
-		printf(BOLD_RED"%"PRIu32": FPU %s MISMATCH expected %"PRIu32" got %"PRIu32"\r\n",get_rtos_tick_count(),name,(uint32_t)expected,(uint32_t)actual);
+		LOG_ERR("fpu", "%s MISMATCH expected %"PRIu32" got %"PRIu32, name, (uint32_t)expected, (uint32_t)actual);
 	}
 #endif
 }
@@ -137,13 +142,16 @@ void led_blink_task(void* parameters)
 	uint32_t fpu_count = 0;
 #endif
 
+	LOG_INF("blink", "started");
 	create_and_start_software_timer(TIMER_PERIOD_MS,true,timer_callback);
 	while(1)
 	{
-		if(take_semaphore(blink_semaphore_handle,TIMER_PERIOD_MS*10))
+		//No semaphore within a heartbeat period: short flash. Each give from notification_task
+		//adds one long blink instead, so a received message shows as two long blinks.
+		if(take_semaphore(blink_semaphore_handle,HEARTBEAT_PERIOD_MS))
 		{
 #if defined(DEMO_FPU_TASKS)
-			fpu_demo_step("led_blink",&fpu_count,0);
+			fpu_demo_step("blink",&fpu_count,0);
 #endif
 			turn_on_led(YELLOW);
 			notify_task_setbit(notification_task_handle,LED_BLINK_ON);
@@ -152,7 +160,12 @@ void led_blink_task(void* parameters)
 			notify_task_setbit(notification_task_handle,LED_BLINK_OFF);
 			rtos_delay_ms(LED_BLINK_TIME_MS);
 		}
-		
+		else
+		{
+			turn_on_led(YELLOW);
+			rtos_delay_ms(HEARTBEAT_FLASH_MS);
+			turn_off_led(YELLOW);
+		}
 	}
 }
 
@@ -161,21 +174,25 @@ void queue_receive_task(void* parameters)
 {
 
 	char data[80];
+	LOG_INF("rx", "started");
 	while(1)
 	{
 		memset(data,0,sizeof(data));
 		uint8_t index = 0;
 		while(1)
 		{
-			if(!receive_from_queue(data_queue_handle,&data[index], 20000))
+			if(!receive_from_queue(data_queue_handle,&data[index], RECEIVE_TIMEOUT_MS))
 			{
-				data[index++]='\0';
+				LOG_WRN("rx", "nothing received for %d ms", RECEIVE_TIMEOUT_MS);
 				break;
 			}
 			if(data[index]=='\0')
 			{
-				printf(BOLD_TEAL"%"PRIu32": Received data length %d : %s \r\n",get_rtos_tick_count(),index,data);
+				LOG_INF("rx", "got \"%s\" (%u bytes)", data, (unsigned)index);
 				notify_task_setbit(notification_task_handle,DATA_RECEIVED);
+				turn_on_led(BLUE);
+				rtos_delay_ms(DATA_PULSE_MS);
+				turn_off_led(BLUE);
 				break;
 			}
 			index++;
@@ -187,51 +204,37 @@ void queue_receive_task(void* parameters)
 
 void notification_task(void* parameters)
 {
-	bool red_state = false, blue_state = false;
-	printf(TEAL_COLOUR"%"PRIu32": notification_task\r\n",get_rtos_tick_count());
+	LOG_INF("notify", "started");
 #if defined(DEMO_FPU_TASKS)
 	uint32_t fpu_count = 0;
 #endif
-   for( ;; )
-   {
-      uint32_t notification_value = 0;
-      if(notify_task_wait(20000,&notification_value))
-      {
+	for( ;; )
+	{
+		uint32_t notification_value = 0;
+		if(!notify_task_wait(RECEIVE_TIMEOUT_MS,&notification_value))
+		{
+			LOG_WRN("notify", "no notification for %d ms", RECEIVE_TIMEOUT_MS);
+			continue;
+		}
 #if defined(DEMO_FPU_TASKS)
-      	fpu_demo_step("notify",&fpu_count,1000);
+		fpu_demo_step("notify",&fpu_count,1000);
 #endif
-
-			
-      	//printf("%x \r\n",notification_value);
-      	/* A notification was received. See which bits were set. */
-         if( ( notification_value & LED_BLINK_ON ) != 0 )
-         {
-         	toggle_led(RED,&red_state);
-            printf(BOLD_YELLOW"%"PRIu32": Notification : LED_BLINK_ON\r\n",get_rtos_tick_count());
-         }
-         
-         /* A notification was received. See which bits were set. */
-         if( ( notification_value & LED_BLINK_OFF ) != 0 )
-         {
-         	toggle_led(RED,&red_state);
-            printf(YELLOW_COLOUR"%"PRIu32": Notification : LED_BLINK_OFF\r\n",get_rtos_tick_count());
-         }
-
-      	/* A notification was received. See which bits were set. */
-         if( ( notification_value & DATA_RECEIVED ) != 0 )
-         {
-         	toggle_led(BLUE,&blue_state);
-            printf(BOLD_BLUE"%"PRIu32": Notification : DATA_RECEIVED\r\n",get_rtos_tick_count());
-            give_semaphore(blink_semaphore_handle);
-            give_semaphore(blink_semaphore_handle);
-         }
-         
-      }
-      else
-      {
-      	printf(TEAL_COLOUR"%"PRIu32" no notification\r\n",get_rtos_tick_count());
-      }
-   }
+		LOG_DBG("notify", "value 0x%08"PRIx32, notification_value);
+		if( ( notification_value & LED_BLINK_ON ) != 0 )
+		{
+			LOG_INF("notify", "LED_BLINK_ON");
+		}
+		if( ( notification_value & LED_BLINK_OFF ) != 0 )
+		{
+			LOG_INF("notify", "LED_BLINK_OFF");
+		}
+		if( ( notification_value & DATA_RECEIVED ) != 0 )
+		{
+			LOG_INF("notify", "DATA_RECEIVED, giving the blink semaphore twice");
+			give_semaphore(blink_semaphore_handle);
+			give_semaphore(blink_semaphore_handle);
+		}
+	}
 }
 
 /**

@@ -1,7 +1,7 @@
 #include "software_timer.h"
 #include <stdint.h>
 #include <stdbool.h>
-#include <stdio.h>
+#include "log.h"
 #include "rtos.h"
 #include <stddef.h>
 #include "task_scheduler.h"
@@ -51,7 +51,7 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
     }
     else
     {
-        printf("Increase MAX_TIMERS\r\n");
+        LOG_ERR("swtmr", "no free software timer, increase MAX_TIMERS");
         while(1);
     }
     return NULL;
@@ -89,7 +89,7 @@ void update_next_expiry()
 
 void timer_manager(void* parameters)
 {
-    printf("Timer manager is running.....\r\n");
+    LOG_INF("swtmr", "timer manager running");
     while(1)
     {
         if(timer_modified)

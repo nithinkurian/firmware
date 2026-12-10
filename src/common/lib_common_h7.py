@@ -6,12 +6,12 @@ sources = []
 sources.append('main.c')
 sources.append('led.c')
 sources.append('serial.c')
+sources.append('log.c')
 
-Import('demo_define')
+Import('common_defines')
 
 env = get_stm32_env()
 env.Append(CPPPATH=['#src/include','#src/bsp/include','#src/os/include'])
-if demo_define:
-	env.Append(CPPDEFINES=demo_define)
+env.Append(CPPDEFINES=common_defines)
 source_obj = env.Object(sources)
 env.Library('common',source_obj)

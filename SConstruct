@@ -24,8 +24,19 @@ demo = ARGUMENTS.get('DEMO', 'none')
 if demo not in demos:
 	print('Unknown DEMO=' + demo + ', choose one of: ' + ', '.join(demos))
 	Exit(2)
-demo_define = demos[demo]
-Export('demo_define')
+#LOG=err|wrn|inf|dbg sets the log level, COLOUR=0 turns off ANSI colours (see src/include/log.h)
+log_levels = {'err': 1, 'wrn': 2, 'inf': 3, 'dbg': 4}
+log = ARGUMENTS.get('LOG', 'inf')
+if log not in log_levels:
+	print('Unknown LOG=' + log + ', choose one of: ' + ', '.join(log_levels))
+	Exit(2)
+colour = ARGUMENTS.get('COLOUR', '1')
+
+#Defines for the common library only (main.c, log.c)
+common_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
+if demos[demo]:
+	common_defines.append(demos[demo])
+Export('common_defines')
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')

@@ -50,6 +50,8 @@ Board workflow:
 Build options (passed to scons):
   DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
                           fault_div0_task, fpu_tasks, mco2 (see SConstruct)
+  LOG=err|wrn|inf|dbg   - log level (default inf; dbg also logs PC LED changes)
+  COLOUR=0              - no ANSI colours in log lines
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB

@@ -29,5 +29,5 @@ Only `FLASH` and `SRAM` (AXI) are used by the sections. The FreeRTOS heap (`heap
 
 ## Faults
 `enable_processor_faults()` sets MEMFAULTENA, BUSFAULTENA and USGFAULTENA in SHCSR and DIV_0_TRP in CCR. Without these, everything escalates to HardFault and divide by zero returns 0.
-`UsageFault_Handler` is naked. It checks EXC_RETURN bit 2 to pick MSP (fault in `main` or a handler) or PSP (fault in an RTOS task), then passes that stacked frame to `UsageFault_Handler_c`. That function prints UFSR and the stacked R0-R3, R12, LR, PC and xPSR.
+All four fault handlers share one naked entry (`FAULT_ENTRY` in `hal_processor_faults.c`). It checks EXC_RETURN bit 2 to pick MSP (fault in `main` or a handler) or PSP (fault in an RTOS task), then passes that stacked frame, the fault number and EXC_RETURN to `fault_report`. That logs CFSR/HFSR (with the UsageFault reason and MMFAR/BFAR when valid) and the stacked R0-R3, R12, LR, PC and xPSR, then blinks the red LED forever: 1 blink for HardFault, 2 MemManage, 3 BusFault, 4 UsageFault, then a pause.
 Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme). `fault_div0_task` faults inside a task, which exercises the PSP path.

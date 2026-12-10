@@ -46,3 +46,9 @@ uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* paramete
 {
 	return (uint32_t)psp_value;
 }
+
+void busy_delay_ms(uint32_t ms)
+{
+	struct timespec delay = { .tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L };
+	nanosleep(&delay, NULL);
+}

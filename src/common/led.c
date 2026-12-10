@@ -1,5 +1,8 @@
 #include "led.h"
 #include "hal_gpio.h"
+#include "hal_cpu.h"
+
+#define LAMP_TEST_MS	300
 
 void led_init()
 {
@@ -39,6 +42,24 @@ void turn_off_led(led_t led)
 		hal_gpio_clear_pin(PORT_B,14);
 		break;
 	}
+}
+
+void turn_off_all_leds(void)
+{
+	turn_off_led(YELLOW);
+	turn_off_led(BLUE);
+	turn_off_led(RED);
+}
+
+//Busy wait, so it works before the scheduler starts. A visible flash at power-up or reset
+//also shows when the board resets unexpectedly.
+void led_lamp_test(void)
+{
+	turn_on_led(YELLOW);
+	turn_on_led(BLUE);
+	turn_on_led(RED);
+	busy_delay_ms(LAMP_TEST_MS);
+	turn_off_all_leds();
 }
 
 void toggle_led(led_t led,bool * current_state)

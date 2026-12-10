@@ -1,18 +1,18 @@
 
-#include <stdio.h>
+#include "log.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
 void vApplicationMallocFailedHook( void )
 {
-	printf("vApplicationMallocFailedHook\n");
+	LOG_ERR("os", "FreeRTOS malloc failed");
 	while(1);
 }
 
 void vApplicationStackOverflowHook( TaskHandle_t xTask, char *pcTaskName )
 {
 
-	printf("vApplicationStackOverflowHook %s\n",pcTaskName);
+	LOG_ERR("os", "FreeRTOS stack overflow in task %s", pcTaskName);
 	while(1);
 }
 

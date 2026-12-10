@@ -44,7 +44,7 @@ Notes:
 - [Flashing, debugging and semihosting](docs/notes/flash_debug_semihosting.md)
 
 # Demos
-`./build.sh DEMO=<name>` compiles one experiment into `main()`, after the UART is initialised, or into the tasks. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers report through `printf`: on the ST-LINK serial port (115200) with `load`, or in the OpenOCD terminal with `loadsemi`.
+`./build.sh DEMO=<name>` compiles one experiment into `main()`, after the UART is initialised, or into the tasks. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers log CFSR/HFSR and the stacked registers (on the ST-LINK serial port at 115200 with `load`, or in the OpenOCD terminal with `loadsemi`), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault.
 
 | DEMO | What it does |
 |---|---|
@@ -57,6 +57,21 @@ Notes:
 | `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer |
 
 On the PC target these functions are empty stubs.
+
+# Logs and LEDs
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: tick in ms, level letter, tag, message.
+```text
+   11000 I timer  : sending "Welcome to queue" (16 bytes)
+   11000 I rx     : got "Welcome to queue" (16 bytes)
+```
+Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
+
+| LED | Meaning |
+|---|---|
+| All three | On briefly at reset (lamp test) |
+| Yellow | Heartbeat: short flash every second, two long blinks after each received message |
+| Blue | Short pulse for every message received from the queue |
+| Red | Errors only: turned on by any `LOG_ERR` and stays on; blinks the fault code in fault handlers |
 
 # 1.Board
 - STM32H743ZI Nucleo

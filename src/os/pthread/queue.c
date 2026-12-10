@@ -1,8 +1,7 @@
 
 #include "rtos.h"
-#include <stdio.h>
+#include "log.h"
 #include <stdlib.h>
-#include "print_colour.h"
 #include "queue.h"
 #include <string.h>
 #include "task_scheduler.h"
@@ -32,7 +31,7 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 {
     if(next_queue >= MAX_QUEUES)
     {
-        printf("QCB are not available, please increase MAX_QUEUES\r\n");
+        LOG_ERR("queue", "no free queue control block, increase MAX_QUEUES");
         while(1);
     }
 
@@ -51,7 +50,7 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 
     if(q_handle->queue_buffer == NULL)
     {
-        printf("Queue buffer allocation failed\r\n");
+        LOG_ERR("queue", "queue buffer allocation failed");
         while(1);
     }
 
@@ -64,17 +63,9 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 void print_queue(queuehandle_t handle)
 {
     QCB_t * q_handle = (QCB_t *)handle;
-    printf(RED_COLOUR"q_handle->queue_length %d \r\n"
-    "q_handle->item_size %d \r\n"
-    "q_handle->front %d \r\n"
-    "q_handle->back %d \r\n"
-    "q_handle->queue_buffer %ld \r\n"
-        ,q_handle->queue_length
-        ,q_handle->item_size
-        ,q_handle->front
-        ,q_handle->back
-        ,(uint64_t) q_handle->queue_buffer
-        );
+    LOG_DBG("queue", "length=%d item_size=%d front=%d back=%d buffer=%p",
+        (int)q_handle->queue_length, (int)q_handle->item_size,
+        (int)q_handle->front, (int)q_handle->back, (void *)q_handle->queue_buffer);
 }
 
 bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms)
@@ -102,7 +93,7 @@ bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms)
 
     if(data == NULL)
     {
-        printf("Queue data pointer is null\r\n");
+        LOG_ERR("queue", "send: data pointer is NULL");
         while(1);
     }
 
@@ -146,7 +137,7 @@ bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
 
     if(data == NULL)
     {
-        printf(BOLD_TEAL"Queue data pointer is null\r\n");
+        LOG_ERR("queue", "receive: data pointer is NULL");
         while(1);
     }
 

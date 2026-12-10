@@ -1,5 +1,5 @@
 #include "stm32h743xx_gpio_driver.h"
-#include <stdio.h>
+#include "log.h"
 
 /*****************************GPIO APIs******************************/
 
@@ -496,7 +496,7 @@ void EXTI9_5_IRQHandler(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-    printf("EXTI15_10_IRQHandler called\r\n");
+    LOG_DBG("button", "EXTI15_10 interrupt");
     //Need to give correct value (10-15)
     gpio_irq_handling(13);
 }
