@@ -61,7 +61,7 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
     }
     else
     {
-        printf("Increase MAX_TIMERS\n");
+        printf("Increase MAX_TIMERS\r\n");
         while(1);
     }
     return NULL;
@@ -99,7 +99,7 @@ void update_next_expiry()
 
 void timer_manager(void* parameters)
 {
-    printf("%ld: Timer manager is running.....\n",get_rtos_tick_count());
+    printf("%ld: Timer manager is running.....\r\n",get_rtos_tick_count());
     while(1)
     {
         if(timer_modified)

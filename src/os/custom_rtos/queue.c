@@ -42,7 +42,7 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 {
     if(next_queue >= MAX_QUEUES)
     {
-        printf("QCB are not available, please increase MAX_QUEUES\n");
+        printf("QCB are not available, please increase MAX_QUEUES\r\n");
         while(1);
     }
 
@@ -62,7 +62,7 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 
     if(q_handle->queue_buffer == NULL)
     {
-        printf("Queue buffer allocation failed\n");
+        printf("Queue buffer allocation failed\r\n");
         while(1);
     }
 
@@ -73,11 +73,11 @@ queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 void print_queue(queuehandle_t handle)
 {
     QCB_t * q_handle = (QCB_t *)handle;
-    printf(RED_COLOUR"q_handle->queue_length %d \n"
-    "q_handle->item_size %d \n"
-    "q_handle->front %d \n"
-    "q_handle->back %d \n"
-    "q_handle->queue_buffer %ld \n"
+    printf(RED_COLOUR"q_handle->queue_length %d \r\n"
+    "q_handle->item_size %d \r\n"
+    "q_handle->front %d \r\n"
+    "q_handle->back %d \r\n"
+    "q_handle->queue_buffer %ld \r\n"
         ,q_handle->queue_length
         ,q_handle->item_size
         ,q_handle->front
@@ -94,7 +94,7 @@ bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms)
         TCB_t * current_task_tcb = get_current_task_tcb();
         if(current_task_tcb == NULL)
         {
-            printf("current_task_tcb is null\n");
+            printf("current_task_tcb is null\r\n");
             return false;
         }
 
@@ -114,7 +114,7 @@ bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms)
 
     if(data == NULL)
     {
-        printf("Queue data pointer is null\n");
+        printf("Queue data pointer is null\r\n");
         while(1);
     }
 
@@ -142,7 +142,7 @@ bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
         TCB_t * current_task_tcb = get_current_task_tcb();
         if(current_task_tcb == NULL)
         {
-            printf("current_task_tcb is null\n");
+            printf("current_task_tcb is null\r\n");
             return false;
         }
 
@@ -162,7 +162,7 @@ bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
 
     if(data == NULL)
     {
-        printf(BOLD_TEAL"Queue data pointer is null\n");
+        printf(BOLD_TEAL"Queue data pointer is null\r\n");
         while(1);
     }
 

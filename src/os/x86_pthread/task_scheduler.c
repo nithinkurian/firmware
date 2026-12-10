@@ -31,7 +31,7 @@ bool is_queue_full(queuehandle_t handle);
 void *thread_function(void *arg) {
     int thread_id = *(int*)arg;
     int pthread_id = pthread_self();
-    //printf("Thread %d:pthread_id %d: Hello from thread!\n", thread_id,pthread_id);
+    //printf("Thread %d:pthread_id %d: Hello from thread!\r\n", thread_id,pthread_id);
     user_tasks[thread_id].thread_id=pthread_id;
     user_tasks[thread_id].task_handler(NULL);
     pthread_exit(NULL);
@@ -60,7 +60,7 @@ taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_
 {
     if(next_task_index >= MAX_TASKS)
     {
-        printf("TCB are not available, please increase MAX_TASKS\n");
+        printf("TCB are not available, please increase MAX_TASKS\r\n");
         while(1);
     }
 
@@ -76,7 +76,7 @@ void run_scheduler()
     //Initialize systick
     init_systick_timer(TICK_HZ);
     initial = get_tick_count();
-    printf("%d \n",initial);
+    printf("%d \r\n",initial);
 
     user_tasks[0].task_handler = idle_task;
 
@@ -84,14 +84,14 @@ void run_scheduler()
     {
         result = pthread_create(&threads[i], NULL, thread_function, &thread_args[i]);
         if (result != 0) {
-            perror("Thread creation failed\n");
+            perror("Thread creation failed\r\n");
             exit(1);
         }
     }
 
     result = pthread_create(&timer_thread, NULL, timer_thread_function, &timer_thread_args);
     if (result != 0) {
-        perror("Timer Thread creation failed\n");
+        perror("Timer Thread creation failed\r\n");
         exit(1);
     }
     
@@ -102,7 +102,7 @@ void run_scheduler()
         pthread_join(threads[i], NULL);
     }
 
-    printf("Main thread: All threads completed.\n");
+    printf("Main thread: All threads completed.\r\n");
 }
 
 

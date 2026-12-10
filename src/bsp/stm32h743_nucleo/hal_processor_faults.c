@@ -23,21 +23,21 @@ void enable_processor_faults(void)
 //2. implement the fault handlers
 void HardFault_Handler(void)
 {
-	printf(BOLD_RED"Exception : Hardfault\n");
+	printf(BOLD_RED"Exception : Hardfault\r\n");
 	while(1);
 }
 
 
 void MemManage_Handler(void)
 {
-	printf(BOLD_RED"Exception : MemManage\n");
+	printf(BOLD_RED"Exception : MemManage\r\n");
 	//Need to implement these
 	while(1);
 }
 
 void BusFault_Handler(void)
 {
-	printf("Exception : BusFault\n");
+	printf("Exception : BusFault\r\n");
 	//Need to implement these
 	while(1);
 }
@@ -59,29 +59,29 @@ __attribute__ ((naked)) void UsageFault_Handler(void)
 void UsageFault_Handler_c(uint32_t *pBaseStackFrame)
 {
 	uint16_t UFSR = (SCB->CFSR >> 16)& 0xFFFF;
-	printf(BOLD_RED"Exception : UsageFault\n");
-	printf("UFSR = %u\n",UFSR);
+	printf(BOLD_RED"Exception : UsageFault\r\n");
+	printf("UFSR = %u\r\n",UFSR);
 	if(UFSR == 1)
 	{
-		printf("Undefined instruction UsageFault\n");
+		printf("Undefined instruction UsageFault\r\n");
 	}
 	else if(UFSR == 2)
 	{
-		printf("Invalid state UsageFault\n");
+		printf("Invalid state UsageFault\r\n");
 	}
 	else if(UFSR == 512)
 	{
-		printf("Divide by zero UsageFault\n");
+		printf("Divide by zero UsageFault\r\n");
 	}
 
-	printf("pBaseStackFrame = %p\n",pBaseStackFrame);
-	printf("Value of R0 = %lx\n", pBaseStackFrame[0]);
-	printf("Value of R1 = %lx\n", pBaseStackFrame[1]);
-	printf("Value of R2 = %lx\n", pBaseStackFrame[2]);
-	printf("Value of R3 = %lx\n", pBaseStackFrame[3]);
-	printf("Value of R12 = %lx\n", pBaseStackFrame[4]);
-	printf("Value of LR = %lx\n", pBaseStackFrame[5]);
-	printf("Value of PC = %lx\n", pBaseStackFrame[6]);
-	printf("Value of XPSR = %lx\n", pBaseStackFrame[7]);
+	printf("pBaseStackFrame = %p\r\n",pBaseStackFrame);
+	printf("Value of R0 = %lx\r\n", pBaseStackFrame[0]);
+	printf("Value of R1 = %lx\r\n", pBaseStackFrame[1]);
+	printf("Value of R2 = %lx\r\n", pBaseStackFrame[2]);
+	printf("Value of R3 = %lx\r\n", pBaseStackFrame[3]);
+	printf("Value of R12 = %lx\r\n", pBaseStackFrame[4]);
+	printf("Value of LR = %lx\r\n", pBaseStackFrame[5]);
+	printf("Value of PC = %lx\r\n", pBaseStackFrame[6]);
+	printf("Value of XPSR = %lx\r\n", pBaseStackFrame[7]);
 	while(1);
 }

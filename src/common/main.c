@@ -56,11 +56,11 @@ int main(void)
 	//Initialize USART
 	serial_init();
 
-	//serial_transmit sends raw bytes (no "\n" to "\r\n" translation like printf), so CR LF is explicit
+	//Serial terminals need CR LF to start a new line; nothing translates line endings, so every string has them
 	uint8_t msg[] = "Serial Init...\r\n";
 	serial_transmit(msg,strlen((char *)msg));
-	printf(BOLD_DARK_GRAY"%"U32_PRINT": Initialized\n",get_rtos_tick_count());
-	printf("%"U32_PRINT": %s Initializing\n",get_rtos_tick_count(),get_rtos_name());
+	printf(BOLD_DARK_GRAY"%"U32_PRINT": Initialized\r\n",get_rtos_tick_count());
+	printf("%"U32_PRINT": %s Initializing\r\n",get_rtos_tick_count(),get_rtos_name());
 
 	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
 #if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)
@@ -87,15 +87,15 @@ void timer_callback( timerhandle_t timer_handle )
 	uint8_t index = 0;
 	char data[] = "Welcome to queue";
 	#if defined(X86_64)
-	printf(BOLD_PURPLE"%"U32_PRINT": Timer : Sending Data, length %ld : %s \n",get_rtos_tick_count(),strlen(data),data);
+	printf(BOLD_PURPLE"%"U32_PRINT": Timer : Sending Data, length %ld : %s \r\n",get_rtos_tick_count(),strlen(data),data);
 	#else
-	printf(BOLD_PURPLE"%"U32_PRINT": Timer : Sending Data, length %d : %s \n",get_rtos_tick_count(),strlen(data),data);
+	printf(BOLD_PURPLE"%"U32_PRINT": Timer : Sending Data, length %d : %s \r\n",get_rtos_tick_count(),strlen(data),data);
 	#endif
 	do
 	{
 		if(!send_to_queue(queue_data_handler,&data[index], 0))
 		{
-			printf(BOLD_PURPLE"%"U32_PRINT": Sending to data queue failed @ index: %d\n",get_rtos_tick_count(),index);
+			printf(BOLD_PURPLE"%"U32_PRINT": Sending to data queue failed @ index: %d\r\n",get_rtos_tick_count(),index);
 			break;
 		}
 	}		
@@ -118,11 +118,11 @@ static void fpu_demo_step(const char *name, uint32_t *count, uint32_t offset)
 	__asm volatile("vmov.f32 %0, s16" : "=t"(actual));
 	if(actual == expected)
 	{
-		printf(BOLD_GREEN"%"U32_PRINT": FPU %s ok %"U32_PRINT"\n",get_rtos_tick_count(),name,(uint32_t)actual);
+		printf(BOLD_GREEN"%"U32_PRINT": FPU %s ok %"U32_PRINT"\r\n",get_rtos_tick_count(),name,(uint32_t)actual);
 	}
 	else
 	{
-		printf(BOLD_RED"%"U32_PRINT": FPU %s MISMATCH expected %"U32_PRINT" got %"U32_PRINT"\n",get_rtos_tick_count(),name,(uint32_t)expected,(uint32_t)actual);
+		printf(BOLD_RED"%"U32_PRINT": FPU %s MISMATCH expected %"U32_PRINT" got %"U32_PRINT"\r\n",get_rtos_tick_count(),name,(uint32_t)expected,(uint32_t)actual);
 	}
 #endif
 }
@@ -173,7 +173,7 @@ void receive_task(void* parameters) //This is receive
 			}
 			if(data[index]=='\0')
 			{
-				printf(BOLD_TEAL"%"U32_PRINT": Received data length %d : %s \n",get_rtos_tick_count(),index,data);
+				printf(BOLD_TEAL"%"U32_PRINT": Received data length %d : %s \r\n",get_rtos_tick_count(),index,data);
 				notify_task_setbit(notification_receive_task_handler,RECEIVED_DATA);
 				break;
 			}
@@ -187,7 +187,7 @@ void receive_task(void* parameters) //This is receive
 void notification_receive_task( void *pvParameter )
 {
 	bool red_state = false, blue_state = false;
-	printf(TEAL_COLOUR"%"U32_PRINT": notification_receive_task\n",get_rtos_tick_count());
+	printf(TEAL_COLOUR"%"U32_PRINT": notification_receive_task\r\n",get_rtos_tick_count());
 #if defined(DEMO_FPU_TASKS)
 	uint32_t fpu_count = 0;
 #endif
@@ -201,26 +201,26 @@ void notification_receive_task( void *pvParameter )
 #endif
 
 			
-      	//printf("%x \n",notification_value);
+      	//printf("%x \r\n",notification_value);
       	/* A notification was received. See which bits were set. */
          if( ( notification_value & TASK_1_ON ) != 0 )
          {
          	toggle_led(RED,&red_state);
-            printf(BOLD_YELLOW"%"U32_PRINT": Notification : TASK_1_ON\n",get_rtos_tick_count());
+            printf(BOLD_YELLOW"%"U32_PRINT": Notification : TASK_1_ON\r\n",get_rtos_tick_count());
          }
          
          /* A notification was received. See which bits were set. */
          if( ( notification_value & TASK_1_OFF ) != 0 )
          {
          	toggle_led(RED,&red_state);
-            printf(YELLOW_COLOUR"%"U32_PRINT": Notification : TASK_1_OFF\n",get_rtos_tick_count());
+            printf(YELLOW_COLOUR"%"U32_PRINT": Notification : TASK_1_OFF\r\n",get_rtos_tick_count());
          }
 
       	/* A notification was received. See which bits were set. */
          if( ( notification_value & RECEIVED_DATA ) != 0 )
          {
          	toggle_led(BLUE,&blue_state);
-            printf(BOLD_BLUE"%"U32_PRINT": Notification : RECEIVED_DATA\n",get_rtos_tick_count());
+            printf(BOLD_BLUE"%"U32_PRINT": Notification : RECEIVED_DATA\r\n",get_rtos_tick_count());
             give_semaphore(semaphore_handler);
             give_semaphore(semaphore_handler);
          }
@@ -228,7 +228,7 @@ void notification_receive_task( void *pvParameter )
       }
       else
       {
-      	printf(TEAL_COLOUR"%"U32_PRINT" no notification\n",get_rtos_tick_count());
+      	printf(TEAL_COLOUR"%"U32_PRINT" no notification\r\n",get_rtos_tick_count());
       }
    }
 }

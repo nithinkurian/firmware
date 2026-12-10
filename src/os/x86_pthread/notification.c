@@ -23,7 +23,7 @@ bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value)
     TCB_t * current_task_tcb = get_current_task_tcb();
     if(current_task_tcb == NULL)
     {
-        printf("current_task_tcb is NULL\n");
+        printf("current_task_tcb is NULL\r\n");
         while(1);
         return false;
     }

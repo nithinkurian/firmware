@@ -79,7 +79,7 @@ void run_scheduler()
 	switch_sp_to_psp();
 	if(user_tasks[1].task_handler == NULL)
 	{
-		printf("First task is not created, please create first task\n");
+		printf("First task is not created, please create first task\r\n");
 		while(1);
 	}
 
@@ -99,7 +99,7 @@ taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_
 	disable_interrupt();
 	if(next_task_index >= MAX_TASKS)
 	{
-		printf("TCB are not available, please increase MAX_TASKS\n");
+		printf("TCB are not available, please increase MAX_TASKS\r\n");
 		while(1);
 	}
 	TCB_t * next_task = &user_tasks[next_task_index];

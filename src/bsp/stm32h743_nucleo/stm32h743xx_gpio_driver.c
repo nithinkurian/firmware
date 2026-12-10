@@ -138,6 +138,33 @@ void gpio_init(GPIO_Handle_t *handle)
     //enable GPIO peripheral clock
     gpio_peri_clk_control(handle->pGPIOx, ENABLE);
 
+    //Output type, speed, pull and alternate function are set before MODER: the pin starts
+    //driving as soon as MODER selects output/AF, so it must already have its final setup.
+    //Otherwise an AF pin briefly runs on AF0, which can glitch a line such as UART TX.
+    if((handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_OUT)||
+        (handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_ALTFN))
+    {
+
+        //configure speed
+        WRITE_REG(handle->pGPIOx->OSPEEDR,2*handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_speed,0x3);
+
+
+        //output type
+        SET_BITS(handle->pGPIOx->OTYPE,handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_op_type,0x1);
+    }
+
+    //configure pull up pull down settings
+    WRITE_REG(handle->pGPIOx->PUPDR,2*handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_pupd_control,0x3);
+
+    //alternate function mode, AFRL/AFRH: 4 bits per pin (AF0..AF15)
+    if(handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_ALTFN)
+    { 
+        uint8_t index,offset;
+        index = handle->gpio_pin_config.gpio_pin_number/8;
+        offset = 4 * (handle->gpio_pin_config.gpio_pin_number%8);
+        WRITE_REG(handle->pGPIOx->AFR[index],offset,handle->gpio_pin_config.gpio_pin_alt_fun_mode,0xF);
+    }
+
     //configure mode
     if(handle->gpio_pin_config.gpio_pin_mode <= GPIO_MODE_ANALOG)
     {
@@ -182,30 +209,6 @@ void gpio_init(GPIO_Handle_t *handle)
 
         //configure interrupt mask register
         SET_BIT(EXTI->CPUIMR1,handle->gpio_pin_config.gpio_pin_number);
-    }
-
-    if((handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_OUT)||
-        (handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_ALTFN))
-    {
-
-        //configure speed
-        WRITE_REG(handle->pGPIOx->OSPEEDR,2*handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_speed,0x3);
-
-
-        //output type
-        SET_BITS(handle->pGPIOx->OTYPE,handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_op_type,0x1);
-    }
-
-    //configure pull up pull down settings
-    WRITE_REG(handle->pGPIOx->PUPDR,2*handle->gpio_pin_config.gpio_pin_number,handle->gpio_pin_config.gpio_pin_pupd_control,0x3);
-
-    //alternate function mode
-    if(handle->gpio_pin_config.gpio_pin_mode == GPIO_MODE_ALTFN)
-    { 
-        uint8_t index,offset;
-        index = handle->gpio_pin_config.gpio_pin_number/8;
-        offset = 4 * (handle->gpio_pin_config.gpio_pin_number%8);
-        WRITE_REG(handle->pGPIOx->AFR[index],offset,handle->gpio_pin_config.gpio_pin_alt_fun_mode,0x7);
     }
 
 }
@@ -493,7 +496,7 @@ void EXTI9_5_IRQHandler(void)
 
 void EXTI15_10_IRQHandler(void)
 {
-    printf("EXTI15_10_IRQHandler called\n");
+    printf("EXTI15_10_IRQHandler called\r\n");
     //Need to give correct value (10-15)
     gpio_irq_handling(13);
 }
