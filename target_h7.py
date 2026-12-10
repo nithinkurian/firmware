@@ -1,7 +1,7 @@
 import os
 from Environments import *
 
-#One script for every <stm32h743_nucleo>-<os> target; SConstruct passes the names in
+#One script for every h7-<os> target; SConstruct passes the names in
 Import('board', 'os_name', 'target_name')
 
 env_list = []

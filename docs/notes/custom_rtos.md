@@ -1,7 +1,7 @@
 # Custom RTOS internals
 
-Code: `src/os/custom_rtos/`, with the CPU-specific parts in `src/bsp/stm32h743_nucleo/hal_cpu.c`.
-The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freertos.c` and `src/os/pthread/`, so the three can be compared function by function.
+Code: `src/os/rtos/`, with the CPU-specific parts in `src/bsp/h7/hal_cpu.c`.
+The same API (`src/os/include/rtos.h`) is implemented by `src/os/free/freertos.c` and `src/os/pthread/`, so the three can be compared function by function.
 
 ## Tasks and TCBs
 - `user_tasks[MAX_TASKS]` (5 entries) in `task_scheduler.c`. Fixed slots:

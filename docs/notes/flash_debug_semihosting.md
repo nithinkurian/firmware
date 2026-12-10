@@ -9,7 +9,7 @@ All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_D
 GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to `arm-none-eabi-gdb` on `PATH`. Override it with `ARM_GCC_GDB`, or with `build.sh -g <gdb>` / `-t <toolchain bin dir>`.
 
 ## Generated GDB scripts
-Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_stm32h743_nucleo.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise.
+Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise.
 ```
 target remote localhost:3333
 monitor reset init

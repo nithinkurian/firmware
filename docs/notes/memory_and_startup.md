@@ -1,6 +1,6 @@
 # Memory map and startup (STM32H743ZI)
 
-Code: `src/bsp/stm32h743_nucleo/stm32_ls.ld` and `stm32_startup.c`.
+Code: `src/bsp/h7/stm32_ls.ld` and `stm32_startup.c`.
 
 ## Memory regions in the linker script
 | Region | Address | Size | Used for |

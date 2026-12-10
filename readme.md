@@ -1,21 +1,21 @@
 # Quick start
 ```sh
-./build.sh                                        # build all targets (toolchain and scons are in tools/)
-./build.sh run x86_64-pthread                     # run the PC build, no board needed
-./build.sh openocd                                # terminal 1, board connected
-./build.sh loadsemi stm32h743_nucleo-custom_rtos  # terminal 2, flash; printf output shows in the openocd terminal
-./build.sh debug stm32h743_nucleo-freertos        # flash and debug in gdb -tui
-./build.sh DEMO=fault_div0                        # build with a startup experiment, see Demos below
+./build.sh                    # build all targets (toolchain and scons are in tools/)
+./build.sh run pc             # run the PC build, no board needed
+./build.sh openocd            # terminal 1, board connected
+./build.sh loadsemi h7-rtos   # terminal 2, flash; printf output shows in the openocd terminal
+./build.sh debug h7-free      # flash and debug in gdb -tui
+./build.sh DEMO=fault_div0    # build with a startup experiment, see Demos below
 ./build.sh help
 ```
 
 Targets are named `<board>-<os>`, matching `src/bsp/<board>/` and `src/os/<os>/`; the list is in `SConstruct`:
 
-| Target | Board | RTOS |
+| Target | Board (`src/bsp/`) | OS (`src/os/`) |
 |---|---|---|
-| `stm32h743_nucleo-custom_rtos` | STM32H743ZI Nucleo | Custom RTOS |
-| `stm32h743_nucleo-freertos` | STM32H743ZI Nucleo | FreeRTOS |
-| `x86_64-pthread` | PC | pthreads |
+| `h7-rtos` | `h7`: STM32H743ZI Nucleo-144 | `rtos`: custom RTOS |
+| `h7-free` | `h7`: STM32H743ZI Nucleo-144 | `free`: FreeRTOS |
+| `pc` | `pc`: x86_64 host | `pthread`: pthreads (the only PC OS, so no suffix) |
 
 Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, plus `.map` and `.list` files and the generated `flash*.gdb` and `debug*.gdb` scripts. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
 
@@ -24,16 +24,16 @@ Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, p
 |---|---|
 | Application (tasks, queue, timer, semaphore demo) | `src/common/main.c` |
 | RTOS API shared by all backends | `src/os/include/rtos.h` |
-| Custom RTOS scheduler, SysTick, PendSV context switch | `src/os/custom_rtos/task_scheduler.c`, `src/bsp/stm32h743_nucleo/hal_cpu.c` |
-| Custom RTOS queue, notification, timer, semaphore | `src/os/custom_rtos/*.c` |
-| FreeRTOS kernel and wrapper | `src/os/freertos/`, wrapper in `freertos.c` |
+| Custom RTOS scheduler, SysTick, PendSV context switch | `src/os/rtos/task_scheduler.c`, `src/bsp/h7/hal_cpu.c` |
+| Custom RTOS queue, notification, timer, semaphore | `src/os/rtos/*.c` |
+| FreeRTOS kernel and wrapper | `src/os/free/`, wrapper in `freertos.c` |
 | pthread backend for the PC build | `src/os/pthread/` |
-| Vector table, Reset_Handler, SystemInit | `src/bsp/stm32h743_nucleo/stm32_startup.c` |
-| Linker script and memory map | `src/bsp/stm32h743_nucleo/stm32_ls.ld` |
-| newlib syscalls (`_write`, `_sbrk`) | `src/bsp/stm32h743_nucleo/syscalls.c` |
-| Fault enable and handlers | `src/bsp/stm32h743_nucleo/hal_processor_faults.c` |
+| Vector table, Reset_Handler, SystemInit | `src/bsp/h7/stm32_startup.c` |
+| Linker script and memory map | `src/bsp/h7/stm32_ls.ld` |
+| newlib syscalls (`_write`, `_sbrk`) | `src/bsp/h7/syscalls.c` |
+| Fault enable and handlers | `src/bsp/h7/hal_processor_faults.c` |
 | Fault and clock experiments | `hal_processor_faults_test.c`, `hal_clock_measurement_test.c` |
-| Register-level GPIO and USART drivers | `src/bsp/stm32h743_nucleo/stm32h743xx_*_driver.c` |
+| Register-level GPIO and USART drivers | `src/bsp/h7/stm32h743xx_*_driver.c` |
 | HAL used by common code (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
 | Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/Environments.py`, `src/**/lib_*.py` |
 | GDB script templates | `src/flash_template.gdb`, `src/debug_template.gdb` |
