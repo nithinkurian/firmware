@@ -122,7 +122,7 @@ while [[ $# -gt 0 ]]; do
 			target_id="${1:-}"
 			[[ -n "$target_id" ]] || die "load requires a target id"
 			[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash.gdb"
+			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash.gdb" "build/scons/$target_id/firmware.elf"
 			exit 0
 			;;
 		loadsemi)
@@ -130,7 +130,7 @@ while [[ $# -gt 0 ]]; do
 			target_id="${1:-}"
 			[[ -n "$target_id" ]] || die "loadsemi requires a target id"
 			[[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash_semi.gdb"
+			"$ARM_GCC_GDB" --command="build/scons/$target_id/flash_semi.gdb" "build/scons/$target_id/firmware_semi.elf"
 			exit 0
 			;;
 		debug)

@@ -27,8 +27,12 @@ if [[ -z "${REPO_ROOT:-}" ]]; then
 fi
 PYTHON="${PYTHON:-python3}"
 SCONS="${SCONS:-tools/scons/scons-local-4.9.1/scons.py}"
-ARM_GCC_PATH="${ARM_GCC_PATH:-tools/gcc-arm-none-eabi-10.3-2021.10/bin/}"
-ARM_GCC_GDB="${ARM_GCC_GDB:-${ARM_GCC_PATH}arm-none-eabi-gdb}"
+ARM_GCC_PATH="${ARM_GCC_PATH:-${REPO_ROOT}/tools/gcc-arm-none-eabi-10.3-2021.10/bin/}"
+ARM_GCC_GDB="${ARM_GCC_GDB:-${ARM_GCC_PATH%/}/arm-none-eabi-gdb}"
+
+if [[ ! -x "$ARM_GCC_GDB" ]]; then
+    ARM_GCC_GDB="$(command -v arm-none-eabi-gdb || true)"
+fi
 
 command_exists() { command -v "$1" >/dev/null 2>&1; }
 
@@ -58,19 +62,19 @@ action="$1"; shift || true
 case "$action" in
     openocd)
         command_exists openocd || die "openocd not found"
-    openocd -f "${REPO_ROOT}/board/st_nucleo_h743zi.cfg"
+        openocd -f board/st_nucleo_h743zi.cfg
         ;;
     load)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "load requires a build id"
-        command_exists "${ARM_GCC_GDB##*/}" || die "arm-none-eabi-gdb not found"
-    "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash.gdb"
+        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash.gdb" "${SCRIPT_DIR}/${build_id}/firmware.elf"
         ;;
     loadsemi)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "loadsemi requires a build id"
-        command_exists "${ARM_GCC_GDB##*/}" || die "arm-none-eabi-gdb not found"
-    "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash_semi.gdb"
+        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/flash_semi.gdb" "${SCRIPT_DIR}/${build_id}/firmware_semi.elf"
         ;;
     debug)
         build_id="${1:-}"
@@ -79,14 +83,14 @@ case "$action" in
             command_exists gdb || die "gdb not found"
             gdb -tui "${SCRIPT_DIR}/${build_id}/firmware.elf"
         else
-            command_exists "${ARM_GCC_GDB##*/}" || die "arm-none-eabi-gdb not found"
+            [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
             "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/debug.gdb" -tui "${SCRIPT_DIR}/${build_id}/firmware.elf"
         fi
         ;;
     debugsemi)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "debugsemi requires a build id"
-        command_exists "${ARM_GCC_GDB##*/}" || die "arm-none-eabi-gdb not found"
+        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
     "${ARM_GCC_GDB}" --command="${SCRIPT_DIR}/${build_id}/debug_semi.gdb" -tui "${SCRIPT_DIR}/${build_id}/firmware_semi.elf"
         ;;
     run)
