@@ -20,5 +20,6 @@ timeout 40 "$firmware" | python3 scripts/uart.py --port - --no-log --no-colour -
 	--expect 'rx +: got "Welcome to queue"' \
 	--expect 'notify +: DATA_RECEIVED' \
 	--expect 'notify +: LED_BLINK_OFF' \
-	--expect 'status +: sent=2 received=[12] ' \
+	--expect 'status +: messages sent=2 received=[12]\b' \
+	--expect 'stack +: not measured on pthread' \
 	--expect 'rx +: got "Welcome to queue"'

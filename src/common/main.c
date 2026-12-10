@@ -1,69 +1,75 @@
+/*
+ * Demo application, the same source on every target (h7-rtos, h7-free, pc). Only the RTOS API
+ * (src/os/include/rtos.h) and the HAL (src/bsp/include/hal_*.h) are used, so the backend underneath
+ * can be swapped without touching this file. See src/README.md for a walk through the whole code.
+ *
+ * What runs, and how the pieces talk to each other:
+ *
+ *   software timer, every TIMER_PERIOD_MS (runs timer_callback in the timer task)
+ *       sends "Welcome to queue" one char at a time into data_queue, then logs the status lines
+ *   queue_receive_task  ("rx")
+ *       collects chars until '\0', logs the string, pulses BLUE, notifies notification_task
+ *   notification_task   ("notify")
+ *       logs every notification bit; on DATA_RECEIVED gives blink_semaphore twice
+ *   led_blink_task      ("blink")
+ *       YELLOW heartbeat; every blink_semaphore it takes becomes one long blink, and it notifies
+ *       notification_task when the LED goes on and off
+ *
+ * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
+ * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
+ */
+
 #include <stdint.h>
 #include <inttypes.h>
-#include <stdio.h>
+#include <string.h>
 #include "hal_cpu.h"
-#include "led.h"
-#include "serial.h"
-#include "log.h"
 #include "hal_board.h"
 #include "hal_clock.h"
 #include "hal_processor_faults.h"
+#include "led.h"
+#include "serial.h"
+#include "log.h"
+#include "status.h"
 #include "demo.h"
 #include "rtos.h"
-#include <string.h>
 
-/*
- * Demo application, the same on every RTOS backend (src/os/include/rtos.h):
- *
- *   software timer (every TIMER_PERIOD_MS) --"Welcome to queue"--> data queue, then a status line
- *   queue_receive_task   reads the string, pulses BLUE, notifies notification_task (DATA_RECEIVED)
- *   notification_task    logs each notification, gives the semaphore twice on DATA_RECEIVED
- *   led_blink_task       YELLOW heartbeat; each semaphore take adds a long blink (LED_BLINK_ON/OFF)
- *
- * The message counters are shared by the timer callback and queue_receive_task under a mutex.
- * LED roles are described in led.h; RED is driven by LOG_ERR and the fault handlers.
- * DEMO=<name> experiments are in demo.c.
- */
-
-//notification bits sent to notification_task
+//Notification bits sent to notification_task. Each is one bit, so several can arrive at once
+//and be told apart after a single notify_task_wait().
 #define LED_BLINK_ON    	0x01
 #define LED_BLINK_OFF   	0x02
 #define DATA_RECEIVED		0x04
 
-#define LED_BLINK_TIME_MS 	500
-#define HEARTBEAT_PERIOD_MS	1000
+#define LED_BLINK_TIME_MS 	500		//long blink, one per semaphore
+#define HEARTBEAT_PERIOD_MS	1000	//how long blink waits for the semaphore before a heartbeat flash
 #define HEARTBEAT_FLASH_MS	50
-#define DATA_PULSE_MS		100
-#define TIMER_PERIOD_MS 	5000
-#define RECEIVE_TIMEOUT_MS	20000
-#define STATS_LOCK_MS		100
-//Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come on top
+#define DATA_PULSE_MS		100		//blue pulse per received message
+#define TIMER_PERIOD_MS 	5000	//software timer period: one message and one status report
+#define RECEIVE_TIMEOUT_MS	20000	//rx and notify warn when nothing arrives for this long
+#define MESSAGE_MAX			80		//queue length, and the longest string rx can collect
+
+//Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
+//on top. The status line shows how much of it each task really uses.
 #define TASK_STACK_BYTES	2048
+//Same priority for the three application tasks: they take turns. The timer task runs above them
+//(RTOS_PRIORITY_MAX), demo tasks below (1).
 #define APP_PRIORITY		2
 
-//Semi hosting init function
+//Semihosting: set up newlib's link to the debugger in firmware_semi.elf (rdimon), empty otherwise
 extern void initialise_monitor_handles(void);
 
-taskhandle_t led_blink_task_handle;
-taskhandle_t notification_task_handle;
-taskhandle_t queue_receive_task_handle;
-queuehandle_t data_queue_handle;
-semaphore_handle_t blink_semaphore_handle;
-mutex_handle_t stats_mutex_handle;
+static taskhandle_t led_blink_task_handle;
+static taskhandle_t notification_task_handle;
+static taskhandle_t queue_receive_task_handle;
+static queuehandle_t data_queue_handle;
+static semaphore_handle_t blink_semaphore_handle;
 
-static struct
-{
-	uint32_t sent;
-	uint32_t received;
-} stats;
+static void led_blink_task(void* parameters);
+static void queue_receive_task(void* parameters);
+static void notification_task(void* parameters);
+static void timer_callback(timerhandle_t timer_handle);
 
-void led_blink_task(void* parameters);
-void queue_receive_task(void* parameters);
-void notification_task(void* parameters);
-
-void timer_callback( timerhandle_t timer_handle );
-
-//Startup can't continue without its tasks and objects; the error is already logged by the RTOS layer
+//Startup can't continue without its tasks and objects. The RTOS layer has already logged why
+//(out of heap, out of task slots); this adds what was being created, then stops.
 static void *check_created(void *handle, const char *what)
 {
 	if(handle == NULL)
@@ -76,113 +82,87 @@ static void *check_created(void *handle, const char *what)
 
 int main(void)
 {
-	//Clock first: busy delays, SysTick and the UART all depend on SystemCoreClock
+	//1. Clock first: busy delays, SysTick and the UART baud rate all depend on SystemCoreClock
 	hal_clock_init();
 
-	//Semi hosting init function
+	//2. Semihosting must be set up before the first printf/write in firmware_semi.elf
 	initialise_monitor_handles();
 
-	//enabling processor faults
+	//3. Give MemManage, BusFault and UsageFault their own handlers (instead of all becoming HardFault)
 	enable_processor_faults();
 
-	//Initialize LED
+	//4. LEDs, with all three flashed once: a visible sign that the board (re)started
 	led_init();
 	led_lamp_test();
 
-	//Initialize USART
+	//5. Console UART; log lines before this point are dropped on the board
 	serial_init();
 
-	//Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
+	//6. Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
 	//and why it started; an unexpected watchdog or brown-out reset shows up here
 	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
 			hal_build_id(), GIT_REV, __DATE__, __TIME__);
 	LOG_INF("boot", "reset cause: %s, clock: %s", hal_reset_cause(), hal_clock_name());
 
+	//7. DEMO= experiments (nothing in a normal build). Fault demos never return from here.
 	demo_start();
 
+	//8. Create everything the tasks use before any task runs: nothing below runs until run_scheduler()
 	led_blink_task_handle     = check_created(create_task(led_blink_task, "blink", TASK_STACK_BYTES, APP_PRIORITY), "blink task");
 	notification_task_handle  = check_created(create_task(notification_task, "notify", TASK_STACK_BYTES, APP_PRIORITY), "notify task");
 	queue_receive_task_handle = check_created(create_task(queue_receive_task, "rx", TASK_STACK_BYTES, APP_PRIORITY), "rx task");
-	data_queue_handle         = check_created(create_queue(80, sizeof(char)), "data queue");
+	data_queue_handle         = check_created(create_queue(MESSAGE_MAX, sizeof(char)), "data queue");
+	//max 5: at most five long blinks can be pending; give_semaphore fails (harmlessly) beyond that
 	blink_semaphore_handle    = check_created(create_counting_semaphore(5, 0), "blink semaphore");
-	stats_mutex_handle        = check_created(create_mutex(), "stats mutex");
+	if(!status_init())
+	{
+		check_created(NULL, "status mutex");
+	}
+	status_watch_task(led_blink_task_handle);
+	status_watch_task(notification_task_handle);
+	status_watch_task(queue_receive_task_handle);
+
+	//9. Start the tasks. Never returns on the board; on the PC it waits for the threads.
 	run_scheduler();
-
+	return 0;
 }
 
-//"name=bytes" of never used stack per task, n/a where the backend can't measure it
-static int format_stack_unused(char *out, size_t size, taskhandle_t task)
+//Runs in the timer task, every TIMER_PERIOD_MS. Sends the string one char at a time, including
+//the '\0' that tells rx where it ends. Wait 0: a callback must not block the timer task, so a
+//full queue is reported instead of waited on.
+static void timer_callback(timerhandle_t timer_handle)
 {
-	uint32_t unused = get_task_stack_unused(task);
-	if(unused == RTOS_STACK_UNKNOWN)
-	{
-		return snprintf(out, size, " %s=n/a", get_task_name(task));
-	}
-	return snprintf(out, size, " %s=%"PRIu32, get_task_name(task), unused);
-}
-
-static void log_status(void)
-{
-	uint32_t sent = 0, received = 0;
-	if(take_mutex(stats_mutex_handle, STATS_LOCK_MS))
-	{
-		sent = stats.sent;
-		received = stats.received;
-		give_mutex(stats_mutex_handle);
-	}
-
-	taskhandle_t tasks[] = { led_blink_task_handle, notification_task_handle, queue_receive_task_handle, get_timer_task() };
-	char stacks[96] = "";
-	size_t used = 0;
-	for(size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]) && used < sizeof(stacks); i++)
-	{
-		if(tasks[i] != NULL)
-		{
-			used += format_stack_unused(stacks + used, sizeof(stacks) - used, tasks[i]);
-		}
-	}
-	LOG_INF("status", "sent=%"PRIu32" received=%"PRIu32" stack unused (bytes):%s", sent, received, stacks);
-}
-
-//Runs in the timer manager task: sends the string one char at a time, including the '\0'
-void timer_callback( timerhandle_t timer_handle )
-{
-	uint8_t index = 0;
 	char data[] = "Welcome to queue";
 	LOG_INF("timer", "sending \"%s\" (%u bytes)", data, (unsigned)strlen(data));
-	do
+	for(size_t index = 0; index < sizeof(data); index++)	//sizeof includes the '\0'
 	{
-		if(!send_to_queue(data_queue_handle,&data[index], 0))
+		if(!send_to_queue(data_queue_handle, &data[index], 0))
 		{
 			LOG_ERR("timer", "data queue full at index %u", (unsigned)index);
 			break;
 		}
 	}
-	while(data[index++]!='\0');
-
-	if(take_mutex(stats_mutex_handle, STATS_LOCK_MS))
-	{
-		stats.sent++;
-		give_mutex(stats_mutex_handle);
-	}
-	log_status();
+	status_count_sent();
+	status_report();
 }
 
-void led_blink_task(void* parameters)
+static void led_blink_task(void* parameters)
 {
 	LOG_INF("blink", "started");
-	check_created(create_and_start_software_timer(TIMER_PERIOD_MS,true,timer_callback), "software timer");
+	//The timer is started from a task, not main(): its first period then counts from when tasks run
+	check_created(create_and_start_software_timer(TIMER_PERIOD_MS, true, timer_callback), "software timer");
 	while(1)
 	{
-		//No semaphore within a heartbeat period: short flash. Each give from notification_task
-		//adds one long blink instead, so a received message shows as two long blinks.
-		if(take_semaphore(blink_semaphore_handle,HEARTBEAT_PERIOD_MS))
+		//Wait up to one heartbeat period for the semaphore.
+		//  Taken: one long blink (notification_task gives two per received message).
+		//  Timed out: nothing to show, just the short heartbeat flash.
+		if(take_semaphore(blink_semaphore_handle, HEARTBEAT_PERIOD_MS))
 		{
 			turn_on_led(YELLOW);
-			notify_task_setbit(notification_task_handle,LED_BLINK_ON);
+			notify_task_setbit(notification_task_handle, LED_BLINK_ON);
 			rtos_delay_ms(LED_BLINK_TIME_MS);
 			turn_off_led(YELLOW);
-			notify_task_setbit(notification_task_handle,LED_BLINK_OFF);
+			notify_task_setbit(notification_task_handle, LED_BLINK_OFF);
 			rtos_delay_ms(LED_BLINK_TIME_MS);
 		}
 		else
@@ -195,68 +175,65 @@ void led_blink_task(void* parameters)
 }
 
 //Collects chars from the data queue until '\0', then reports the string
-void queue_receive_task(void* parameters)
+static void queue_receive_task(void* parameters)
 {
-
-	char data[80];
+	char data[MESSAGE_MAX];
 	LOG_INF("rx", "started");
 	while(1)
 	{
-		memset(data,0,sizeof(data));
-		uint8_t index = 0;
+		memset(data, 0, sizeof(data));
+		size_t index = 0;
 		while(1)
 		{
-			if(!receive_from_queue(data_queue_handle,&data[index], RECEIVE_TIMEOUT_MS))
+			//Blocks (the task sleeps, other tasks run) until a char arrives or the timeout passes
+			if(!receive_from_queue(data_queue_handle, &data[index], RECEIVE_TIMEOUT_MS))
 			{
 				LOG_WRN("rx", "nothing received for %d ms", RECEIVE_TIMEOUT_MS);
 				break;
 			}
-			if(data[index]=='\0')
+			if(data[index] == '\0')
 			{
 				LOG_INF("rx", "got \"%s\" (%u bytes)", data, (unsigned)index);
-				if(take_mutex(stats_mutex_handle, STATS_LOCK_MS))
-				{
-					stats.received++;
-					give_mutex(stats_mutex_handle);
-				}
-				notify_task_setbit(notification_task_handle,DATA_RECEIVED);
+				status_count_received();
+				notify_task_setbit(notification_task_handle, DATA_RECEIVED);
 				turn_on_led(BLUE);
 				rtos_delay_ms(DATA_PULSE_MS);
 				turn_off_led(BLUE);
 				break;
 			}
+			//A string longer than the buffer keeps overwriting the last slot instead of overflowing
 			if(index < sizeof(data) - 1)
 			{
 				index++;
 			}
 		}
 	}
-
 }
 
-
-void notification_task(void* parameters)
+static void notification_task(void* parameters)
 {
 	LOG_INF("notify", "started");
 	for( ;; )
 	{
+		//Returns all bits set since the last call, and clears them
 		uint32_t notification_value = 0;
-		if(!notify_task_wait(RECEIVE_TIMEOUT_MS,&notification_value))
+		if(!notify_task_wait(RECEIVE_TIMEOUT_MS, &notification_value))
 		{
 			LOG_WRN("notify", "no notification for %d ms", RECEIVE_TIMEOUT_MS);
 			continue;
 		}
 		LOG_DBG("notify", "value 0x%08"PRIx32, notification_value);
-		if( ( notification_value & LED_BLINK_ON ) != 0 )
+		if((notification_value & LED_BLINK_ON) != 0)
 		{
 			LOG_INF("notify", "LED_BLINK_ON");
 		}
-		if( ( notification_value & LED_BLINK_OFF ) != 0 )
+		if((notification_value & LED_BLINK_OFF) != 0)
 		{
 			LOG_INF("notify", "LED_BLINK_OFF");
 		}
-		if( ( notification_value & DATA_RECEIVED ) != 0 )
+		if((notification_value & DATA_RECEIVED) != 0)
 		{
+			//Two gives = two long blinks in led_blink_task
 			LOG_INF("notify", "DATA_RECEIVED, giving the blink semaphore twice");
 			give_semaphore(blink_semaphore_handle);
 			give_semaphore(blink_semaphore_handle);

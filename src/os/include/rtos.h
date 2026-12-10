@@ -30,15 +30,15 @@ typedef void * mutex_handle_t;
 #define RTOS_PRIORITY_IDLE	0U
 #define RTOS_PRIORITY_MAX	7U
 
-//get_task_stack_unused() when the backend can't tell (pthread)
-#define RTOS_STACK_UNKNOWN	UINT32_MAX
-
 char * get_rtos_name();
 //stack_size in bytes (multiple of 8). name is kept by pointer: pass a string literal.
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority);
 const char *get_task_name(taskhandle_t task);
-//Bytes at the bottom of the task's stack that were never written (high-water mark)
-uint32_t get_task_stack_unused(taskhandle_t task);
+//How much of its stack a task has needed so far: *used = the deepest it has ever been (bytes,
+//the "high-water mark"), *size = the stack size it was given. A task whose used gets close to size
+//is about to overflow into whatever lies below its stack.
+//Returns false when the backend can't measure it (pthread: threads get large host stacks).
+bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size);
 //The software timer manager task, for stack reports (NULL if the backend has no such task)
 taskhandle_t get_timer_task(void);
 void run_scheduler();

@@ -27,6 +27,8 @@ static uint32_t next_task_index = 2;
 //Error checking: entering twice from the same thread fails (EDEADLK) instead of hanging silently
 static pthread_mutex_t kernel_lock;
 static pthread_cond_t kernel_cond;
+//__thread: every thread has its own copy, so this is "the TCB of the task running this code".
+//It plays the part of current_task in the custom RTOS. NULL in the main thread.
 static __thread TCB_t *self;
 
 char * get_rtos_name()
@@ -81,9 +83,10 @@ taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t
 	return tcb;
 }
 
-uint32_t get_task_stack_unused(taskhandle_t task)
+//Host threads have megabyte stacks that nothing paints, so there is nothing meaningful to report
+bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
 {
-	return RTOS_STACK_UNKNOWN;
+	return false;
 }
 
 taskhandle_t get_timer_task(void)
@@ -91,9 +94,11 @@ taskhandle_t get_timer_task(void)
 	return &user_tasks[TIMER_SLOT];
 }
 
+//Entry point of every thread: records which task this thread is, then runs the task function
 static void *thread_function(void *arg)
 {
 	self = arg;
+	//Thread names show up in gdb ("info threads"), top -H and ps -L
 	char name[16];	//Linux limit, including the '\0'
 	snprintf(name, sizeof(name), "%s", self->k.name);
 	pthread_setname_np(pthread_self(), name);
@@ -105,9 +110,11 @@ static void *thread_function(void *arg)
 void run_scheduler()
 {
 	kernel_lock_init();
-	(void)get_rtos_tick_count();
+	(void)get_rtos_tick_count();	//tick 0 = now, if no log line has started the clock yet
 	init_task(&user_tasks[TIMER_SLOT], timer_manager, "timer", RTOS_PRIORITY_MAX);
 
+	//create_task() only filled in TCBs; the threads start here, so like on the board nothing
+	//runs before run_scheduler()
 	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
 	{
 		int result = pthread_create(&user_tasks[i].thread, NULL, thread_function, &user_tasks[i]);
@@ -166,6 +173,9 @@ kernel_task_t *port_current_task(void)
 	return self ? &self->k : NULL;
 }
 
+//pthread_cond_(timed)wait unlocks kernel_lock while sleeping and locks it again before returning,
+//which is exactly what kernel.h asks of port_wait. object isn't needed: every port_wake() wakes
+//all sleepers, and each one re-checks its own condition.
 void port_wait(const void *object, uint32_t ticks)
 {
 	if(ticks == KERNEL_WAIT_FOREVER)
@@ -173,11 +183,12 @@ void port_wait(const void *object, uint32_t ticks)
 		pthread_cond_wait(&kernel_cond, &kernel_lock);
 		return;
 	}
+	//timedwait wants an absolute time on the condition's clock (CLOCK_MONOTONIC): now + ticks ms
 	struct timespec deadline;
 	clock_gettime(CLOCK_MONOTONIC, &deadline);
 	deadline.tv_sec += ticks / TICK_HZ;
 	deadline.tv_nsec += (long)(ticks % TICK_HZ) * (1000000000L / TICK_HZ);
-	if(deadline.tv_nsec >= 1000000000L)
+	if(deadline.tv_nsec >= 1000000000L)	//carry into seconds; tv_nsec must stay below 1e9
 	{
 		deadline.tv_sec++;
 		deadline.tv_nsec -= 1000000000L;
@@ -185,6 +196,8 @@ void port_wait(const void *object, uint32_t ticks)
 	pthread_cond_timedwait(&kernel_cond, &kernel_lock, &deadline);
 }
 
+//Wakes every waiting thread, not only those waiting on object: simpler than one condition per
+//object, and cheap with a handful of tasks
 void port_wake(const void *object)
 {
 	pthread_cond_broadcast(&kernel_cond);

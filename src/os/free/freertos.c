@@ -27,10 +27,21 @@ char * get_rtos_name()
 	return "FreeRTOS";
 }
 
+//Creates the idle and timer daemon tasks, starts SysTick and starts the highest priority task.
+//Only returns if the FreeRTOS heap is too small for the idle or timer task.
 void run_scheduler()
 {
 	vTaskStartScheduler();
 }
+
+//FreeRTOS can tell how much stack was never used, but not how big the stack is, so the sizes
+//given to create_task() are remembered here (the timer task's size comes from FreeRTOSConfig.h)
+#define MAX_TRACKED_TASKS	8
+static struct
+{
+	TaskHandle_t handle;
+	uint32_t stack_bytes;
+} task_stacks[MAX_TRACKED_TASKS];
 
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
 {
@@ -40,10 +51,20 @@ taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t
 		LOG_WRN("sched", "%s: priority %u above RTOS_PRIORITY_MAX, using %u", name, (unsigned)priority, RTOS_PRIORITY_MAX);
 		priority = RTOS_PRIORITY_MAX;
 	}
+	//xTaskCreate wants the depth in StackType_t words (4 bytes on Cortex-M), rtos.h uses bytes
 	if(xTaskCreate(task_handler, name, stack_size / sizeof(StackType_t), NULL, priority, &task_handle) != pdPASS)
 	{
 		LOG_ERR("sched", "%s: xTaskCreate failed (out of FreeRTOS heap?)", name);
 		return NULL;
+	}
+	for(int i = 0; i < MAX_TRACKED_TASKS; i++)
+	{
+		if(task_stacks[i].handle == NULL)
+		{
+			task_stacks[i].handle = task_handle;
+			task_stacks[i].stack_bytes = stack_size;
+			break;
+		}
 	}
 	return task_handle;
 }
@@ -53,9 +74,35 @@ const char *get_task_name(taskhandle_t task)
 	return pcTaskGetName(task);
 }
 
-uint32_t get_task_stack_unused(taskhandle_t task)
+static uint32_t stack_bytes_of(TaskHandle_t task)
 {
-	return (uint32_t)uxTaskGetStackHighWaterMark(task) * sizeof(StackType_t);
+	if(task == xTimerGetTimerDaemonTaskHandle())
+	{
+		return configTIMER_TASK_STACK_DEPTH * sizeof(StackType_t);
+	}
+	for(int i = 0; i < MAX_TRACKED_TASKS; i++)
+	{
+		if(task_stacks[i].handle == task)
+		{
+			return task_stacks[i].stack_bytes;
+		}
+	}
+	return 0;
+}
+
+//uxTaskGetStackHighWaterMark: the fewest words that were ever free, found the same way as in the
+//custom RTOS (FreeRTOS fills new stacks with 0xA5 and counts the untouched words)
+bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
+{
+	uint32_t stack_bytes = stack_bytes_of(task);
+	if(stack_bytes == 0)
+	{
+		return false;
+	}
+	uint32_t never_used = (uint32_t)uxTaskGetStackHighWaterMark(task) * sizeof(StackType_t);
+	*size = stack_bytes;
+	*used = stack_bytes - never_used;
+	return true;
 }
 
 taskhandle_t get_timer_task(void)
@@ -83,6 +130,7 @@ uint32_t get_rtos_tick_count()
 	return xTaskGetTickCount();
 }
 
+//eSetBits: OR bit into the task's notification value, like the kernel version in notification.c
 void notify_task_setbit(taskhandle_t dest_task,uint32_t bit)
 {
 	xTaskNotify(dest_task, bit, eSetBits);
@@ -117,6 +165,8 @@ bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
 	return (xQueueReceive(handle, data, ms_to_ticks(ms)) == pdPASS);
 }
 
+//xTimerStart doesn't start the timer itself: it posts a command to the timer daemon task's queue,
+//and the daemon starts the timer when it runs (after run_scheduler(), for timers made in main())
 timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void callback( timerhandle_t timer_handle ))
 {
 	TimerHandle_t soft_timer = xTimerCreate("", pdMS_TO_TICKS(ms), auto_reload, NULL, (TimerCallbackFunction_t)callback);
@@ -152,6 +202,8 @@ bool give_semaphore(semaphore_handle_t handle)
 	return (xSemaphoreGive(handle) == pdTRUE);
 }
 
+//Unlike src/os/kernel/mutex.c, a FreeRTOS mutex has priority inheritance: while a higher priority
+//task waits for it, the owner runs at that higher priority
 mutex_handle_t create_mutex(void)
 {
 	return xSemaphoreCreateMutex();

@@ -383,6 +383,14 @@ uint32_t vectors[] __attribute__ ((section (".isr-vector"))) = {
 #define RCC_CR_HSION_Msk                       (0x1UL << RCC_CR_HSION_Pos)     /*!< 0x00000001 */
 #define RCC_CR_HSION                           RCC_CR_HSION_Msk                /*!< Internal High Speed clock enable */
 
+//Adapted from ST's system_stm32h7xx.c, with register addresses written out instead of CMSIS names.
+//Runs before .data/.bss exist, so it only touches registers. In order:
+//  1. FPU on (CPACR, CP10/CP11 full access); without it the first float instruction is a UsageFault (NOCP)
+//  2. flash wait states up to 7, safe for any clock, before anything changes the clock
+//  3. RCC back to its reset state: HSI on and selected, PLLs off, all bus prescalers /1
+//  4. errata workaround for revision Y silicon (AXI SRAM read issuing capability)
+//  5. FMC bank 1 off, so speculative reads can't stall the bus
+//hal_clock_init() in main() then sets up the clock the build asked for (CLOCK=).
 void SystemInit (void)
 {
 // #if defined (DATA_IN_D2_SRAM)
@@ -552,10 +560,13 @@ void Reset_Handler(void)
 	//init for standard library: runs .preinit_array/.init_array (C++ constructors, constructor attributes)
 	__libc_init_array();
 	
-	//call main()
+	//call main(). On the board it never returns (run_scheduler() doesn't); if it did, the CPU would
+	//run off the end of Reset_Handler into whatever comes next in flash.
 	main();
 }
 
+//Any exception or interrupt without its own handler ends up here. Stopping with a debugger shows
+//which one it was: IPSR holds the exception number (IRQ n = exception 16 + n).
 void Default_Handler(void)
 {
 	while(1);

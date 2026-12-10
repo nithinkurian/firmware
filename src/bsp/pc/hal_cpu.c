@@ -1,3 +1,9 @@
+/*
+ * hal_cpu.h on the PC. There are no interrupts to mask: the pthread backend's critical section is
+ * its own mutex (port_enter_critical), so these are empty. The board-only functions (SysTick,
+ * exception priorities, task stack frames) aren't needed by the pthread backend and aren't here.
+ */
+
 #include "hal_cpu.h"
 #include <stdlib.h>
 #include <time.h>
@@ -15,13 +21,15 @@ uint32_t get_interrupt_nesting(void)
 	return 0;
 }
 
+//Sleeps instead of spinning: the thread gives up the host CPU for that time
 void busy_delay_ms(uint32_t ms)
 {
 	struct timespec delay = { .tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L };
 	nanosleep(&delay, NULL);
 }
 
-//Log lines are written straight to stdout with write(), nothing is buffered
+//The board stops forever; here the process exits with status 1, so scripts and CI see the failure.
+//Log lines are written straight to stdout with write(), nothing is buffered, so nothing is lost.
 void cpu_halt(void)
 {
 	exit(1);

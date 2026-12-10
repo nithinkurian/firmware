@@ -42,7 +42,7 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
 			timer->period = kernel_ms_to_ticks(ms);
 			timer->start = get_rtos_tick_count();
 			timer->callback = callback;
-			port_wake(timers);
+			port_wake(timers);	//the manager may be sleeping for longer than this timer's period
 			break;
 		}
 	}
@@ -75,6 +75,9 @@ static software_timer_t *next_timer(uint32_t *ticks_left)
 	return next;
 }
 
+//The loop runs inside the critical section and only leaves it to sleep (in port_wait) or to run
+//a callback. Every port_wait is followed by "continue": whatever woke it (expiry or a new timer),
+//the earliest timer is looked up again.
 void timer_manager(void* parameters)
 {
 	LOG_INF("swtmr", "timer manager running");
@@ -85,15 +88,17 @@ void timer_manager(void* parameters)
 		software_timer_t *timer = next_timer(&ticks_left);
 		if(timer == NULL)
 		{
-			port_wait(timers, KERNEL_WAIT_FOREVER);
+			port_wait(timers, KERNEL_WAIT_FOREVER);	//no timers: sleep until one is created
 			continue;
 		}
 		if(ticks_left > 0)
 		{
-			port_wait(timers, ticks_left);
+			port_wait(timers, ticks_left);	//sleep until the earliest one is due
 			continue;
 		}
 
+		//Due. Update the timer before running the callback, so the table is consistent while the
+		//callback runs (it may create a timer, which takes the critical section).
 		void (*callback)(timerhandle_t) = timer->callback;
 		if(timer->auto_reload)
 		{

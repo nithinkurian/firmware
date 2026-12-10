@@ -46,6 +46,7 @@ bool take_semaphore(semaphore_handle_t handle,uint32_t ms)
 	kernel_timeout_t timeout;
 	kernel_timeout_start(&timeout, get_rtos_tick_count(), kernel_ms_to_ticks(ms));
 
+	//Same check-wait-recheck loop as send_to_queue() (queue.c explains it)
 	port_enter_critical();
 	while(semaphore->count == 0)
 	{
@@ -60,6 +61,7 @@ bool take_semaphore(semaphore_handle_t handle,uint32_t ms)
 	return true;
 }
 
+//Never waits: at max_count the give is refused (false), like a full queue with timeout 0
 bool give_semaphore(semaphore_handle_t handle)
 {
 	semaphore_t *semaphore = handle;
@@ -72,7 +74,7 @@ bool give_semaphore(semaphore_handle_t handle)
 	if(semaphore->count < semaphore->max_count)
 	{
 		semaphore->count++;
-		port_wake(semaphore);
+		port_wake(semaphore);	//a task blocked in take_semaphore() checks the count again
 		given = true;
 	}
 	port_exit_critical();

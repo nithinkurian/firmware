@@ -43,7 +43,7 @@ uint8_t next_task_index = 2;
 static bool scheduler_running = false;
 
 //Every stack is filled with a known word when the task is created. Words still holding it were
-//never used, which gives the high-water mark (get_task_stack_unused). The lowest few must always
+//never used, which gives the high-water mark (get_task_stack_usage). The lowest few must always
 //hold it: a task that runs past the end of its stack overwrites them (and then the next task's
 //saved context, which shows up later as a random fault). Checking them on every switch-out
 //catches it close to the cause. Several words, because a large local buffer can skip over one.
@@ -72,15 +72,19 @@ static bool stack_canary_intact(const TCB_t *tcb)
 	return true;
 }
 
-uint32_t get_task_stack_unused(taskhandle_t task)
+//Stacks grow down, so the bottom of the stack is touched last. Count the words at the bottom that
+//still hold STACK_FILL: those were never written. Everything above them has been used at some point.
+bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
 {
 	const TCB_t *tcb = task;
-	uint32_t words = 0;
-	while(words < tcb->stack_size / 4U && tcb->stack_limit[words] == STACK_FILL)
+	uint32_t untouched_words = 0;
+	while(untouched_words < tcb->stack_size / 4U && tcb->stack_limit[untouched_words] == STACK_FILL)
 	{
-		words++;
+		untouched_words++;
 	}
-	return words * 4U;
+	*size = tcb->stack_size;
+	*used = tcb->stack_size - untouched_words * 4U;
+	return true;
 }
 
 taskhandle_t get_timer_task(void)

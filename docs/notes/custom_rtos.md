@@ -55,7 +55,7 @@ Every timeout is stored as a start tick plus a length instead. The time left is 
 `stack_size` is in **bytes** on every backend (`freertos.c` divides by `sizeof(StackType_t)` for `xTaskCreate`). `main.c` gives each task 2 KB: one `log_write` needs roughly 0.5-1 KB (line buffer, `vsnprintf`, `_write`), and an exception frame with FPU state adds up to 200 bytes more.
 
 When a task is created, its whole stack is filled with `0xA5A5A5A5`:
-- `get_task_stack_unused()` counts the words at the bottom that still hold the pattern. That is the high-water mark the status line prints every 5 s (FreeRTOS gives the same number with `uxTaskGetStackHighWaterMark`; pthread prints `n/a`).
+- `get_task_stack_usage()` counts the words at the bottom that still hold the pattern. Those were never written, and everything above them was used at some point: that is the high-water mark. The `stack` line prints it every 5 s as `used/size (percent)`, for example `rx 1004/2048 (49%)`, and warns above 75%. FreeRTOS finds the same number with `uxTaskGetStackHighWaterMark`; the pthread build prints `not measured`.
 - The lowest 8 words are the overflow canary. `update_next_task` checks the outgoing task's canary on every switch and stops with `stack overflow in task <name>` (red LED on) if it was overwritten.
 
 `task_stack_init()` (in `hal_cpu.c`) builds a fake frame so PendSV can "return" into a task that has never run. From high to low address:

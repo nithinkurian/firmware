@@ -24,7 +24,13 @@ void hal_gpio_clear_pin(uint8_t port_number,uint16_t pin_number)
 	LOG_DBG("led", "%s off", led_name(pin_number));
 }
 
+//No inputs on the PC: every pin reads low (button not pressed)
+bool hal_gpio_pin_read(uint8_t port_number,uint16_t pin_number)
+{
+	return false;
+}
+
 void hal_gpio_init(void)
 {
-	//empty
+	//Nothing to configure
 }

@@ -1,79 +1,64 @@
+/*
+ * The three user LEDs of the Nucleo-144 board (LD1-LD3 on PB0, PB7, PB14), on top of the GPIO HAL.
+ * The same port/pin numbers reach the PC HAL, which only logs them.
+ */
+
 #include "led.h"
 #include "hal_gpio.h"
 #include "hal_cpu.h"
 
 #define LAMP_TEST_MS	300
 
-void led_init()
+typedef struct
 {
-	hal_gpio_init();
+	uint8_t port;
+	uint16_t pin;
+} led_pin_t;
+
+//Indexed by led_t
+static const led_pin_t led_pins[LED_COUNT] =
+{
+	[YELLOW] = {PORT_B, 0},
+	[BLUE]   = {PORT_B, 7},
+	[RED]    = {PORT_B, 14},
+};
+
+void led_init(void)
+{
+	hal_gpio_init();	//configures the LED pins as outputs (and the user button)
 }
 
 void turn_on_led(led_t led)
 {
-	switch(led)
+	if(led < LED_COUNT)
 	{
-	case YELLOW:
-		hal_gpio_set_pin(PORT_B,0);
-		break;
-	case BLUE:
-		hal_gpio_set_pin(PORT_B,7);
-		break;
-	case RED:
-		hal_gpio_set_pin(PORT_B,14);
-		break;
-
+		hal_gpio_set_pin(led_pins[led].port, led_pins[led].pin);
 	}
 }
 
-
-
 void turn_off_led(led_t led)
 {
-	switch(led)
+	if(led < LED_COUNT)
 	{
-	case YELLOW:
-		hal_gpio_clear_pin(PORT_B,0);
-		break;
-	case BLUE:
-		hal_gpio_clear_pin(PORT_B,7);
-		break;
-	case RED:
-		hal_gpio_clear_pin(PORT_B,14);
-		break;
+		hal_gpio_clear_pin(led_pins[led].port, led_pins[led].pin);
 	}
 }
 
 void turn_off_all_leds(void)
 {
-	turn_off_led(YELLOW);
-	turn_off_led(BLUE);
-	turn_off_led(RED);
+	for(led_t led = 0; led < LED_COUNT; led++)
+	{
+		turn_off_led(led);
+	}
 }
 
-//Busy wait, so it works before the scheduler starts. A visible flash at power-up or reset
-//also shows when the board resets unexpectedly.
+//A visible flash at power-up or reset also shows when the board resets unexpectedly
 void led_lamp_test(void)
 {
-	turn_on_led(YELLOW);
-	turn_on_led(BLUE);
-	turn_on_led(RED);
+	for(led_t led = 0; led < LED_COUNT; led++)
+	{
+		turn_on_led(led);
+	}
 	busy_delay_ms(LAMP_TEST_MS);
 	turn_off_all_leds();
 }
-
-void toggle_led(led_t led,bool * current_state)
-{
-	if(*current_state)
-	{
-		turn_off_led(led);
-		*current_state = false;
-	}
-	else
-	{
-		turn_on_led(led);
-		*current_state = true;
-	}
-}
-
-		

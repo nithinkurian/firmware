@@ -1,0 +1,143 @@
+# Reading the source
+
+This guide walks through `src/` in the order the code runs. Every file also has a header comment saying what it is for, and the functions are commented where something isn't obvious from the code. Read this guide first, then follow the links into the files.
+
+## Folders
+
+```text
+src/
+  include/          headers for the application layer (log, led, serial, status, demo)
+  common/           application: main.c and the small modules it uses; the same on every target
+  os/
+    include/rtos.h  the RTOS API the application calls; every backend implements all of it
+    kernel/         queues, semaphores, mutexes, notifications, delays, software timers,
+                    shared by the custom RTOS and pthread backends (include/kernel.h = the port)
+    rtos/           custom RTOS: scheduler, context switch, the port for the board
+    pthread/        PC backend: host threads, the port with a mutex + condition variable
+    free/           FreeRTOS kernel (upstream files) + freertos.c, the wrapper to rtos.h
+  bsp/
+    include/hal_*.h hardware API used by common/ and os/ (CPU, GPIO, UART, clock, board, demo)
+    h7/             STM32H743 Nucleo-144: startup, linker script, HAL, register-level drivers
+    pc/             the same HAL for the PC: prints instead of LEDs, stdout instead of the UART
+  flash_template.gdb, debug_template.gdb   turned into build/scons/<target>/*.gdb by the build
+```
+
+Every layer only calls the layer below it through its header:
+
+```text
+common/main.c ──> rtos.h ──> os/<backend>/ ──> hal_cpu.h ──> bsp/<board>/
+       └────────> led.h, log.h ──> hal_gpio.h, hal_usart.h ──> bsp/<board>/
+```
+
+Which backend and board get linked is decided by the target (`h7-rtos`, `h7-free`, `pc`) in `SConstruct`. No `#ifdef` in the application chooses between them.
+
+## 1. From reset to main() (board only)
+
+| Step | Where | What happens |
+|---|---|---|
+| 1 | hardware | The core reads two words from `0x08000000`: the initial MSP (`vectors[0]` = end of AXI SRAM) and the reset handler address (`vectors[1]`). |
+| 2 | `bsp/h7/stm32_startup.c` `Reset_Handler` | Calls `SystemInit`: enables the FPU (CPACR), sets safe flash wait states, puts the clocks back to their reset state. |
+| 3 | same | Copies `.data` (initialised globals) from flash to SRAM and zeroes `.bss`. The linker script `stm32_ls.ld` defines where those are (`_sdata`, `_la_data`, `_sbss`, ...). |
+| 4 | same | Calls `__libc_init_array` (newlib constructors), then `main()`. |
+
+On the PC, the host OS loads the program and calls `main()` directly.
+
+## 2. main() (`common/main.c`)
+
+1. `hal_clock_init()`: HSI 64 MHz, or the PLL at 400 MHz with `CLOCK=pll400` (`bsp/h7/hal_clock.c`).
+2. `initialise_monitor_handles()`: semihosting setup in `firmware_semi.elf` only.
+3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
+4. `led_init()` and `led_lamp_test()`: all LEDs on for 300 ms (`common/led.c`).
+5. `serial_init()`: USART3 at 115200 baud (`bsp/h7/hal_usart.c`).
+6. Boot banner: two `LOG_INF` lines.
+7. `demo_start()`: only does something in `DEMO=` builds (`common/demo.c`).
+8. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
+9. `run_scheduler()`: tasks start, and this call never returns on the board.
+
+## 3. What the tasks do
+
+See the comment at the top of `main.c`. In short, every 5 seconds:
+
+```text
+timer task ──"Welcome to queue"──> data queue ──> rx task ──DATA_RECEIVED──> notify task
+                                                                                │ give x2
+                                                                                v
+                                                     blink task <── blink semaphore
+```
+
+The timer callback also logs the status lines (`common/status.c`; the numbers are an illustration):
+
+```text
+I status : messages sent=2 received=1
+I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
+```
+
+The stack line reads like this. `blink 912/2048 (44%)` means the blink task has needed at most 912 bytes of the 2048 bytes it was given, since it started. It works because every stack is filled with a known pattern at creation, and the report counts how much of the pattern has been overwritten. A task near 100% is about to overflow into the memory below its stack, and above 75% a warning line names it. The pthread build has no such pattern, so it prints `not measured`.
+
+## 4. How a log line gets out
+
+`LOG_INF("rx", "got %s", data)` in a task:
+
+1. `include/log.h`: the macro becomes `log_write(LOG_LEVEL_INF, "rx", "got %s", data)`.
+2. `common/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `write(1, line, length)`.
+3. newlib routes `write` to `_write`:
+   - `firmware.elf`: `bsp/h7/syscalls.c` `_write` calls `hal_usart_transmit`.
+   - `firmware_semi.elf`: rdimon's `_write` hands the buffer to the debugger (semihosting), and OpenOCD prints it.
+   - PC: the host `write` prints it to the terminal.
+4. `bsp/h7/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
+
+## 5. How a queue send works (custom RTOS)
+
+`send_to_queue(q, &c, 0)` in the timer task:
+
+1. `os/kernel/queue.c` `send_to_queue`: starts a timeout, then `port_enter_critical()` (PRIMASK set: no interrupt, no task switch).
+2. If the queue is full, `kernel_wait(q, &timeout)` gives up when the time is used up (0 ms here, so at once). Otherwise it calls `port_wait(q, ticks_left)`.
+3. `os/rtos/task_scheduler.c` `port_wait`:
+   - marks this task BLOCKED and records that it waits on `q` and for how long
+   - pends PendSV
+   - calls `enable_interrupt()`: PRIMASK clears, PendSV runs immediately and switches to another task
+   - when this task runs again, it re-enters the critical section and returns
+4. Back in `send_to_queue`: copy the item into the ring buffer, then `port_wake(q)`, which marks every task waiting on `q` READY. If one has a higher priority than the running task, PendSV is pended so it runs at once.
+5. `port_exit_critical()`.
+
+The pthread backend runs the same `queue.c`. Its `port_wait` is `pthread_cond_timedwait` and its `port_wake` is `pthread_cond_broadcast`. FreeRTOS doesn't use `queue.c` at all: `os/free/freertos.c` calls `xQueueSend`.
+
+## 6. How a task switch happens (custom RTOS)
+
+1. SysTick interrupts every 1 ms (`SysTick_Handler` in `os/rtos/task_scheduler.c`). It counts the tick, readies tasks whose wait timed out, and pends PendSV.
+2. PendSV runs once no other interrupt is active (it has the lowest priority).
+3. `PendSV_Handler` (assembly in C):
+   - the hardware has already pushed R0-R3, R12, LR, PC and xPSR onto the running task's stack
+   - the handler pushes R4-R11 (and S16-S31 if the task used the FPU)
+   - it saves the stack pointer in the task's TCB
+   - it asks `update_next_task()` which task is next (highest priority ready, round robin among equals)
+   - it loads that task's stack pointer and pops its registers
+4. The exception return pops the rest. The other task continues exactly where it was interrupted.
+
+More detail: `docs/notes/custom_rtos.md`.
+
+## 7. When something goes wrong
+
+| Symptom | Where it comes from |
+|---|---|
+| Red LED on, an `E` line | Any `LOG_ERR` (`common/log.c`) |
+| Red LED blinking 1-4 times, `fault` lines | A CPU fault, `bsp/h7/hal_processor_faults.c`. Decode with `./build.sh decode h7-rtos`. |
+| `stack overflow in task X` | Custom RTOS canary check, `update_next_task()` in `os/rtos/task_scheduler.c` |
+| `W stack : X has used ...` | `common/status.c`: a task is close to its stack size |
+| `kernel : ...` and a stop | `kernel_fatal()`: a kernel object was misused (NULL handle, blocking with interrupts off) |
+| Yellow heartbeat stops | The scheduler or the blink task is stuck |
+
+## Terms used in the comments
+
+| Term | Meaning |
+|---|---|
+| TCB | Task control block: the scheduler's record of one task (saved stack pointer, state, priority) |
+| MSP / PSP | The two stack pointers of the Cortex-M. Handlers use MSP; tasks of the custom RTOS use PSP. |
+| PRIMASK | Core register: when set, no interrupt (and so no task switch) can happen; a critical section |
+| PendSV | A software-triggered exception used to switch tasks once nothing more urgent is running |
+| SysTick | The core's 24-bit timer, giving the 1 ms tick |
+| EXC_RETURN | Special value in LR inside a handler: tells the CPU how to return (which stack, FPU frame or not) |
+| Tick | One period of the RTOS clock: 1 ms on every backend here |
+| High-water mark | The most stack a task has ever needed |
+| Port | The few backend functions the shared kernel code needs (`os/kernel/include/kernel.h`) |
+| HAL | Hardware abstraction layer: `bsp/include/hal_*.h`, one implementation per board |

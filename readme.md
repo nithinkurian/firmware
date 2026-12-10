@@ -53,6 +53,7 @@ Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, p
 | GDB script templates | `src/flash_template.gdb`, `src/debug_template.gdb` |
 
 Notes:
+- [Reading the source](src/README.md): the code in the order it runs, from reset to a log line on the UART
 - [Custom RTOS internals](docs/notes/custom_rtos.md)
 - [Memory map and startup](docs/notes/memory_and_startup.md)
 - [Flashing, debugging and semihosting](docs/notes/flash_debug_semihosting.md)
@@ -74,14 +75,16 @@ Notes:
 On the PC target the board demos log "not supported" and are skipped; `fpu_tasks` runs with a plain float.
 
 # Logs and LEDs
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s a status line shows the message counters and how many bytes of each task's stack were never used.
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s two status lines follow: the message counters, and the stack use of each task.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
 00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: HSI 64 MHz
 00:00:05.008 I timer  : sending "Welcome to queue" (16 bytes)
-00:00:05.009 I status : sent=1 received=0 stack unused (bytes): blink=... notify=... rx=... timer=...
+00:00:05.009 I status : messages sent=1 received=0
+00:00:05.009 I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
 00:00:05.014 I rx     : got "Welcome to queue" (16 bytes)
 ```
+`rx 1004/2048 (49%)` means the rx task has needed at most 1004 bytes of its 2048-byte stack so far. Every stack is filled with a known pattern when the task is created, and the report counts how much of the pattern has been overwritten. A task above 75% gets a warning line naming it, and its stack should be made bigger. The PC build prints `stack : not measured on pthread` (host threads have no painted stack). The numbers above are an illustration; read the real ones from the board.
 Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
 
 ## UART tool

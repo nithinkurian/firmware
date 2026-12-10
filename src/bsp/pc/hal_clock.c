@@ -1,5 +1,6 @@
 #include "hal_clock.h"
 
+//The host runs at whatever speed it runs; there is no clock tree to set up (CLOCK= is board only)
 void hal_clock_init(void)
 {
 }

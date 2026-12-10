@@ -4,6 +4,8 @@
 
 #include "kernel.h"
 
+//Waits on NULL, which port_wake() never wakes. The loop is still needed: port_wait may return early
+//(pthread spurious wake-up), and kernel_wait only returns false once the full time has passed.
 static void delay_until(const kernel_timeout_t *timeout)
 {
 	port_enter_critical();
@@ -31,6 +33,6 @@ void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
 {
 	kernel_timeout_t timeout;
 	kernel_timeout_start(&timeout, *previous_wake_time, kernel_ms_to_ticks(ms));
-	*previous_wake_time += timeout.ticks;
+	*previous_wake_time += timeout.ticks;	//the next call measures from this wake time
 	delay_until(&timeout);
 }

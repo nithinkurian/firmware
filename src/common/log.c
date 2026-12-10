@@ -1,3 +1,13 @@
+/*
+ * log_write(), behind the LOG_ERR/WRN/INF/DBG macros in log.h. One call = one line:
+ *
+ *   00:01:05.002 I rx     : got "Welcome to queue"
+ *   └ time since start   │ └ tag, padded to 6
+ *                        └ level letter: E W I D
+ *
+ * LOG= picks the most detailed level that is printed (LOG_LEVEL), COLOUR=0 drops the ANSI colours.
+ * An error also turns the red LED on, so it is visible without a terminal.
+ */
 #include "log.h"
 #include "led.h"
 #include "rtos.h"
@@ -33,7 +43,7 @@ static const char level_letter[] = {'?', 'E', 'W', 'I', 'D'};
 //_write, but lines no longer get split at every printf conversion.
 void log_write(int level, const char *tag, const char *format, ...)
 {
-	if(level < LOG_LEVEL_ERR || level > LOG_LEVEL)
+	if(level < LOG_LEVEL_ERR || level > LOG_LEVEL)	//unknown level, or more detail than LOG= asks for
 	{
 		return;
 	}
@@ -48,14 +58,16 @@ void log_write(int level, const char *tag, const char *format, ...)
 	int length = snprintf(line, room, "%s%02"PRIu32":%02"PRIu32":%02"PRIu32".%03"PRIu32" %c %-6s : ",
 			level_colour[level], seconds / 3600U, (seconds / 60U) % 60U, seconds % 60U, ms % 1000U,
 			level_letter[level], tag);
-	if(length < 0)
+	if(length < 0)	//encoding error; can't happen with these formats
 	{
 		return;
 	}
-	if((size_t)length >= room)
+	if((size_t)length >= room)	//truncated: length is where the '\0' is
 	{
 		length = room - 1;
 	}
+
+	//The message goes right after the prefix, in what is left of the buffer
 
 	va_list args;
 	va_start(args, format);
@@ -68,6 +80,8 @@ void log_write(int level, const char *tag, const char *format, ...)
 		length += ((size_t)message_length > space) ? (int)space : message_length;
 	}
 
+	//Room for this was kept back above, so the line end is never cut off. No '\0' needed: write()
+	//takes a length.
 	memcpy(line + length, LINE_END, end_length);
 	length += end_length;
 	//Nowhere to report a failed write to

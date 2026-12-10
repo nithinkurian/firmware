@@ -1,19 +1,20 @@
 
 #include "log.h"
+#include "hal_cpu.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
 void vApplicationMallocFailedHook( void )
 {
 	LOG_ERR("os", "FreeRTOS malloc failed");
-	while(1);
+	cpu_halt();
 }
 
 void vApplicationStackOverflowHook( TaskHandle_t xTask, char *pcTaskName )
 {
 
 	LOG_ERR("os", "FreeRTOS stack overflow in task %s", pcTaskName);
-	while(1);
+	cpu_halt();
 }
 
 /* configSUPPORT_STATIC_ALLOCATION is set to 1, so the application must provide an

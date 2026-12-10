@@ -1,3 +1,4 @@
+//Thin layer so the application doesn't include a HAL header; see serial.h
 #include "serial.h"
 #include "hal_usart.h"
 

@@ -40,11 +40,13 @@ bool take_mutex(mutex_handle_t handle, uint32_t ms)
 	port_enter_critical();
 	if(mutex->owner == self)
 	{
+		//Waiting would never end: only self could give it back. Logged after leaving the critical
+		//section: with interrupts off the UART is polled, and a line takes milliseconds.
 		port_exit_critical();
 		LOG_ERR("mutex", "%s took a mutex it already holds", self->name);
 		return false;
 	}
-	while(mutex->owner != NULL)
+	while(mutex->owner != NULL)	//owned by another task: wait for its give_mutex()
 	{
 		if(!kernel_wait(mutex, &timeout))
 		{
@@ -67,10 +69,10 @@ bool give_mutex(mutex_handle_t handle)
 	}
 	bool given = false;
 	port_enter_critical();
-	if(mutex->owner == self)
+	if(mutex->owner == self)	//a give from any other task (or a second give) is refused
 	{
 		mutex->owner = NULL;
-		port_wake(mutex);
+		port_wake(mutex);	//every waiter re-checks; the first to run takes it
 		given = true;
 	}
 	port_exit_critical();

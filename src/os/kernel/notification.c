@@ -15,9 +15,9 @@ void notify_task_setbit(taskhandle_t dest_task,uint32_t bit)
 		kernel_fatal("notify_task_setbit: NULL task");
 	}
 	port_enter_critical();
-	task->notify_value |= bit;
-	task->notify_pending = true;
-	port_wake(task);
+	task->notify_value |= bit;	//bits from several notifications add up until the task reads them
+	task->notify_pending = true;	//separate flag, so a notification with bit 0 still counts
+	port_wake(task);	//the task waits on its own kernel_task_t (see notify_task_wait)
 	port_exit_critical();
 }
 
@@ -40,6 +40,7 @@ bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value)
 			return false;
 		}
 	}
+	//Read and clear in one critical section, so a bit set in between can't be lost
 	*notification_value = self->notify_value;
 	self->notify_value = 0;
 	self->notify_pending = false;
