@@ -3,7 +3,9 @@
 #define TASK_SCHEDULER_H_
 
 /* Stack memory calculations */
-#define SIZE_TASK_STACK		1024U
+//Idle and timer manager stacks. The timer manager runs the timer callbacks, which log:
+//one log_write needs ~0.5-1 KB (line buffer, vsnprintf, _write) plus the exception frames.
+#define SIZE_TASK_STACK		2048U
 #define SIZE_SCHED_STACK	1024U
 
 #define SRAM_START			0x20000000U
@@ -31,6 +33,7 @@ typedef struct
     uint8_t queue_waiting_state;
     uint32_t currently_waiting_queue;
 	void (*task_handler)(void* parameters);
+	uint32_t *stack_limit;	//lowest address of the stack, holds the overflow canary
 }TCB_t;
 
 

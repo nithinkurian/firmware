@@ -13,6 +13,7 @@
 #include "rtos.h"
 #include "hal_cpu.h"
 #include <stddef.h>
+#include <inttypes.h>
 #include "log.h"
 #include "task_scheduler.h"
 #include "notification.h"
@@ -49,6 +50,34 @@ uint8_t idle_task_index = 0;
 uint8_t timer_manager_index = 1;
 uint8_t next_task_index = 2;
 uint32_t tick_in_hz = 0;
+
+//The lowest words of every task stack hold a known pattern. A task that runs past the end of
+//its stack overwrites them (and then the next task's saved context, which shows up later as a
+//random fault). Checking on every switch-out catches it close to the cause. Several words, because
+//a large local buffer can skip over a single one.
+#define STACK_CANARY		0xDEADBEEFU
+#define STACK_CANARY_WORDS	8
+
+static void set_stack_canary(TCB_t *tcb, uint32_t stack_top, uint32_t stack_size)
+{
+	tcb->stack_limit = (uint32_t *)(stack_top - stack_size);
+	for(int i = 0; i < STACK_CANARY_WORDS; i++)
+	{
+		tcb->stack_limit[i] = STACK_CANARY;
+	}
+}
+
+static bool stack_canary_intact(const TCB_t *tcb)
+{
+	for(int i = 0; i < STACK_CANARY_WORDS; i++)
+	{
+		if(tcb->stack_limit[i] != STACK_CANARY)
+		{
+			return false;
+		}
+	}
+	return true;
+}
 
 
 void idle_task(void* parameters)
@@ -91,7 +120,7 @@ void run_scheduler()
 	user_tasks[1].task_handler(NULL);
 }
 
-//stack_size is in bytes (FreeRTOS xTaskCreate takes words). priority is ignored: round robin only.
+//stack_size is in bytes, a multiple of 8. priority is ignored: round robin only.
 //The handle returned is the TCB pointer.
 taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_t priority)
 {
@@ -107,6 +136,7 @@ taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_
 	next_task->psp_value = next_task_start;
 	next_task->current_state = TASK_READY_STATE;
 	next_task->psp_value=task_stack_init(next_task->psp_value,next_task->task_handler);
+	set_stack_canary(next_task, next_task_start, stack_size);
 
 	next_task_start -= stack_size;
 	next_task_index++;
@@ -124,6 +154,7 @@ void init_idle_task_stack(void)
 	user_tasks[idle_task_index].task_handler = idle_task;
 	user_tasks[idle_task_index].current_state = TASK_READY_STATE;
 	user_tasks[idle_task_index].psp_value=task_stack_init(user_tasks[idle_task_index].psp_value,user_tasks[idle_task_index].task_handler);
+	set_stack_canary(&user_tasks[idle_task_index], IDLE_STACK_START, SIZE_TASK_STACK);
 
 	//enable interrupt
 	enable_interrupt();
@@ -138,6 +169,7 @@ void init_timer_manager_stack(void)
 	user_tasks[timer_manager_index].task_handler = timer_manager;
 	user_tasks[timer_manager_index].current_state = TASK_READY_STATE;
 	user_tasks[timer_manager_index].psp_value=task_stack_init(user_tasks[timer_manager_index].psp_value,user_tasks[timer_manager_index].task_handler);
+	set_stack_canary(&user_tasks[timer_manager_index], TIMER_STACK_START, SIZE_TASK_STACK);
 
 	//enable interrupt
 	enable_interrupt();
@@ -292,6 +324,14 @@ void save_psp_value(uint32_t current_psp_value)
 //Falls back to idle only when no other task is ready. Called from PendSV_Handler.
 void update_next_task(void)
 {
+	//Runs in PendSV for the task being switched out. log_write falls back to polled UART output in
+	//handler mode, so the message still gets out; the stop leaves the red LED on.
+	if(!stack_canary_intact(&user_tasks[current_task]))
+	{
+		LOG_ERR("sched", "stack overflow in task slot %"PRIu32" (stack bottom %p)", current_task, (void *)user_tasks[current_task].stack_limit);
+		while(1);
+	}
+
 	int state =  TASK_BLOCKED_STATE;
 	for(int i = 0; i < next_task_index; i++)
 	{

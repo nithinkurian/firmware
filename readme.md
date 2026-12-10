@@ -59,10 +59,10 @@ Notes:
 On the PC target these functions are empty stubs.
 
 # Logs and LEDs
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: tick in ms, level letter, tag, message.
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message.
 ```text
-   11000 I timer  : sending "Welcome to queue" (16 bytes)
-   11000 I rx     : got "Welcome to queue" (16 bytes)
+00:00:10.008 I timer  : sending "Welcome to queue" (16 bytes)
+00:00:10.014 I rx     : got "Welcome to queue" (16 bytes)
 ```
 Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
 

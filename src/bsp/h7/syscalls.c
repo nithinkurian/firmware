@@ -56,11 +56,11 @@
 #include <time.h>
 #include <sys/time.h>
 #include <sys/times.h>
+#include "hal_usart.h"
 
 /* Variables */
 //#undef errno
 extern int errno;
-extern int __io_putchar(int ch) __attribute__((weak));
 extern int __io_getchar(void) __attribute__((weak));
 
 register char * stack_ptr asm("sp");
@@ -104,15 +104,11 @@ __attribute__((weak)) int _read(int file, char *ptr, int len)
 return len;
 }
 
+//stdout/stderr (printf, write) go to the console UART. The whole buffer is handed over in one
+//call, so hal_usart_transmit can queue a log line in one piece.
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
-	int DataIdx;
-
-	for (DataIdx = 0; DataIdx < len; DataIdx++)
-	{
-		__io_putchar(*ptr++);
-		//ITM_SendChar(*ptr++);
-	}
+	hal_usart_transmit((uint8_t *)ptr, (uint16_t)len);
 	return len;
 }
 

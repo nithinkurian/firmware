@@ -25,7 +25,8 @@ taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_
 	TaskHandle_t task_handle;
 	BaseType_t status;
 
-	status = xTaskCreate(task_handler, "", stack_size, "", priority, &task_handle);
+	//rtos.h takes bytes on every backend; xTaskCreate takes StackType_t words
+	status = xTaskCreate(task_handler, "", stack_size / sizeof(StackType_t), "", priority, &task_handle);
 	configASSERT(status == pdPASS);
 	return task_handle;
 }

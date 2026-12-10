@@ -26,11 +26,13 @@ quit
 ## Where output goes
 | Build | `LOG_*` / `printf` | `serial_transmit` |
 |---|---|---|
-| `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | USART3: `_write` calls `__io_putchar` in `hal_usart.c` | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
+| `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | USART3: `_write` passes the buffer to `hal_usart_transmit`, which queues it for the TX interrupt | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
 | `firmware_semi.elf` (`--specs=rdimon.specs`) | Semihosting: appears in the **OpenOCD** terminal | USART3 as above |
 
 `log_write` (`src/common/log.c`) formats a whole line and calls `write()`, which reaches the same `_write` as `printf` but skips stdio buffering.
-Output before `serial_init()` is dropped in the normal build (`__io_putchar` checks that USART3 is initialised); the lamp test covers that window.
+Output before `serial_init()` is dropped in the normal build; the lamp test covers that window.
+`hal_usart_transmit` copies each buffer into a 1 KB ring in one go (interrupts off for a few microseconds) and `USART3_IRQHandler` sends it byte by byte. Lines from different tasks therefore never mix, which they did when every byte was sent by polling and a 1 ms tick could switch tasks mid-line. In handler mode or with interrupts masked (fault handlers, PendSV, critical sections) it drains the ring and sends by polling, so fault dumps still come out in order.
+The semihosting image doesn't need this: the core is halted for each semihosting call, so a line can't be interrupted.
 Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`, and raw `serial_transmit` strings carry their own; serial terminals need the CR to return to column 0. Open the port with `screen /dev/ttyACM0 115200` or similar.
 
 A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first log line. The x86 build writes straight to stdout; `initialise_monitor_handles()` is an empty stub there.

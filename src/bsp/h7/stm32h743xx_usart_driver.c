@@ -1,4 +1,5 @@
 #include "stm32h743xx_usart_driver.h"
+#include "cortexm7.h"
 #include <stdio.h>
 
 /*****************************USART APIs******************************/
@@ -360,6 +361,15 @@ void usart_send_data_dma_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t le
  */
 void usart_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
 {
+    //ISER/ICER are write-1-to-act, see gpio_irq_interrupt_config
+    if(en_or_di == ENABLE)
+    {
+        NVIC->ISER[irq_number/32] = 1U << (irq_number%32);
+    }
+    else
+    {
+        NVIC->ICER[irq_number/32] = 1U << (irq_number%32);
+    }
 }
 
 /********************************************************************
@@ -378,6 +388,7 @@ void usart_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
  */
 void usart_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority)
 {
+    WRITE_REG(NVIC->IP[irq_number/4],((irq_number%4)*8)+(8-NO_PR_BITS_IMPLEMENTED),irq_priority,0xF);
 }
 
 /********************************************************************

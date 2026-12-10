@@ -7,11 +7,65 @@
 #include <stddef.h>
 #include <string.h>
 
+/*
+ * Console output on USART3 (ST-LINK virtual COM port), interrupt driven:
+ *
+ *   hal_usart_transmit() --copy whole buffer--> tx_ring --USART3_IRQHandler, 1 byte per TXE--> TDR
+ *
+ * A whole buffer (one log line) is copied in a few microseconds with interrupts off, so lines from
+ * different tasks never mix, and tasks don't spend ~87 us per byte waiting for the UART.
+ * When interrupts can't run (handler mode, PRIMASK or BASEPRI set: fault handlers, PendSV, critical
+ * sections) the ring is drained and the buffer sent by polling instead, so faults still print.
+ */
 
+#define TX_RING_SIZE		1024U	//power of two
+#define USART3_IRQ_PRIORITY	NVIC_IRQ_PRIORITY14	//above SysTick/PendSV (15) of the custom RTOS
 
+#define USART_ISR_TXE		(1U << 7)	//TXE (TXFNF with FIFO enabled)
+#define USART_CR1_TXEIE		(1U << 7)
 
 USART_Handle_t usart3_handle;
 static bool usart3_ready = false;
+
+static uint8_t tx_ring[TX_RING_SIZE];
+static volatile uint32_t tx_head;	//next free slot, written by hal_usart_transmit
+static volatile uint32_t tx_tail;	//next byte to send, written by the IRQ or the polled path
+
+static uint32_t tx_ring_used(void)
+{
+    return (tx_head - tx_tail) & (TX_RING_SIZE - 1U);
+}
+
+static uint32_t irq_save(void)
+{
+    uint32_t primask;
+    __asm volatile ("MRS %0, PRIMASK" : "=r"(primask));
+    __asm volatile ("cpsid i" : : : "memory");
+    return primask;
+}
+
+static void irq_restore(uint32_t primask)
+{
+    __asm volatile ("MSR PRIMASK, %0" : : "r"(primask) : "memory");
+}
+
+//True in thread mode with interrupts unmasked, i.e. when USART3_IRQHandler can drain the ring
+static bool tx_interrupt_usable(void)
+{
+    uint32_t ipsr, primask, basepri;
+    __asm volatile ("MRS %0, IPSR" : "=r"(ipsr));
+    __asm volatile ("MRS %0, PRIMASK" : "=r"(primask));
+    __asm volatile ("MRS %0, BASEPRI" : "=r"(basepri));
+    return (ipsr == 0U) && (primask == 0U) && (basepri == 0U);
+}
+
+static void send_byte_polled(uint8_t byte)
+{
+    while(!(USART3->ISR & USART_ISR_TXE))
+    {
+    }
+    USART3->TDR = byte;
+}
 
 //USART3 on PD8 (TX) / PD9 (RX), AF7: the ST-LINK virtual COM port on the Nucleo-144.
 //The USART is enabled before the pins are switched to it, so TX is already idle (high) when it
@@ -44,25 +98,82 @@ void hal_usart_init(void)
     gpio_handle.gpio_pin_config.gpio_pin_number = 9;
     gpio_init(&gpio_handle);
 
+    usart_irq_priorityconfig(IRQ_NO_USART3, USART3_IRQ_PRIORITY);
+    usart_irq_interrupt_config(IRQ_NO_USART3, ENABLE);
+
     usart3_ready = true;
 
 }
 
-//Retargets printf (newlib _write in syscalls.c) to USART3, the ST-LINK virtual COM port.
-//Output before hal_usart_init() is dropped: TXE never sets while the peripheral is unclocked.
-//Bytes are sent unchanged; strings end lines with "\r\n" themselves.
-int __io_putchar(int ch)
+//Sends one byte per TXE interrupt; turns TXEIE off when the ring is empty, otherwise TXE (set
+//whenever TDR is empty) would retrigger forever
+void USART3_IRQHandler(void)
 {
-    if(usart3_ready)
+    if((USART3->CR1 & USART_CR1_TXEIE) && (USART3->ISR & USART_ISR_TXE))
     {
-        uint8_t c = (uint8_t)ch;
-        usart_send_data(&usart3_handle,&c,1);
+        if(tx_tail != tx_head)
+        {
+            USART3->TDR = tx_ring[tx_tail];
+            tx_tail = (tx_tail + 1U) & (TX_RING_SIZE - 1U);
+        }
+        if(tx_tail == tx_head)
+        {
+            USART3->CR1 &= ~USART_CR1_TXEIE;
+        }
     }
-    return ch;
 }
 
-//The board's console UART (USART3 here); common code doesn't need to know which instance it is
+static void transmit_polled(const uint8_t *buffer, uint32_t length)
+{
+    uint32_t primask = irq_save();	//keeps a lower priority USART3_IRQHandler from racing on tx_tail
+    USART3->CR1 &= ~USART_CR1_TXEIE;
+    while(tx_tail != tx_head)	//queued lines first, to keep the order
+    {
+        send_byte_polled(tx_ring[tx_tail]);
+        tx_tail = (tx_tail + 1U) & (TX_RING_SIZE - 1U);
+    }
+    while(length--)
+    {
+        send_byte_polled(*buffer++);
+    }
+    irq_restore(primask);
+}
+
+//The board's console UART (USART3 here); common code doesn't need to know which instance it is.
+//Also the target of newlib's _write (syscalls.c), so printf and log_write end up here.
+//Output before hal_usart_init() is dropped. Bytes are sent unchanged.
 void hal_usart_transmit(uint8_t *buffer,uint16_t length)
 {
-    usart_send_data(&usart3_handle,buffer,length);
+    if(!usart3_ready)
+    {
+        return;
+    }
+    if(!tx_interrupt_usable())
+    {
+        transmit_polled(buffer, length);
+        return;
+    }
+
+    while(length > 0)
+    {
+        //A buffer that fits is queued in one piece; a longer one goes in ring-sized chunks
+        uint32_t chunk = (length < TX_RING_SIZE - 1U) ? length : (TX_RING_SIZE - 1U);
+        uint32_t primask = irq_save();
+        if((TX_RING_SIZE - 1U - tx_ring_used()) >= chunk)
+        {
+            for(uint32_t i = 0; i < chunk; i++)
+            {
+                tx_ring[tx_head] = buffer[i];
+                tx_head = (tx_head + 1U) & (TX_RING_SIZE - 1U);
+            }
+            USART3->CR1 |= USART_CR1_TXEIE;
+            irq_restore(primask);
+            buffer += chunk;
+            length -= chunk;
+        }
+        else
+        {
+            irq_restore(primask);	//ring full: let the IRQ drain it, then retry
+        }
+    }
 }

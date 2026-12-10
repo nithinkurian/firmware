@@ -30,8 +30,10 @@
 #define HEARTBEAT_PERIOD_MS	1000
 #define HEARTBEAT_FLASH_MS	50
 #define DATA_PULSE_MS		100
-#define TIMER_PERIOD_MS 	10000
+#define TIMER_PERIOD_MS 	5000
 #define RECEIVE_TIMEOUT_MS	20000
+//Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come on top
+#define TASK_STACK_BYTES	2048
 
 //Semi hosting init function
 extern void initialise_monitor_handles(void);
@@ -80,10 +82,9 @@ int main(void)
 	mco2_output();
 #endif
 
-	//stack size 760: bytes on the custom RTOS, words on FreeRTOS (see docs/notes/custom_rtos.md)
-	led_blink_task_handle     = create_task(led_blink_task,760, 2);
-	notification_task_handle  = create_task(notification_task,760, 2);
-	queue_receive_task_handle = create_task(queue_receive_task,760, 2);
+	led_blink_task_handle     = create_task(led_blink_task,TASK_STACK_BYTES, 2);
+	notification_task_handle  = create_task(notification_task,TASK_STACK_BYTES, 2);
+	queue_receive_task_handle = create_task(queue_receive_task,TASK_STACK_BYTES, 2);
 	data_queue_handle = create_queue(80,sizeof(char));
 	blink_semaphore_handle = create_counting_semaphore(5,0);
 	run_scheduler();

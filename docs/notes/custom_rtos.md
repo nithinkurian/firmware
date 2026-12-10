@@ -19,7 +19,9 @@ The same API (`src/os/include/rtos.h`) is implemented by `src/os/free/freertos.c
 | Timer manager | `0x20020000 - 2K` |
 | First user task | `0x20020000 - 3K`, later tasks below it by `stack_size` bytes |
 
-`stack_size` is in **bytes** here. FreeRTOS `xTaskCreate` takes **words**, so the same `760` in `main.c` gives each task 760 bytes on the custom RTOS and 3040 bytes on FreeRTOS.
+`stack_size` is in **bytes** on every backend (`freertos.c` divides by `sizeof(StackType_t)` for `xTaskCreate`). `main.c` gives each task 2 KB: one `log_write` needs roughly 0.5-1 KB (line buffer, `vsnprintf`, `_write`) and an exception frame with FPU state adds up to 200 bytes more. With the earlier 760 bytes the tasks overflowed into the neighbouring stack, corrupting its saved context and faulting later with an invalid EXC_RETURN.
+
+The lowest 8 words of every stack hold a canary (`0xDEADBEEF`). `update_next_task` checks the outgoing task's canary on every switch and stops with `stack overflow in task slot N` (red LED on) if it was overwritten.
 
 `task_stack_init()` (in `hal_cpu.c`) builds a fake frame so PendSV can "return" into a task that has never run. From high to low address:
 - Hardware frame: xPSR = `0x01000000` (Thumb bit set), PC = task function, LR, then R12 and R3-R0 = 0

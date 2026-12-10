@@ -4,6 +4,7 @@
 #include "log.h"
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "task_scheduler.h"
 #include "sleep.h"
 #include "software_timer.h"
@@ -69,13 +70,15 @@ taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_
     return &user_tasks[next_task_index-1];
 }
 
-uint32_t initial;
+//Monotonic ms at the first get_rtos_tick_count() call, so ticks start at 0 with the first log line
+static uint32_t initial;
+static bool initial_set = false;
 void run_scheduler()
 {
     
     //Initialize systick
     init_systick_timer(TICK_HZ);
-    initial = get_tick_count();
+    (void)get_rtos_tick_count();
 
     user_tasks[0].task_handler = idle_task;
 
@@ -106,9 +109,12 @@ void run_scheduler()
 
 
 
+//Milliseconds (TICK_HZ = 1000) from the monotonic clock; time(0) only had 1 s resolution
 uint32_t get_tick_count(void)
 {
-    return time(0)*tick_in_hz;;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint32_t)((uint64_t)now.tv_sec * TICK_HZ + (uint64_t)now.tv_nsec / (1000000000U / TICK_HZ));
 }
 
 
@@ -150,6 +156,11 @@ void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
 
 uint32_t get_rtos_tick_count()
 {
+    if(!initial_set)
+    {
+        initial = get_tick_count();
+        initial_set = true;
+    }
     return (get_tick_count() - initial);
 }
 

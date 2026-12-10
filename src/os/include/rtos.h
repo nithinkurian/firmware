@@ -10,6 +10,7 @@ typedef void * timerhandle_t;
 typedef void * semaphore_handle_t;
 
 char * get_rtos_name();
+//stack_size in bytes on every backend (multiple of 8)
 taskhandle_t create_task(void (*task_handler)(void*),uint16_t stack_size, uint8_t priority);
 void run_scheduler();
 void rtos_delay_tick(uint32_t tick_count);

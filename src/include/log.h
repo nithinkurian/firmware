@@ -4,8 +4,8 @@
 /*
  * One log line per call, same format on every target and backend:
  *
- *      11000 I timer  : sent "Welcome to queue" (16 bytes)
- *   <tick ms> <level> <tag>: <message>
+ *   00:00:11.000 I timer  : sending "Welcome to queue" (16 bytes)
+ *   <time since start> <level> <tag> : <message>
  *
  * The macro adds the colour, the tick, the level letter and the "\r\n", so format strings
  * carry only the message. LOG_ERR also turns on the red LED (errors only, stays on).

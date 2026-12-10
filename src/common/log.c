@@ -42,8 +42,12 @@ void log_write(int level, const char *tag, const char *format, ...)
 	const size_t end_length = sizeof(LINE_END) - 1;
 	const size_t room = sizeof(line) - end_length;	//always leave space for LINE_END
 
-	int length = snprintf(line, room, "%s%8"PRIu32" %c %-6s : ",
-			level_colour[level], get_rtos_tick_count(), level_letter[level], tag);
+	//The tick is 1 ms on every backend; shown as time since start, HH:MM:SS.mmm (hours keep counting past 99)
+	uint32_t ms = get_rtos_tick_count();
+	uint32_t seconds = ms / 1000U;
+	int length = snprintf(line, room, "%s%02"PRIu32":%02"PRIu32":%02"PRIu32".%03"PRIu32" %c %-6s : ",
+			level_colour[level], seconds / 3600U, (seconds / 60U) % 60U, seconds % 60U, ms % 1000U,
+			level_letter[level], tag);
 	if(length < 0)
 	{
 		return;

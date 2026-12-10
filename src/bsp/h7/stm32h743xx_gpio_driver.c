@@ -409,13 +409,13 @@ void gpio_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
 {
     if(en_or_di == ENABLE)
     {
-        //Enable interrupt
-        SET_BIT(NVIC->ISER[irq_number/32],irq_number%32);
+        //ISER/ICER are write-1-to-act: a plain write, because reading ICER returns every enabled
+        //interrupt and a read-modify-write would disable all of them
+        NVIC->ISER[irq_number/32] = 1U << (irq_number%32);
     }
     else
     {
-        //Disable interrupt
-        SET_BIT(NVIC->ICER[irq_number/32],irq_number%32);
+        NVIC->ICER[irq_number/32] = 1U << (irq_number%32);
     }
 }
 
