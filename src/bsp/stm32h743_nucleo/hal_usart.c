@@ -3,6 +3,7 @@
 #include "stm32h743xx.h"
 #include "stm32h743xx_gpio_driver.h"
 #include "stm32h743xx_usart_driver.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -10,6 +11,7 @@
 
 
 USART_Handle_t usart3_handle;
+static bool usart3_ready = false;
 
 void hal_usart_init(void)
 {
@@ -36,7 +38,20 @@ void hal_usart_init(void)
     usart3_handle.usart_config.usart_stop_bit_count = USART_1_STOP_BIT;
     usart3_handle.usart_config.usart_hw_flow_control = USART_HW_FLOW_CTRL_NONE;
     usart_init(&usart3_handle);
+    usart3_ready = true;
 
+}
+
+//Retargets printf (newlib _write in syscalls.c) to USART3, the ST-LINK virtual COM port.
+//Output before hal_usart_init() is dropped: TXE never sets while the peripheral is unclocked.
+int __io_putchar(int ch)
+{
+    if(usart3_ready)
+    {
+        uint8_t c = (uint8_t)ch;
+        usart_send_data(&usart3_handle,&c,1);
+    }
+    return ch;
 }
 
 void hal_usart3_transmit(uint8_t *buffer,uint16_t length)

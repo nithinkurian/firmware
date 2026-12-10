@@ -26,9 +26,9 @@ quit
 ## Where output goes
 | Build | `printf` | `serial_transmit` |
 |---|---|---|
-| `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | Discarded: `_write` calls `__io_putchar`, a weak symbol that is never defined, so the linker turns the call into a no-op | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
+| `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | USART3: `_write` calls `__io_putchar` in `hal_usart.c` | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
 | `firmware_semi.elf` (`--specs=rdimon.specs`) | Semihosting: appears in the **OpenOCD** terminal | USART3 as above |
 
-To get `printf` onto the UART in the normal build, define `__io_putchar` to call `hal_usart3_transmit`.
+`printf` before `serial_init()` is dropped in the normal build (`__io_putchar` checks that USART3 is initialised). Open the port with `screen /dev/ttyACM0 115200` or similar.
 
 A semihosting image executes `BKPT 0xAB` for every I/O call. Without a debugger attached and semihosting enabled, it stops at the first `printf`. The x86 build prints straight to stdout; `initialise_monitor_handles()` is an empty stub there.

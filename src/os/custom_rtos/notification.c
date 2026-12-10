@@ -46,7 +46,10 @@ bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value)
     if(current_task_tcb->notification_status != NOTIFICATION_PRESENT)
     {
 	    current_task_tcb->notification_status = WAITING_FOR_NOTIFICATION;
+	    //leave the critical section so PendSV can switch away while blocked
+	    enable_interrupt();
 	    rtos_delay_ms(block_time_ms);
+	    disable_interrupt();
     }
 
     if(current_task_tcb->notification_status == NOTIFICATION_PRESENT)

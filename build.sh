@@ -34,8 +34,8 @@ Commands:
   openocd, load, loadsemi, debug, debugsemi, run and analyzer are handled by run.sh.
 
 Build options (passed to scons):
-  DEMO=<name>           - startup experiment: none, fault_undef, fault_invstate,
-                          fault_div0, mco2 (see SConstruct)
+  DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
+                          fault_div0_task, fpu_tasks, mco2 (see SConstruct)
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB

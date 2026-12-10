@@ -12,6 +12,8 @@ demos = {
 	'fault_undef':    'DEMO_FAULT_UNDEFINED_INSTRUCTION',
 	'fault_invstate': 'DEMO_FAULT_INVALID_STATE',
 	'fault_div0':     'DEMO_FAULT_DIVIDE_BY_ZERO',
+	'fault_div0_task':'DEMO_FAULT_DIVIDE_BY_ZERO_IN_TASK',
+	'fpu_tasks':      'DEMO_FPU_TASKS',
 	'mco2':           'DEMO_MCO2_OUTPUT',
 }
 demo = ARGUMENTS.get('DEMO', 'none')

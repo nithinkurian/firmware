@@ -21,14 +21,12 @@ The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freert
 
 `stack_size` is in **bytes** here. FreeRTOS `xTaskCreate` takes **words**, so the same `760` in `main.c` gives each task 760 bytes on the custom RTOS and 3040 bytes on FreeRTOS.
 
-`task_stack_init()` (in `hal_cpu.c`) builds a fake exception frame so PendSV can "return" into a task that has never run:
-- xPSR = `0x01000000` (Thumb bit set)
-- PC = task function
-- LR = `0xFFFFFFFD` (EXC_RETURN: thread mode, PSP, no FP frame)
-- R0-R3, R12 and R4-R11 = 0
+`task_stack_init()` (in `hal_cpu.c`) builds a fake frame so PendSV can "return" into a task that has never run. From high to low address:
+- Hardware frame: xPSR = `0x01000000` (Thumb bit set), PC = task function, LR, then R12 and R3-R0 = 0
+- Software frame: EXC_RETURN = `0xFFFFFFFD` (thread mode, PSP, no FP frame), then R11-R4 = 0
 
 ## Start-up (`run_scheduler`)
-1. SysTick at 1 kHz from the 64 MHz HSI (`init_systick_timer`).
+1. SysTick and PendSV set to the lowest priority, `0xF0` (`init_scheduler_exception_priorities`). Neither can preempt the other, and any IRQ preempts both. SysTick runs at 1 kHz from the 64 MHz HSI (`init_systick_timer`).
 2. Build the idle and timer-manager stacks.
 3. MSP is moved to `0x20020000` (`init_scheduler_stack`). Before this it is `0x24080000` from the vector table.
 4. `switch_sp_to_psp`: PSP = the current task's saved PSP, then CONTROL = 2, so thread mode uses PSP from here on.
@@ -38,14 +36,23 @@ The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freert
 - `SysTick_Handler`: tick++, `unblock_tasks()`, then pend PendSV.
 - Blocking calls (delay, queue, notification, semaphore) mark the task blocked and call `schedule()`, which also pends PendSV.
 - `PendSV_Handler` (naked):
-  1. `MRS R0, PSP`, then `STMDB R0!, {R4-R11}` pushes the software-saved half of the context.
-  2. `save_psp_value`, then `update_next_task` (next ready task, round robin, idle if none), then `get_psp_value`.
-  3. `LDMIA R0!, {R4-R11}`, `MSR PSP, R0`, then `BX LR`. The hardware restores R0-R3, R12, LR, PC and xPSR.
+  1. `MRS R0, PSP`. If EXC_RETURN bit 4 is clear, the task used the FPU and the hardware stacked an extended frame (S0-S15, FPSCR), so `VSTMDB R0!, {S16-S31}` saves the rest.
+  2. `STMDB R0!, {R4-R11, LR}` saves the integer registers and the task's own EXC_RETURN.
+  3. `save_psp_value`, then `update_next_task` (next ready task, round robin, idle if none), then `get_psp_value`.
+  4. `LDMIA R0!, {R4-R11, LR}`, then `VLDMIA R0!, {S16-S31}` if the next task's EXC_RETURN has an FP frame, then `MSR PSP, R0` and `BX LR`. The hardware restores R0-R3, R12, LR, PC and xPSR, plus S0-S15 and FPSCR for an FP frame.
+- EXC_RETURN is saved per task because it differs between tasks that have and haven't used the FPU. Returning to a task with another task's EXC_RETURN unstacks the wrong frame size.
+- With lazy stacking (on by default), the `VSTMDB` itself triggers the deferred save of S0-S15 into the space the hardware reserved.
 - `unblock_tasks()` makes a task ready when its tick has passed, a notification is pending, or the queue it waits on is no longer full or empty. The timer manager is woken when `timer_modified` is set.
 
+## Critical sections
+`disable_interrupt()` sets PRIMASK (`cpsid i`) and increments a nesting count. `enable_interrupt()` clears PRIMASK only when the count returns to 0, so nested critical sections are safe.
+A task must not block inside a critical section: `schedule()` only pends PendSV, and PendSV can't run until PRIMASK is cleared. For that reason `notify_task_wait()` leaves its critical section around `rtos_delay_ms()`. A notification arriving in that gap is still seen, because `unblock_tasks()` wakes the task on the next tick.
+
+## Testing on the board
+- `./build.sh DEMO=fpu_tasks`: two tasks hold different values in S16 across a delay and print `FPU ... ok` or `MISMATCH`.
+- `./build.sh DEMO=fault_div0_task`: divide by zero inside task 1, so the UsageFault dump comes from PSP.
+
 ## Known limitations (good exercises)
-- **No FPU context.** Code is built with `-mfloat-abi=hard`, but PendSV doesn't save S16-S31. If two tasks use floating point, they can corrupt each other's registers.
-- **No exception priorities set.** SysTick and PendSV both stay at the reset priority (0), so PendSV doesn't run strictly last, as it would in a classic RTOS design.
 - **Tick wrap.** `block_count <= tick` comparisons break when the 32-bit tick wraps, after about 49.7 days at 1 kHz.
-- **Interrupt masking.** `disable_interrupt()`/`enable_interrupt()` write PRIMASK without saving the previous value, so nested critical sections re-enable interrupts too early.
-- **Priorities and stack overflow checks** are not implemented.
+- **Task priorities and stack overflow checks** are not implemented.
+- **No locking in queues and semaphores.** `queue.c` and `semaphore.c` don't use critical sections; that's only safe because nothing calls them from an ISR.

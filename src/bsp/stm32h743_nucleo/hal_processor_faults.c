@@ -41,10 +41,12 @@ void BusFault_Handler(void)
 
 __attribute__ ((naked)) void UsageFault_Handler(void)
 {
-	//here we extracted the value of MSP which happens to be the
-	//base address of the stack frame(thread mode) which got saved during the exception entry
-	//from thread mode to handler mode
-	__asm ("MRS r0,MSP");
+	//pass the base address of the stack frame saved on exception entry.
+	//EXC_RETURN bit 2 tells which stack it is on: 0 = MSP (main, handlers), 1 = PSP (RTOS tasks)
+	__asm ("TST LR, #4");
+	__asm ("ITE EQ");
+	__asm ("MRSEQ r0, MSP");
+	__asm ("MRSNE r0, PSP");
 	__asm ("B UsageFault_Handler_c");
 }
 

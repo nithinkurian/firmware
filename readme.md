@@ -44,7 +44,7 @@ Notes:
 - [Flashing, debugging and semihosting](docs/notes/flash_debug_semihosting.md)
 
 # Demos
-`./build.sh DEMO=<name>` compiles one experiment into the start of `main()`. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers report through `printf`, so flash the semihosting image (`loadsemi`) to see their output.
+`./build.sh DEMO=<name>` compiles one experiment into `main()`, after the UART is initialised, or into the tasks. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers report through `printf`: on the ST-LINK serial port (115200) with `load`, or in the OpenOCD terminal with `loadsemi`.
 
 | DEMO | What it does |
 |---|---|
@@ -52,6 +52,8 @@ Notes:
 | `fault_undef` | Executes `0xFFFFFFFF` written to DTCM at `0x20010000`, UsageFault (undefined instruction) |
 | `fault_invstate` | Jumps to an even address (Thumb bit clear), UsageFault (invalid state) |
 | `fault_div0` | Integer divide by zero with the DIV_0_TRP trap enabled, UsageFault |
+| `fault_div0_task` | Same, inside an RTOS task, so the fault frame is on PSP |
+| `fpu_tasks` | Two tasks hold values in S16 across context switches, prints `FPU ... ok` or `MISMATCH` |
 | `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer |
 
 On the PC target these functions are empty stubs.

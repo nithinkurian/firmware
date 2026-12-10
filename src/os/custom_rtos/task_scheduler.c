@@ -49,6 +49,7 @@ char * get_rtos_name()
 void run_scheduler()
 {
 	tick_in_hz = TICK_HZ;
+	init_scheduler_exception_priorities();
 	init_systick_timer(TICK_HZ);
 	init_idle_task_stack();
 	init_timer_manager_stack();
@@ -287,13 +288,14 @@ __attribute__ ((naked)) void PendSV_Handler(void)
 
 	//1. Get current running task's PSP value
 	__asm volatile("MRS R0, PSP");
-	//2 Using that PSP value store SF2 (R4 to R11)
-	__asm volatile("STMDB R0!,{R4-R11}");
+	//2. EXC_RETURN bit 4 clear: the task used the FPU, hardware stacked S0-S15, save S16-S31
+	__asm volatile("TST LR, #0x10");
+	__asm volatile("IT EQ");
+	__asm volatile("VSTMDBEQ R0!, {S16-S31}");
+	//3. Store SF2 (R4 to R11) and this task's EXC_RETURN
+	__asm volatile("STMDB R0!,{R4-R11, LR}");
 
-	//Preserve LR
-	__asm volatile("PUSH {LR}");
-
-	//3. Save the current value of PSP
+	//4. Save the current value of PSP
 	__asm volatile("BL save_psp_value");
 
 	/*Retrieve the context of next task */
@@ -302,15 +304,16 @@ __attribute__ ((naked)) void PendSV_Handler(void)
 	__asm volatile("BL update_next_task");
 	//2. get its past PSP value
 	__asm volatile("BL get_psp_value");
-	//3. Using that PSP value retrieve SF2(R4 to R11)
-	__asm volatile("LDMIA R0!,{R4-R11}");
-	//4. Update PSP and exit
+	//3. Retrieve SF2 (R4 to R11) and the next task's EXC_RETURN
+	__asm volatile("LDMIA R0!,{R4-R11, LR}");
+	//4. Restore S16-S31 if the next task has an FP frame
+	__asm volatile("TST LR, #0x10");
+	__asm volatile("IT EQ");
+	__asm volatile("VLDMIAEQ R0!, {S16-S31}");
+	//5. Update PSP and exit
 	__asm volatile("MSR PSP, R0");
 
-	//Loads LR
-	__asm volatile("POP {LR}");
-
-	//Switches to thread/user mode
+	//Returns to the next task with its own EXC_RETURN
 	__asm volatile("BX LR");
 }
 

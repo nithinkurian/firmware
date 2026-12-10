@@ -50,17 +50,6 @@ int main(void)
 	//enabling processor faults
 	enable_processor_faults();
 
-	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
-#if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)
-	generate_undefined_instruction_usagefault();
-#elif defined(DEMO_FAULT_INVALID_STATE)
-	generate_invalid_state_usagefault();
-#elif defined(DEMO_FAULT_DIVIDE_BY_ZERO)
-	generate_divide_by_zero_usagefault();
-#elif defined(DEMO_MCO2_OUTPUT)
-	mco2_output();
-#endif
-
 	//Initialize LED
 	led_init();
 
@@ -71,6 +60,17 @@ int main(void)
 	serial_transmit(msg,strlen((char *)msg));
 	printf(BOLD_DARK_GRAY"%"U32_PRINT": Initialized\n",get_rtos_tick_count());
 	printf("%"U32_PRINT": %s Initializing\n",get_rtos_tick_count(),get_rtos_name());
+
+	//select with: ./build.sh DEMO=<name>, see SConstruct for the list
+#if defined(DEMO_FAULT_UNDEFINED_INSTRUCTION)
+	generate_undefined_instruction_usagefault();
+#elif defined(DEMO_FAULT_INVALID_STATE)
+	generate_invalid_state_usagefault();
+#elif defined(DEMO_FAULT_DIVIDE_BY_ZERO)
+	generate_divide_by_zero_usagefault();
+#elif defined(DEMO_MCO2_OUTPUT)
+	mco2_output();
+#endif
 
 	task1_handler   = create_task(task1_function,760, 2);
 	notification_receive_task_handler = create_task(notification_receive_task,760, 2);
@@ -101,14 +101,49 @@ void timer_callback( timerhandle_t timer_handle )
 	while(data[index++]!='\0');
 }
 
+#if defined(DEMO_FPU_TASKS)
+//Holds a value in S16 (callee-saved, so only a context switch can change it) across a delay.
+//Two tasks do this with different values; a wrong FPU context switch shows up as a mismatch or a fault.
+static void fpu_demo_step(const char *name, uint32_t *count, uint32_t offset)
+{
+	(*count)++;
+#if defined(X86_64)
+	(void)name; (void)offset;
+#else
+	float expected = (float)(*count + offset);
+	float actual;
+	__asm volatile("vmov.f32 s16, %0" : : "t"(expected) : "s16");
+	rtos_delay_ms(1);
+	__asm volatile("vmov.f32 %0, s16" : "=t"(actual));
+	if(actual == expected)
+	{
+		printf(BOLD_GREEN"%"U32_PRINT": FPU %s ok %"U32_PRINT"\n",get_rtos_tick_count(),name,(uint32_t)actual);
+	}
+	else
+	{
+		printf(BOLD_RED"%"U32_PRINT": FPU %s MISMATCH expected %"U32_PRINT" got %"U32_PRINT"\n",get_rtos_tick_count(),name,(uint32_t)expected,(uint32_t)actual);
+	}
+#endif
+}
+#endif
+
 void task1_function(void* parameters)
 {
+#if defined(DEMO_FAULT_DIVIDE_BY_ZERO_IN_TASK)
+	generate_divide_by_zero_usagefault();
+#endif
+#if defined(DEMO_FPU_TASKS)
+	uint32_t fpu_count = 0;
+#endif
 
 	create_and_start_software_timer(TIMER_DELAY,true,timer_callback);
 	while(1)
 	{
 		if(take_semaphore(semaphore_handler,TIMER_DELAY*10))
 		{
+#if defined(DEMO_FPU_TASKS)
+			fpu_demo_step("task1",&fpu_count,0);
+#endif
 			turn_on_led(YELLOW);
 			notify_task_setbit(notification_receive_task_handler,TASK_1_ON);
 			rtos_delay_ms(TASK_1_DELAY);
@@ -152,11 +187,17 @@ void notification_receive_task( void *pvParameter )
 {
 	bool red_state = false, blue_state = false;
 	printf(TEAL_COLOUR"%"U32_PRINT": notification_receive_task\n\r",get_rtos_tick_count());
+#if defined(DEMO_FPU_TASKS)
+	uint32_t fpu_count = 0;
+#endif
    for( ;; )
    {
       uint32_t notification_value = 0;
       if(notify_task_wait(20000,&notification_value))
       {
+#if defined(DEMO_FPU_TASKS)
+      	fpu_demo_step("notify",&fpu_count,1000);
+#endif
 
 			
       	//printf("%x \n\r",notification_value);
