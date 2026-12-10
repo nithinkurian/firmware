@@ -1,6 +1,9 @@
 import os
 from Environments import *
 
+#One script for every <stm32h743_nucleo>-<os> target; SConstruct passes the names in
+Import('board', 'os_name', 'target_name')
+
 env_list = []
 env_normal = get_stm32_env()
 env_normal.Append(SEMI_HOSTING=False)
@@ -11,9 +14,9 @@ env_semi.Append(SEMI_HOSTING=True)
 env_list.append(env_semi)
 
 for env in env_list:
-	env.Append(OS_NAME='custom_rtos')
-	env.Append(BOARD_NAME='stm32h743_nucleo')
-	env.Append(TARGET_NAME='STM32H743N_CUSTR_001')
+	env.Append(OS_NAME=os_name)
+	env.Append(BOARD_NAME=board)
+	env.Append(TARGET_NAME=target_name)
 	env.Append(LINKFLAGS='-T src/bsp/'+'${BOARD_NAME}'+'/stm32_ls.ld')
 	env.Append(CPPPATH=['include','bsp/include', 'os/include'])
 	if env['SEMI_HOSTING'] == True:
@@ -32,9 +35,7 @@ for env in env_list:
 
 		conf_dict = {'##Semihosting##': 'monitor arm semihosting enable'}
 		env.Substfile('flash_semi.gdb','flash_template.gdb', SUBST_DICT = conf_dict)
-
-		conf_dict = {'##Semihosting##': 'monitor arm semihosting enable'}
-		env_semi.Substfile('debug_semi.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
+		env.Substfile('debug_semi.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
 	else:
 
 		env.Append(LINKFLAGS='--specs=nano.specs')
@@ -52,14 +53,9 @@ for env in env_list:
 
 		conf_dict = {'##Semihosting##': ''}
 		env.Substfile('flash.gdb', 'flash_template.gdb',SUBST_DICT = conf_dict)
-
-		conf_dict = {'##Semihosting##': ''}
-		env_semi.Substfile('debug.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
+		env.Substfile('debug.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
 
 	env.Depends(firmware, '#src/bsp/'+'${BOARD_NAME}'+'/stm32_ls.ld')
 	env.Depends(firmware, '#build/scons/libs/common/'+'${BOARD_NAME}'+'/libcommon.a')
 	env.Depends(firmware, '#build/scons/libs/bsp/'+'${BOARD_NAME}'+'/libbsp.a')
 	env.Depends(firmware, '#build/scons/libs/os/'+'${OS_NAME}'+'/libos.a')
-
-
-

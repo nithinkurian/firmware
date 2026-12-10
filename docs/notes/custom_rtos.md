@@ -1,7 +1,7 @@
 # Custom RTOS internals
 
 Code: `src/os/custom_rtos/`, with the CPU-specific parts in `src/bsp/stm32h743_nucleo/hal_cpu.c`.
-The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freertos.c` and `src/os/x86_pthread/`, so the three can be compared function by function.
+The same API (`src/os/include/rtos.h`) is implemented by `src/os/freertos/freertos.c` and `src/os/pthread/`, so the three can be compared function by function.
 
 ## Tasks and TCBs
 - `user_tasks[MAX_TASKS]` (5 entries) in `task_scheduler.c`. Fixed slots:
@@ -51,7 +51,7 @@ A task must not block inside a critical section: `schedule()` only pends PendSV,
 
 ## Testing on the board
 - `./build.sh DEMO=fpu_tasks`: two tasks hold different values in S16 across a delay and print `FPU ... ok` or `MISMATCH`.
-- `./build.sh DEMO=fault_div0_task`: divide by zero inside task 1, so the UsageFault dump comes from PSP.
+- `./build.sh DEMO=fault_div0_task`: divide by zero inside `led_blink_task`, so the UsageFault dump comes from PSP.
 
 ## Known limitations (good exercises)
 - **Tick wrap.** `block_count <= tick` comparisons break when the 32-bit tick wraps, after about 49.7 days at 1 kHz.

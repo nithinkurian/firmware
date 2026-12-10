@@ -1,10 +1,12 @@
 import sys
 
-fw_targets = []
-#<XXXXX><XXX><X><X> :<Board><Number><Type><OS>
-fw_targets.append('STM32H743N_CUSTR_001')#STM32 H743 Nucleo  Custom RTOS
-fw_targets.append('STM32H743N_FREER_001')#STM32 H743 Nucleo  FreeRTOS
-fw_targets.append('X8664______PTHRE_001')#x86_64 pthread
+#Target name is <board>-<os>: the board is src/bsp/<board>, the OS is src/os/<os>,
+#and target_<board>.py holds the board's link/output rules
+fw_targets = [
+	('stm32h743_nucleo', 'custom_rtos'),
+	('stm32h743_nucleo', 'freertos'),
+	('x86_64',           'pthread'),
+]
 
 #DEMO=<name> on the command line selects a startup experiment in main.c
 demos = {
@@ -23,14 +25,14 @@ if demo not in demos:
 demo_define = demos[demo]
 Export('demo_define')
 
-for target in fw_targets:
-	Alias(target, 'build/scons/'+target+'/')
-
-for target in fw_targets:
-	print(target)
-	SConscript('target_'+target+'.py', 
-		variant_dir='build/scons/'+target+'/',
-		src_dir='src', duplicate=False)
+for board, os_name in fw_targets:
+	target_name = board + '-' + os_name
+	Alias(target_name, 'build/scons/'+target_name+'/')
+	print(target_name)
+	SConscript('target_'+board+'.py',
+		variant_dir='build/scons/'+target_name+'/',
+		src_dir='src', duplicate=False,
+		exports={'board': board, 'os_name': os_name, 'target_name': target_name})
 
 run_script = Install('build/scons', 'run.sh')
 AddPostAction(run_script, Chmod('$TARGET', 0o755))
@@ -59,9 +61,9 @@ libs = [
 	"lib_type":"stm32h743_nucleo"
 	},	
 	{
-	"src_dir":"src/os/x86_pthread",
+	"src_dir":"src/os/pthread",
 	"lib":"os",
-	"lib_type":"x86_pthread"
+	"lib_type":"pthread"
 	},
 	{
 	"src_dir":"src/os/freertos",

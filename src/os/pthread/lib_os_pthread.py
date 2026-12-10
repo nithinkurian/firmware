@@ -11,6 +11,6 @@ source.append('semaphore.c')
 
 
 env = get_x86_64_env()
-env.Append(CPPPATH=['#src/os/include','#src/os/x86_pthread/include','#src/bsp/include','#src/include'])
+env.Append(CPPPATH=['#src/os/include','#src/os/pthread/include','#src/bsp/include','#src/include'])
 source_obj = env.Object(source)
 env.Library('os',source_obj)

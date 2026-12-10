@@ -61,7 +61,8 @@ int __io_putchar(int ch)
     return ch;
 }
 
-void hal_usart3_transmit(uint8_t *buffer,uint16_t length)
+//The board's console UART (USART3 here); common code doesn't need to know which instance it is
+void hal_usart_transmit(uint8_t *buffer,uint16_t length)
 {
     usart_send_data(&usart3_handle,buffer,length);
 }

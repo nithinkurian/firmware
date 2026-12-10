@@ -53,9 +53,9 @@ Actions:
   openocd                - run openocd with board/st_nucleo_h743zi.cfg (GDB server on localhost:3333)
   load <build_id>        - flash firmware.elf          (needs openocd running)
   loadsemi <build_id>    - flash firmware_semi.elf     (needs openocd running)
-  debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except X8664______PTHRE_001)
+  debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except x86_64-pthread)
   debugsemi <build_id>   - same for firmware_semi.elf  (needs openocd running)
-  run <build_id>         - run the host ELF (X8664______PTHRE_001), no board or openocd
+  run <build_id>         - run the host ELF (x86_64-pthread), no board or openocd
   analyzer               - run logic analyzer AppImage
 
 Board workflow:
@@ -106,7 +106,7 @@ case "$action" in
     debug)
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "debug requires a build id"
-        if [[ "$build_id" == "X8664______PTHRE_001" ]]; then
+        if [[ "$build_id" == x86_64-* ]]; then
             command_exists gdb || die "gdb not found"
             gdb -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         else

@@ -8,5 +8,5 @@ void serial_init()
 
 void serial_transmit(uint8_t *buffer,uint16_t length)
 {
-	hal_usart3_transmit(buffer,length);
+	hal_usart_transmit(buffer,length);
 }

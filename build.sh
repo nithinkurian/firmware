@@ -25,18 +25,21 @@ Commands:
   openocd               - run openocd with board config (GDB server on localhost:3333)
   load <target_id>      - flash firmware.elf          (needs openocd running)
   loadsemi <target_id>  - flash firmware_semi.elf     (needs openocd running)
-  debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except X8664______PTHRE_001)
+  debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except x86_64-pthread)
   debugsemi <target_id> - same for firmware_semi.elf  (needs openocd running)
-  run <target_id>       - run built ELF on host (X8664______PTHRE_001), no board or openocd
+  run <target_id>       - run built ELF on host (x86_64-pthread), no board or openocd
   analyzer              - run logic analyzer appimage
   help                  - show this message
 
   openocd, load, loadsemi, debug, debugsemi, run and analyzer are handled by run.sh.
 
+Targets (<board>-<os>, listed in SConstruct):
+  stm32h743_nucleo-custom_rtos, stm32h743_nucleo-freertos, x86_64-pthread
+
 Board workflow:
   1. ./build.sh                                  build all targets
   2. Terminal 1: ./build.sh openocd              keep it running, board connected over ST-LINK USB
-  3. Terminal 2: ./build.sh load STM32H743N_CUSTR_001
+  3. Terminal 2: ./build.sh load stm32h743_nucleo-custom_rtos
   load and loadsemi stop openocd when they finish (monitor exit), so start it again before
   the next load. debug and debugsemi leave it running.
   Output: printf goes to the ST-LINK serial port (115200) for load/debug,
