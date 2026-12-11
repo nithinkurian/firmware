@@ -89,5 +89,37 @@ for lib in libs:
 		variant_dir='build/scons/libs/'+lib['lib']+'/'+lib['lib_type'],
 		src_dir=lib['src_dir'], duplicate=False)
 
+#compile_commands.json in the top folder, for clangd (go to definition, errors as you type).
+#SCons records every compile in build/compile_commands_all.json; some files are compiled more than
+#once (src/common for pc and h7, src/os/kernel for rtos and pthread, syscalls.c per h7 target), and
+#clangd wants one entry per file, so the board build is kept: h7-rtos first, then FreeRTOS, then PC.
+#The ARM compiler is written with its full path so clangd (--query-driver) can ask it for newlib's
+#include folders; the build itself finds it through PATH.
+import json
+import os
+
+arm_gcc = os.path.abspath('tools/gcc-arm-none-eabi-10.3-2021.10/bin/arm-none-eabi-gcc')
+
+def one_entry_per_file(target, source, env):
+	with open(str(source[0])) as f:
+		entries = json.load(f)
+	preferred = ['/h7-rtos/', '/rtos/', '/h7/', '/h7-free/', '/free/']
+	def rank(entry):
+		for i, part in enumerate(preferred):
+			if part in entry.get('output', ''):
+				return i
+		return len(preferred)
+	picked = {}
+	for entry in sorted(entries, key=rank):
+		if entry['command'].startswith('arm-none-eabi-gcc ') and os.path.exists(arm_gcc):
+			entry['command'] = arm_gcc + entry['command'][len('arm-none-eabi-gcc'):]
+		picked.setdefault(entry['file'], entry)
+	with open(str(target[0]), 'w') as f:
+		json.dump(sorted(picked.values(), key=lambda e: e['file']), f, indent=1)
+
+db_env = Environment(tools=['default', 'compilation_db'], COMPILATIONDB_USE_ABSPATH=True)
+all_commands = db_env.CompilationDatabase('build/compile_commands_all.json')
+db_env.Command('compile_commands.json', all_commands, one_entry_per_file)
+
 
 

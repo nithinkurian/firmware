@@ -11,7 +11,8 @@ def opt_flag():
 	return '-O' + ARGUMENTS.get('OPT', '0')
 
 def get_stm32_env():
-	env = Environment(ENV={'PATH': os.environ['PATH']}, tools = ['default', 'textfile'])
+	#compilation_db: every compile is also recorded for compile_commands.json (see SConstruct)
+	env = Environment(ENV={'PATH': os.environ['PATH']}, tools = ['default', 'textfile', 'compilation_db'])
 	env.AppendENVPath('PATH', 'tools/gcc-arm-none-eabi-10.3-2021.10/bin/')
 	env.VariantDir('build/scons/', '.', duplicate=0)
 	env['CC'] = 'arm-none-eabi-gcc'
@@ -40,7 +41,7 @@ def link_libs_as_group(env):
 	env['_LIBFLAGS'] = '-Wl,--start-group ' + env['_LIBFLAGS'] + ' -Wl,--end-group'
 
 def get_x86_64_env():
-	env = Environment()
+	env = Environment(tools = ['default', 'compilation_db'])
 	env.VariantDir('build/scons/', '.', duplicate=0)
 	env.Append(CFLAGS='-Wall')
 	env.Append(CFLAGS=opt_flag())

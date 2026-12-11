@@ -1,0 +1,12 @@
+{
+	// clangd reads compile_commands.json (written by ./build.sh) for each file's flags.
+	// --query-driver lets it run arm-none-eabi-gcc / gcc to find their system headers (newlib).
+	// --header-insertion=never: don't add #include lines on completion.
+	"clangd.arguments": [
+		"--query-driver=**/arm-none-eabi-gcc,/usr/bin/gcc",
+		"--background-index",
+		"--header-insertion=never"
+	],
+	// Only one C language server: the Microsoft/Cursor C/C++ one would fight with clangd
+	"C_Cpp.intelliSenseEngine": "disabled"
+}

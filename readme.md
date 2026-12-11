@@ -31,6 +31,8 @@ Build options (not remembered, give them on every build):
 
 Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, plus `.map` and `.list` files and the generated `flash*.gdb` and `debug*.gdb` scripts. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
 
+Editor navigation (go to definition, errors as you type): every build also writes `compile_commands.json` in the top folder, with each file's flags from the board build (h7-rtos first, then h7-free, then pc). Install the clangd extension; `.vscode/settings.json` passes it `--query-driver` so it finds newlib's headers through `arm-none-eabi-gcc`. Then F12 or Ctrl+Click jumps to the definition.
+
 # Code map
 | Topic | Where |
 |---|---|
