@@ -34,12 +34,13 @@ Nothing catches a hang today. The boot banner already reports `reset cause: inde
   breakpoint resets the board.
 
 ## UART receive and a command shell
-Receive is still the polling `__io_getchar` stub from CubeIDE.
-- Interrupt-driven RX into a ring buffer (RXNE interrupt on the existing USART3 IRQ handler).
-- A shell task that reads lines and runs commands: `help`, `tasks` (state, stack high-water mark),
+Receive is done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver
+timeout), `driver_read`, and a `console` task in `app/main.c` that logs each typed line;
+`scripts/uart.py` sends typed lines and `--send TEXT`. Next:
+- Turn the console task into a shell that runs commands: `help`, `tasks` (state, stack high-water mark),
   `led <colour> on|off`, `fault div0|undef|invstate`, `reset` (NVIC_SystemReset).
 - That makes most of the `DEMO=` builds runtime commands instead of rebuilds.
-- `scripts/uart.py --send 'fault div0'` to drive the board from checks.
+- Input in the GUI's UART tab.
 
 ## Git LFS or a download script for tools/
 `tools/` holds the ARM toolchain, SCons, OpenOCD bits and the logic analyzer AppImage, which makes

@@ -88,7 +88,7 @@ Which operations each one has, and why the others are missing:
 
 | Driver | init | start | read | write | ioctl | stop | deinit |
 |---|---|---|---|---|---|---|---|
-| `hal_usart1` .. `hal_uart8` (console: `hal_usart_console`) | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD, GET_ERRORS, CLEAR_ERRORS | yes | yes |
+| `hal_usart1` .. `hal_uart8` (console: `hal_usart_console`) | yes | yes | yes (the instances with a receive buffer) | yes | FLUSH, GET_BAUD, GET_ERRORS, CLEAR_ERRORS, RX_AVAILABLE | yes | yes |
 | `hal_semihosting` | yes | nothing to do | no: output only | yes | FLUSH | nothing to do | nothing to undo |
 | `hal_swo` | yes | yes | no: SWO is output only | yes | FLUSH, GET_BAUD | yes | yes |
 | `hal_gpio` | yes | yes | no: pins have typed functions | no: same | none yet | yes | yes |
@@ -118,6 +118,8 @@ driver_init(&hal_usart2, &cfg);
 | `tx_buffer`, `tx_buffer_size` | the instance's default buffer (only USART3, 1 KB) | the caller's static buffer, a power of two of at least 16 bytes; it must stay valid until deinit. The other instances have no buffer of their own, so an unused one costs no RAM. |
 | `irq_priority` | 14 (`HAL_USART_DEFAULT_PRIORITY`), above SysTick and PendSV | 1..15, per instance |
 | `write_timeout_ms` | write waits until everything is queued | the longest write waits for room in a full ring, in total; then `DRIVER_ERR_TIMEOUT` with `done` = bytes queued |
+| `rx_buffer`, `rx_buffer_size` | the instance's default receive buffer (only USART3, 256 bytes), or no receive: bytes are dropped and `read` returns `DRIVER_ERR_UNSUPPORTED` | the caller's static buffer, a power of two of at least 16 bytes, valid until deinit |
+| `read_timeout_ms` | read never waits: it returns what has arrived, `done` = 0 when nothing did | read waits up to this long for the first byte (polling, so it keeps the CPU busy), then `DRIVER_ERR_TIMEOUT` |
 | `oversampling_8` | oversampling by 16 | oversampling by 8, needed above 4 Mbit/s; samples each bit half as often, so it tolerates less clock difference and noise |
 
 Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid pins or buffer, a buffer size that isn't a power of two, and a priority above 15.
@@ -131,7 +133,9 @@ Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid p
 
 Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks. The console on USART3 goes through the ST-LINK/V2-1's USB-serial bridge, which is known to carry up to 2 Mbit/s; `BAUD=3000000` and `4000000` build with a warning (`baud_untested` in `SConstruct`), to try on the board or with another adapter on the pins. The boot banner prints the rate (`log output: uart at 115200 baud`, from `HAL_USART_IOCTL_GET_BAUD`).
 
-**Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. Receive isn't written yet, so the handler reads each received byte and drops it (`rx_dropped`), which also keeps an overrun from being counted for every byte.
+**Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. A byte with a framing, noise or parity error is still stored; the counter says something was wrong.
+
+**Receive.** The interrupt moves bytes from the RX FIFO into the instance's receive ring. It comes when the FIFO is half full (CR3.RXFTIE, RXFTCFG at half) or when the line has been quiet for 20 bit times after a byte (the receiver timeout: CR2.RTOEN, RTOR, CR1.RTOIE), so a short message doesn't wait in the FIFO for more bytes. A byte that finds the ring full is dropped and counted (`rx_dropped`): read more often, or give a bigger `rx_buffer`. `read` copies what has arrived, up to `length`, and empties the FIFO itself first (with interrupts off), so it also works in handlers and critical sections. It doesn't wait unless `read_timeout_ms` is set; a task should rather read with no timeout and sleep between reads, as the console task in `app/main.c` does. `HAL_USART_IOCTL_RX_AVAILABLE` says how many bytes are waiting. Bytes are stored unchanged: `\r` and `\n` arrive as sent.
 
 **Hardware FIFOs.** Every instance has a 16-byte TX FIFO and a 16-byte RX FIFO, always on (CR1.FIFOEN, set while UE is 0).
 - Transmit: the interrupt is the TX FIFO threshold (CR3.TXFTIE with TXFTCFG at half), not "transmit register empty". When the FIFO is down to 8 bytes the handler fills it from the ring until it is full, so one interrupt sends about 8 bytes instead of 1. At 2 Mbit/s that is about 25,000 interrupts a second instead of 200,000, and the line keeps going while the handler is late by up to 8 byte times.
@@ -143,12 +147,13 @@ Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 
 | config | as above | baud kept for GET_BAUD only, per instance; the rest is ignored |
 | init | the USART's clock, 8N1, the FIFOs, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
 | start | the USART's IRQ on | none |
+| read | copy from the receive ring (the RX FIFO emptied first); wait for the first byte only with `read_timeout_ms` | `read()` from stdin, every instance; waits only with `read_timeout_ms` (`poll`) |
 | write | queue into the instance's ring for the TX interrupt, waiting at most `write_timeout_ms` for room; poll in handlers or with interrupts off | `write()` to stdout, every instance; never waits |
 | ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling and wait until the last one is on the line), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same; FLUSH does nothing, the counters stay 0 |
 | stop | send what is queued and wait for TC, IRQ off | none |
 | deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up; the caller's buffer is free again | none |
 
-Not implemented yet: receive (with the RX FIFO threshold and receive timeout), other frame formats, flow control, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
+Not implemented yet: a wait for receive that sleeps instead of polling (a callback from the interrupt, for an RTOS semaphore), other frame formats, flow control, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
 
 ### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
 | | h7 (`bsp/h7/drv/hal_semihosting.c`) | pc (`bsp/pc/drv/hal_semihosting.c`) |

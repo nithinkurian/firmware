@@ -75,6 +75,8 @@ timer task ──"Welcome to queue"──> data queue ──> rx task ──DATA
                                                      blink task <── blink semaphore
 ```
 
+With `LOG_OUT=uart` a fourth task, `console`, reads what is typed on the PC (`./build.sh uart`, or stdin of the PC build) every 20 ms and logs each line: `I console: got "hello" (5 bytes)`.
+
 The timer callback also logs the status lines (`app/status.c`; the numbers are an illustration):
 
 ```text

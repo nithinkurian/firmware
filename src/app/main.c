@@ -14,6 +14,9 @@
  *   led_blink_task      ("blink")
  *       YELLOW heartbeat; every blink_semaphore it takes becomes one long blink, and it notifies
  *       notification_task when the LED goes on and off
+ *   console_task        ("console", LOG_OUT=uart only)
+ *       collects what is typed on the PC (./build.sh uart; on the PC build, stdin) into lines and
+ *       logs each one
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
@@ -49,6 +52,7 @@
 #define TIMER_PERIOD_MS 	5000	//software timer period: one message and one status report
 #define RECEIVE_TIMEOUT_MS	20000	//rx and notify warn when nothing arrives for this long
 #define MESSAGE_MAX			80		//queue length, and the longest string rx can collect
+#define CONSOLE_POLL_MS		20		//console reads what came, then sleeps this long
 
 //Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
 //on top. The status line shows how much of it each task really uses.
@@ -68,6 +72,7 @@ static semaphore_handle_t blink_semaphore_handle;	//one give = one long YELLOW b
 static void led_blink_task(void* parameters);
 static void queue_receive_task(void* parameters);
 static void notification_task(void* parameters);
+static void console_task(void* parameters);
 static void timer_callback(timerhandle_t timer_handle);
 
 //Startup can't continue without its tasks and objects. The RTOS layer has already logged why
@@ -141,6 +146,10 @@ int main(void)
 	status_watch_task(led_blink_task_handle);
 	status_watch_task(notification_task_handle);
 	status_watch_task(queue_receive_task_handle);
+	if(log_output_can_read())
+	{
+		status_watch_task(check_created(create_task(console_task, "console", TASK_STACK_BYTES, APP_PRIORITY), "console task"));
+	}
 
 	//8. Start the tasks. Never returns on the board; on the PC it waits for the threads.
 	LOG_INF("boot", "starting the scheduler, a message every %d ms", TIMER_PERIOD_MS);
@@ -263,6 +272,42 @@ static void notification_task(void* parameters)
 			LOG_DBG("notify", "DATA_RECEIVED, giving the blink semaphore twice");
 			give_semaphore(blink_semaphore_handle);
 			give_semaphore(blink_semaphore_handle);
+		}
+	}
+}
+
+//Lines typed on the PC: bytes up to '\r' or '\n' (either ends a line, so any terminal setting
+//works), logged as one line each. Reads never wait; the task sleeps between reads, so it costs
+//nothing while nobody types. Control characters show as '?', so they can't upset the terminal.
+static void console_task(void* parameters)
+{
+	char line[MESSAGE_MAX];
+	size_t length = 0;
+	LOG_DBG("console", "started, type a line and press Enter");
+	while(1)
+	{
+		char chunk[16];
+		uint32_t got = log_output_read(chunk, sizeof(chunk));
+		if(got == 0U)
+		{
+			rtos_delay_ms(CONSOLE_POLL_MS);
+			continue;
+		}
+		for(uint32_t i = 0; i < got; i++)
+		{
+			char c = chunk[i];
+			if((c == '\r') || (c == '\n'))
+			{
+				if(length > 0U)
+				{
+					LOG_INF("console", "got \"%.*s\" (%u bytes)", (int)length, line, (unsigned)length);
+					length = 0;
+				}
+			}
+			else if(length < sizeof(line))	//a longer line is cut at MESSAGE_MAX
+			{
+				line[length++] = ((c < ' ') || (c > '~')) ? '?' : c;
+			}
 		}
 	}
 }

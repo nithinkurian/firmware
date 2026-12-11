@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Serial console for the board: show, log, check and decode the firmware output.
+r"""Serial console for the board: show, log, check and decode the firmware output.
 
   ./build.sh uart                                   monitor the ST-LINK port, log to build/logs/
   ./build.sh uart --expect 'boot .*build=' --expect 'rx +: got'
                                                     exit 0 once every pattern was seen (in order)
   ./build.sh uart --decode h7-rtos                  decode fault dumps as soon as they arrive
+  ./build.sh uart --send 'hello\n' --expect 'console +: got "hello"'
+                                                    send bytes to the board, then check the reply
   ./build.sh semi h7-rtos [options]                 the same for semihosting or SWO output (run.sh
   ./build.sh swo h7-rtos [options]                  pipes OpenOCD, or OpenOCD + swo.py, into --port -)
 
 Linux only, no dependencies (termios instead of pyserial). Close gtkterm/screen first: two
 programs reading one port each get only part of the bytes.
 
+Typing: when run in a terminal, each line typed (after Enter) goes to the board as typed, ending
+in '\n' as the terminal gives it; nothing is added or translated. --send TEXT does the same from
+the command line, with \n, \r, \t and \xNN escapes.
+
 Exit codes: 0 ok (or Ctrl-C while monitoring), 1 timeout before all --expect matched,
 2 a --fail pattern (or an error line) was seen, 3 port problem.
 """
 
 import argparse
+import codecs
 import datetime
 import glob
 import os
@@ -144,6 +151,8 @@ def main():
 	parser.add_argument('--decode', metavar='TARGET', help='decode fault dumps with this build (e.g. h7-rtos)')
 	parser.add_argument('--host-time', action='store_true', help='prefix screen lines with the PC time')
 	parser.add_argument('--no-colour', action='store_true', help='strip ANSI colours on screen')
+	parser.add_argument('--send', action='append', default=[], metavar='TEXT',
+						help=r'bytes to send once the port is open, with \n \r \t \xNN escapes; repeatable')
 	args = parser.parse_args()
 
 	expects = [re.compile(p) for p in args.expect]
@@ -155,6 +164,8 @@ def main():
 		args.baud = built_baud(args.decode) or 115200
 
 	port = args.port or find_port()
+	if args.send and port == '-':
+		port_error("--send needs a serial port, not '-' (stdin)")
 	fd = open_port(port, args.baud)
 
 	log_file = None
@@ -182,6 +193,11 @@ def main():
 		if log_file:
 			log_file.write(f'[{stamp}] {clean}\n')
 
+	for text in args.send:
+		os.write(fd, codecs.decode(text, 'unicode_escape').encode('latin-1'))
+	#Lines typed in the terminal go to the board unchanged (not with --port -: stdin is the input)
+	keyboard = sys.stdin.fileno() if port != '-' and sys.stdin.isatty() else None
+
 	decoder = FaultDecoder(args.decode)
 	start = time.monotonic()
 	pending = b''
@@ -194,9 +210,15 @@ def main():
 				print(f'uart: TIMEOUT after {timeout:g}s, not seen: {missing}', file=sys.stderr)
 				exit_code = EXIT_TIMEOUT
 				break
-			ready, _, _ = select.select([fd], [], [], 0.1)
+			ready, _, _ = select.select([fd] + ([keyboard] if keyboard is not None else []), [], [], 0.1)
 			decoder.poll(out)
-			if not ready:
+			if keyboard in ready:
+				typed = os.read(keyboard, 1024)
+				if typed:
+					os.write(fd, typed)
+				else:
+					keyboard = None		#Ctrl-D: stop reading the keyboard, keep showing output
+			if fd not in ready:
 				continue
 			try:
 				data = os.read(fd, 4096)

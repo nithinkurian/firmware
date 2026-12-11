@@ -3,9 +3,11 @@
 
 import os
 import pty
+import select
 import subprocess
 import sys
 import time
+import tty
 import unittest
 
 TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts', 'uart.py')
@@ -69,6 +71,26 @@ class UartToolTest(unittest.TestCase):
 		code, output = run_tool(BOOT, '--baud', '4000000', '--expect', r'rx +: got')
 		self.assertEqual(code, 0, output)
 		self.assertIn('at 4000000', output)
+
+	def test_send_reaches_port(self):
+		master, slave = pty.openpty()
+		tty.setraw(master)
+		tool = subprocess.Popen([sys.executable, TOOL, '--port', os.ttyname(slave), '--no-log',
+								 '--send', r'hello\r\n', '--send', r'\x01', '--timeout', '1', '--expect', 'never'],
+								stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+		received = b''
+		deadline = time.time() + 5
+		while len(received) < 8 and time.time() < deadline:
+			if select.select([master], [], [], 0.1)[0]:
+				received += os.read(master, 100)
+		tool.communicate(timeout=15)
+		os.close(master)
+		os.close(slave)
+		self.assertEqual(received, b'hello\r\n\x01')	#exactly what was asked for, escapes decoded
+
+	def test_send_needs_a_port(self):
+		result = subprocess.run([sys.executable, TOOL, '--port', '-', '--send', 'x'], input='', capture_output=True, text=True)
+		self.assertEqual(result.returncode, 3, result.stderr)
 
 	def test_colours_stripped_on_request(self):
 		code, output = run_tool(BOOT, '--expect', r'boot', '--no-colour')

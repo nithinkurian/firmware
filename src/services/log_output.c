@@ -12,16 +12,19 @@
 #define LOG_DRIVER	(&hal_semihosting)
 #define LOG_NAME	"semi"
 #define LOG_GET_BAUD	0U		//no baud rate: the debugger polls
+#define LOG_CAN_READ	false
 #elif defined(LOG_OUT_SWO)
 #include "drv/hal_swo.h"
 #define LOG_DRIVER	(&hal_swo)
 #define LOG_NAME	"swo"
 #define LOG_GET_BAUD	HAL_SWO_IOCTL_GET_BAUD
+#define LOG_CAN_READ	false	//SWO only goes out
 #else
 #include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
 #define LOG_NAME	"uart"
 #define LOG_GET_BAUD	HAL_USART_IOCTL_GET_BAUD
+#define LOG_CAN_READ	true
 #ifndef CONSOLE_BAUD
 #define CONSOLE_BAUD	HAL_USART_DEFAULT_BAUD	//SConstruct sets it from BAUD=
 #endif
@@ -42,6 +45,21 @@ bool log_output_init(void)
 void log_output_write(const void *buffer, uint32_t length)
 {
 	(void)driver_write(LOG_DRIVER, buffer, length, NULL);	//nowhere to report a failure to
+}
+
+bool log_output_can_read(void)
+{
+	return LOG_CAN_READ;
+}
+
+uint32_t log_output_read(void *buffer, uint32_t length)
+{
+	uint32_t got = 0;
+	if(LOG_CAN_READ)
+	{
+		(void)driver_read(LOG_DRIVER, buffer, length, &got);	//done is right on an error too
+	}
+	return got;
 }
 
 void log_output_flush(void)

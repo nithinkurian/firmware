@@ -30,6 +30,10 @@ bool log_output_init(void);
 //Raw bytes, sent unchanged: add your own "\r\n". Dropped before log_output_init() or after a
 //failed one. Any task or handler may call it.
 void log_output_write(const void *buffer, uint32_t length);
+//True when the log output also receives (uart: what is typed on the PC; the PC build: stdin)
+bool log_output_can_read(void);
+//The bytes received so far, up to length; never waits, 0 when nothing came (or semi, swo)
+uint32_t log_output_read(void *buffer, uint32_t length);
 //Sends what is still buffered, without interrupts; for stops (cpu_halt) and fault handlers
 void log_output_flush(void);
 //"uart", "semi" or "swo", for the boot banner

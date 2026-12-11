@@ -3,9 +3,9 @@
 
 /*
  * The USART/UART ports, as drivers (driver.h): one driver_t per instance, each with its own
- * transmit buffer, so several can run at once. h7: interrupt driven with the 16-byte hardware
+ * transmit and receive buffers, so several can run at once. h7: interrupt driven with the 16-byte hardware
  * FIFOs (about 8 bytes per TX interrupt), 8N1, the frame and the bytes unchanged (no \n to \r\n);
- * pc: every instance writes to stdout.
+ * pc: every instance writes to stdout and reads stdin.
  * Implemented in src/bsp/h7/drv/hal_usart.c and src/bsp/pc/drv/hal_usart.c.
  *
  *   init(config)  the USART, its pins and its interrupt priority (board); config may be NULL
@@ -15,10 +15,13 @@
  *                 at most write_timeout_ms (then DRIVER_ERR_TIMEOUT, done = bytes queued).
  *                 In handlers and with interrupts off, sends them by polling before returning.
  *                 Any task or handler may call it.
+ *   read          the bytes received so far, up to length; waits for the first one at most
+ *                 read_timeout_ms (0: never waits, done = 0 when nothing came). Works in handlers
+ *                 and with interrupts off too (it empties the RX FIFO itself). DRIVER_ERR_UNSUPPORTED
+ *                 for an instance without a receive buffer.
  *   ioctl         DRIVER_IOCTL_FLUSH, HAL_USART_IOCTL_* below
  *   stop          sends what is still queued (until the last bit is out), TX interrupt off
  *   deinit        the USART's registers back to reset (pins stay on the USART, idle high by pull-up)
- *   read          not supported yet
  *
  * hal_usart_console is the instance the board wires to the PC (h7: USART3 to the ST-LINK
  * virtual COM port, /dev/ttyACM0); the log output uses it with LOG_OUT=uart.
@@ -50,12 +53,13 @@ typedef struct
 } hal_usart_pins_t;
 
 #define HAL_USART_DEFAULT_PRIORITY	14U		//NVIC priority: above SysTick/PendSV (15) of the custom RTOS
-#define HAL_USART_MIN_BUFFER		16U
+#define HAL_USART_MIN_BUFFER		16U		//smallest tx_buffer_size and rx_buffer_size
 
 /*
  * driver_init() config. Every field's 0 / NULL means its default, so a zeroed struct (or a NULL
  * config) is HAL_USART_DEFAULT_BAUD, oversampling by 16, the board default pins and buffer,
- * priority 14 and a write that waits until everything is queued; set only what differs:
+ * priority 14, a write that waits until everything is queued and a read that never waits; set
+ * only what differs:
  *   hal_usart_config_t cfg = { .baud_rate = 921600, .pins = &my_pins, .tx_buffer = buf, .tx_buffer_size = sizeof buf };
  * The PC uses only baud_rate (for GET_BAUD).
  *
@@ -72,18 +76,24 @@ typedef struct
 	uint32_t tx_buffer_size;		//power of two, >= HAL_USART_MIN_BUFFER; ignored when tx_buffer is NULL
 	uint8_t irq_priority;			//NVIC priority 1..15 (15 least urgent); 0 = HAL_USART_DEFAULT_PRIORITY
 	uint32_t write_timeout_ms;		//how long write waits for room in a full ring; 0 = until everything is queued
+	uint8_t *rx_buffer;				//receive ring, owned by the caller; NULL = the instance's default
+									//(h7: only USART3, 256 bytes), or no receive when it has none:
+									//received bytes are then dropped (rx_dropped)
+	uint32_t rx_buffer_size;		//power of two, >= HAL_USART_MIN_BUFFER; ignored when rx_buffer is NULL
+	uint32_t read_timeout_ms;		//how long read waits for the first byte; 0 = returns at once
 	bool oversampling_8;			//true: oversampling by 8, for baud rates above 4 Mbit/s
 } hal_usart_config_t;
 
-//Counters since init or HAL_USART_IOCTL_CLEAR_ERRORS. Receive isn't written yet, so received
-//bytes are read and dropped (rx_dropped); the error flags are counted and cleared all the same.
+//Counters since init or HAL_USART_IOCTL_CLEAR_ERRORS. A byte with a framing, noise or parity
+//error is still stored (the counter says something was wrong); one that finds the receive ring
+//full, or an instance without one, is dropped.
 typedef struct
 {
 	uint32_t overrun;		//ORE: a byte arrived before the previous one was read
 	uint32_t framing;		//FE: no stop bit where expected (wrong baud rate, line break)
 	uint32_t noise;			//NE: the samples of a bit disagreed
 	uint32_t parity;		//PE: never with 8N1, counted for completeness
-	uint32_t rx_dropped;	//bytes received and thrown away
+	uint32_t rx_dropped;	//bytes received with no room in the receive ring (read too slow) or no ring
 } hal_usart_errors_t;
 
 //driver_ioctl() requests, besides DRIVER_IOCTL_FLUSH (sends everything still queued by polling,
@@ -93,6 +103,7 @@ enum
 	HAL_USART_IOCTL_GET_BAUD = DRIVER_IOCTL_DRIVER_BASE,	//arg uint32_t *: the baud rate set by init
 	HAL_USART_IOCTL_GET_ERRORS,		//arg hal_usart_errors_t *: the counters, read with interrupts off
 	HAL_USART_IOCTL_CLEAR_ERRORS,	//arg unused: all counters back to 0
+	HAL_USART_IOCTL_RX_AVAILABLE,	//arg uint32_t *: bytes received and not read yet
 };
 
 extern driver_t hal_usart1;
