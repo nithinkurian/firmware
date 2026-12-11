@@ -4,11 +4,14 @@
 /*
  * One log line per call, same format on every target and backend:
  *
- *   00:00:11.000 I timer  : sending "Welcome to queue" (16 bytes)
+ *   00:00:11.000 I rx     : got "Welcome to queue" (16 bytes)
  *   <time since start> <level> <tag> : <message>
  *
  * The macro adds the colour, the tick, the level letter and the "\r\n", so format strings
  * carry only the message. LOG_ERR also turns on the red LED (errors only, stays on).
+ *
+ * Levels: ERR something is broken, WRN unexpected but handled, INF what happened (a few lines
+ * per message), DBG the detail behind it (task start, every notification, LED and IRQ events).
  *
  * Build options (scons): LOG=err|wrn|inf|dbg sets the level (default dbg), COLOUR=0 drops the
  * ANSI colours. Both are applied in log.c, so changing them only rebuilds the common library.

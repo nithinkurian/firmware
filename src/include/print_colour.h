@@ -2,8 +2,9 @@
 #define PRINT_COLOUR_H
 
 /*
- * ANSI SGR escape codes for coloured terminal output, used by log.c (error red, warning yellow,
- * debug gray). A terminal (gtkterm, screen, ./build.sh uart) shows them as colours; COLOUR=0
+ * ANSI SGR escape codes for coloured terminal output, used by log.c (see there for what gets which
+ * colour). Each code sets the foreground colour, and the non-bold ones also start with 0 (reset), so
+ * they clear a bold that came before. A terminal (gtkterm, screen, ./build.sh uart) shows them as colours; COLOUR=0
  * leaves them out of the log, for tools that would show the raw codes.
  *
  * Docs: https://en.wikipedia.org/wiki/ANSI_escape_code#SGR
@@ -21,6 +22,9 @@
 #define LIGHT_GRAY_COLOUR "\x1b[0;37m"
 #define DARK_GRAY_COLOUR  "\x1b[0;90m"
 #define WHITE_COLOUR      "\x1b[0;97m"
+#define BRIGHT_BLUE       "\x1b[0;94m"
+#define BRIGHT_PURPLE     "\x1b[0;95m"
+#define BRIGHT_TEAL       "\x1b[0;96m"
 #define BOLD_RED          "\x1b[1;31m"
 #define BOLD_GREEN        "\x1b[1;32m"
 #define BOLD_YELLOW       "\x1b[1;33m"

@@ -84,7 +84,7 @@ static software_timer_t *next_timer(uint32_t *ticks_left)
 //the earliest timer is looked up again.
 void timer_manager(void* parameters)
 {
-	LOG_INF("swtmr", "timer manager running");
+	LOG_DBG("swtmr", "timer manager running");
 	port_enter_critical();
 	while(1)
 	{

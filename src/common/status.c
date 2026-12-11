@@ -117,7 +117,13 @@ void status_report(void)
 
 	if(length == 0)
 	{
-		LOG_INF("stack", "not measured on %s", get_rtos_name());
+		//Can't change while running, so say it once instead of in every report
+		static bool said;
+		if(!said)
+		{
+			LOG_INF("stack", "not measured on %s", get_rtos_name());
+			said = true;
+		}
 	}
 	else
 	{

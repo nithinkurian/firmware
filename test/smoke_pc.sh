@@ -2,7 +2,7 @@
 #Runs the pc build and checks its output with the UART tool, the same checks a board run gets:
 #boot banner, a message through the queue, the semaphore blinks and the status line.
 #Exit code is the UART tool's: 0 ok, 1 timeout, 2 an error line or --fail pattern.
-#Needs ./build.sh pc first.
+#Needs ./build.sh pc first, at the default LOG=dbg (swtmr and the notify lines are debug).
 set -u
 
 cd "$(dirname "$0")/.." || exit 3
@@ -16,10 +16,11 @@ fi
 #(SIGPIPE) as soon as the UART tool has seen everything and closed the pipe
 timeout 40 "$firmware" | python3 scripts/uart.py --port - --no-log --no-colour --timeout 30 \
 	--expect 'boot +: pc pthread build=' \
+	--expect 'boot +: starting the scheduler' \
 	--expect 'swtmr +: timer manager running' \
+	--expect 'stack +: not measured on pthread' \
 	--expect 'rx +: got "Welcome to queue"' \
 	--expect 'notify +: DATA_RECEIVED' \
 	--expect 'notify +: LED_BLINK_OFF' \
 	--expect 'status +: messages sent=2 received=[12]\b' \
-	--expect 'stack +: not measured on pthread' \
 	--expect 'rx +: got "Welcome to queue"'

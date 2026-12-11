@@ -29,17 +29,50 @@
 #define LOG_COLOUR	1
 #endif
 
-#define LOG_LINE_MAX	160
-
-#if LOG_COLOUR
-static const char * const level_colour[] = {"", BOLD_RED, YELLOW_COLOUR, "", DARK_GRAY_COLOUR};
-#define LINE_END	RESET_COLOUR "\r\n"
-#else
-static const char * const level_colour[] = {"", "", "", "", ""};
-#define LINE_END	"\r\n"
-#endif
+#define LOG_LINE_MAX	192		//room for the colour codes too, about 30 bytes per line
 
 static const char level_letter[] = {'?', 'E', 'W', 'I', 'D'};
+
+#if LOG_COLOUR
+//Each field has its own colour, so the eye finds what it is looking for:
+//  time and " : "  dark gray, they are the same on every line
+//  level letter    bold red E, bold yellow W, bold green I, gray D
+//  tag             one colour per tag (tag_colour), so one task's lines can be followed down the
+//                  screen, debug lines included
+//  message         bold red for errors, yellow for warnings, normal for info, gray for debug, so
+//                  debug lines stay in the background and problems stand out
+//Red, yellow and green mean the level, so tags get other colours.
+static const char * const letter_colour[]  = {"", BOLD_RED, BOLD_YELLOW,   BOLD_GREEN,   DARK_GRAY_COLOUR};
+static const char * const message_colour[] = {"", BOLD_RED, YELLOW_COLOUR, RESET_COLOUR, DARK_GRAY_COLOUR};
+static const char * const tag_palette[] = {
+	TEAL_COLOUR, BRIGHT_TEAL, BLUE_COLOUR, BRIGHT_BLUE, PURPLE_COLOUR, BRIGHT_PURPLE, BOLD_WHITE,
+};
+#define TIME_COLOUR	DARK_GRAY_COLOUR
+#define LINE_END	RESET_COLOUR "\r\n"
+
+//The same tag always gets the same colour. A hash instead of a table, so a new tag needs no
+//change here; the multiplier gives the tags of the demo application different colours.
+static const char *tag_colour(const char *tag)
+{
+	uint32_t hash = 0;
+	for(const char *c = tag; *c != '\0'; c++)
+	{
+		hash = hash * 37U + (uint8_t)*c;
+	}
+	return tag_palette[hash % (sizeof(tag_palette) / sizeof(tag_palette[0]))];
+}
+#else
+static const char * const letter_colour[]  = {"", "", "", "", ""};
+static const char * const message_colour[] = {"", "", "", "", ""};
+#define TIME_COLOUR	""
+#define LINE_END	"\r\n"
+
+static const char *tag_colour(const char *tag)
+{
+	(void)tag;
+	return "";
+}
+#endif
 
 //The whole line is formatted on the stack and sent with a single write(), which goes straight to
 //_write (UART or semihosting) without stdio buffering. Another task can still preempt inside
@@ -58,9 +91,9 @@ void log_write(int level, const char *tag, const char *format, ...)
 	//The tick is 1 ms on every backend; shown as time since start, HH:MM:SS.mmm (hours keep counting past 99)
 	uint32_t ms = get_rtos_tick_count();
 	uint32_t seconds = ms / 1000U;
-	int length = snprintf(line, room, "%s%02"PRIu32":%02"PRIu32":%02"PRIu32".%03"PRIu32" %c %-6s : ",
-			level_colour[level], seconds / 3600U, (seconds / 60U) % 60U, seconds % 60U, ms % 1000U,
-			level_letter[level], tag);
+	int length = snprintf(line, room, TIME_COLOUR "%02"PRIu32":%02"PRIu32":%02"PRIu32".%03"PRIu32" %s%c %s%-6s" TIME_COLOUR " : %s",
+			seconds / 3600U, (seconds / 60U) % 60U, seconds % 60U, ms % 1000U,
+			letter_colour[level], level_letter[level], tag_colour(tag), tag, message_colour[level]);
 	if(length < 0)	//encoding error; can't happen with these formats
 	{
 		return;

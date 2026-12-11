@@ -12,3 +12,4 @@ monitor reset halt
 monitor resume
 monitor exit
 detach
+quit

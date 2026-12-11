@@ -126,6 +126,7 @@ int main(void)
 	status_watch_task(queue_receive_task_handle);
 
 	//9. Start the tasks. Never returns on the board; on the PC it waits for the threads.
+	LOG_INF("boot", "starting the scheduler, a message every %d ms", TIMER_PERIOD_MS);
 	run_scheduler();
 	return 0;
 }
@@ -136,7 +137,7 @@ int main(void)
 static void timer_callback(timerhandle_t timer_handle)
 {
 	char data[] = "Welcome to queue";
-	LOG_INF("timer", "sending \"%s\" (%u bytes)", data, (unsigned)strlen(data));
+	LOG_DBG("timer", "sending \"%s\" (%u bytes)", data, (unsigned)strlen(data));
 	for(size_t index = 0; index < sizeof(data); index++)	//sizeof includes the '\0'
 	{
 		if(!send_to_queue(data_queue_handle, &data[index], 0))
@@ -151,7 +152,7 @@ static void timer_callback(timerhandle_t timer_handle)
 
 static void led_blink_task(void* parameters)
 {
-	LOG_INF("blink", "started");
+	LOG_DBG("blink", "started");
 	//The timer is started from a task, not main(): its first period then counts from when tasks run
 	check_created(create_and_start_software_timer(TIMER_PERIOD_MS, true, timer_callback), "software timer");
 	while(1)
@@ -181,7 +182,7 @@ static void led_blink_task(void* parameters)
 static void queue_receive_task(void* parameters)
 {
 	char data[MESSAGE_MAX];
-	LOG_INF("rx", "started");
+	LOG_DBG("rx", "started");
 	while(1)
 	{
 		memset(data, 0, sizeof(data));
@@ -215,7 +216,7 @@ static void queue_receive_task(void* parameters)
 
 static void notification_task(void* parameters)
 {
-	LOG_INF("notify", "started");
+	LOG_DBG("notify", "started");
 	for( ;; )
 	{
 		//Returns all bits set since the last call, and clears them
@@ -225,19 +226,19 @@ static void notification_task(void* parameters)
 			LOG_WRN("notify", "no notification for %d ms", RECEIVE_TIMEOUT_MS);
 			continue;
 		}
-		LOG_DBG("notify", "value 0x%08"PRIx32, notification_value);
+		//Debug: two lines per blink, every half second while blinking
 		if((notification_value & LED_BLINK_ON) != 0)
 		{
-			LOG_INF("notify", "LED_BLINK_ON");
+			LOG_DBG("notify", "LED_BLINK_ON");
 		}
 		if((notification_value & LED_BLINK_OFF) != 0)
 		{
-			LOG_INF("notify", "LED_BLINK_OFF");
+			LOG_DBG("notify", "LED_BLINK_OFF");
 		}
 		if((notification_value & DATA_RECEIVED) != 0)
 		{
 			//Two gives = two long blinks in led_blink_task
-			LOG_INF("notify", "DATA_RECEIVED, giving the blink semaphore twice");
+			LOG_DBG("notify", "DATA_RECEIVED, giving the blink semaphore twice");
 			give_semaphore(blink_semaphore_handle);
 			give_semaphore(blink_semaphore_handle);
 		}
