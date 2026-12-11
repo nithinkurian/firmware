@@ -123,6 +123,7 @@ function openStream(job) {
 		flush();
 		job.summary = JSON.parse(event.data);
 		renderTabs();
+		refreshLogs();	//uart and semi have just closed their log file
 	});
 	//The stream restarts from the first line, so a reconnect starts with an empty list
 	source.onerror = () => {
@@ -207,6 +208,7 @@ function buildControls() {
 	select.onchange = () => {
 		localStorage.setItem('target', select.value);
 		updateForTarget();
+		refreshLogs();
 	};
 
 	const options = $('options');
@@ -234,9 +236,10 @@ function buildControls() {
 	updateForTarget();
 }
 
-async function start(action, scope) {
+//extra: more request fields, e.g. the text or log file for decode
+async function start(action, scope, extra = {}) {
 	showError('');
-	const request = {action};
+	const request = {action, ...extra};
 	const target = currentTarget().name;
 	if (action === 'build') {
 		request.options = Object.fromEntries(Object.keys(config.options).map((n) => [n, $('opt-' + n).value]));
@@ -245,7 +248,6 @@ async function start(action, scope) {
 		request.target = target;
 	}
 	if (action === 'uart' || action === 'semi') request.args = $('log-args').value;
-	if (action === 'decode') request.text = $('fault-text').value;
 	try {
 		const summary = await api('/api/jobs', request);
 		addJob(summary);
@@ -255,24 +257,94 @@ async function start(action, scope) {
 	}
 }
 
+//Saved logs (build/logs) for "decode from log", newest first
+async function refreshLogs() {
+	const list = $('log-file');
+	const previous = list.value;
+	let logs = [];
+	try {
+		logs = await api('/api/logs');
+	} catch (error) {
+		showError(error.message);
+	}
+	list.innerHTML = '';
+	for (const log of logs) {
+		const when = new Date(log.mtime * 1000).toLocaleString();
+		list.add(new Option(`${log.name}  (${Math.ceil(log.size / 1024)} KB, ${when})`, log.name));
+	}
+	if (!logs.length) list.add(new Option('no logs yet (UART and Semihosting save them)', ''));
+	if (logs.some((l) => l.name === previous)) list.value = previous;
+	$('decode-log').disabled = !logs.length || currentTarget().board === 'pc';
+}
+
+function wireDecode() {
+	$('decode-tab').onclick = () => {
+		const job = jobs.get(selected);
+		if (!job) {
+			showError('no tab selected: open the UART or Semihosting tab that shows the fault');
+			return;
+		}
+		start('decode', null, {text: job.lines.map((l) => l.text).join('\n'), source: 'from ' + job.summary.title});
+	};
+	$('decode-log').onclick = () => {
+		if ($('log-file').value) start('decode', null, {log: $('log-file').value});
+	};
+	$('decode-text').onclick = () => start('decode', null, {text: $('fault-text').value, source: 'pasted'});
+	$('refresh-logs').onclick = refreshLogs;
+}
+
+//Close a finished tab, here and on the server
+async function removeJob(id) {
+	await api(`/api/jobs/${id}/remove`, {});
+	const job = jobs.get(id);
+	if (job && job.source) job.source.close();
+	jobs.delete(id);
+}
+
+function selectLast() {
+	const remaining = [...jobs.keys()];
+	select(remaining.length ? remaining[remaining.length - 1] : null);
+}
+
 function wireToolbar() {
 	$('filter').oninput = renderOutput;
 	for (const box of document.querySelectorAll('[data-level]')) box.onchange = renderOutput;
 	$('follow').onchange = renderOutput;
 	$('stop').onclick = () => api(`/api/jobs/${selected}/stop`, {}).catch((e) => showError(e.message));
 	$('close').onclick = async () => {
-		const id = selected;
 		try {
-			await api(`/api/jobs/${id}/remove`, {});
+			await removeJob(selected);
 		} catch (error) {
 			showError(error.message);
 			return;
 		}
-		const job = jobs.get(id);
-		if (job && job.source) job.source.close();
-		jobs.delete(id);
-		const remaining = [...jobs.keys()];
-		select(remaining.length ? remaining[remaining.length - 1] : null);
+		selectLast();
+	};
+	//Clear: the server drops the lines too, so a page reload doesn't bring them back
+	$('clear').onclick = async () => {
+		const job = jobs.get(selected);
+		if (!job) return;
+		try {
+			await api(`/api/jobs/${selected}/clear`, {});
+		} catch (error) {
+			showError(error.message);
+			return;
+		}
+		job.lines = [];
+		renderOutput();
+	};
+	$('clear-finished').onclick = async () => {
+		showError('');
+		for (const job of [...jobs.values()]) {
+			if (job.summary.state === 'running') continue;
+			try {
+				await removeJob(job.summary.id);
+			} catch (error) {
+				showError(error.message);
+			}
+		}
+		if (!jobs.has(selected)) selectLast();
+		else renderTabs();
 	};
 	$('save').onclick = () => {
 		const job = jobs.get(selected);
@@ -300,6 +372,8 @@ async function init() {
 	}
 	buildControls();
 	wireToolbar();
+	wireDecode();
+	refreshLogs();
 	//Jobs started before a page reload keep running on the server; show them again
 	const existing = await api('/api/jobs');
 	for (const summary of existing) addJob(summary);

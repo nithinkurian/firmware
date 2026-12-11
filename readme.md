@@ -17,10 +17,12 @@ Every build ends with a summary: one `rebuilt` line per image with its size, or 
 source changed. SCons compares file contents, so an unsaved editor buffer isn't seen.
 
 `./build.sh gui` (`scripts/gui/`, Python standard library only) has buttons for build (with the
-options below), clean, OpenOCD, load, load semi, UART, semihosting, run on PC, fault decode and the
-logic analyzer. Each button runs the `./build.sh` command shown above its output, in its own tab with
-the log colours, an E/W/I/D level filter, a text filter, Stop (Ctrl-C) and Save. Commands keep running
-when the page is reloaded. Debugging (`gdb -tui`) still needs a terminal.
+options below), clean, OpenOCD, load, load semi, UART, semihosting, run on PC and the logic analyzer.
+Each button runs the `./build.sh` command shown above its output, in its own tab with the log colours,
+an E/W/I/D level filter, a text filter, Stop (Ctrl-C), Clear (empties the tab, the command keeps
+running) and Save; "Clear finished" closes every tab whose command has ended. A fault is decoded
+from the selected tab (e.g. a live UART session), from a saved log in `build/logs/`, or from pasted
+lines. Commands keep running when the page is reloaded. Debugging (`gdb -tui`) still needs a terminal.
 
 Targets are named `<board>-<os>`, matching `src/bsp/<board>/` and `src/os/<os>/`; the list is in `SConstruct`:
 

@@ -88,6 +88,45 @@ class GuiServerTest(unittest.TestCase):
 			self.assertEqual(status, 400, body)
 			self.assertIn('error', reply)
 
+	def test_decode_from_saved_log(self):
+		if not (REPO_ROOT / 'build' / 'scons' / 'h7-rtos' / 'firmware.elf').is_file():
+			self.skipTest('h7-rtos not built')
+		log_dir = REPO_ROOT / 'build' / 'logs'
+		log_dir.mkdir(parents=True, exist_ok=True)
+		log = log_dir / 'test_gui_fault.log'
+		log.write_text('00:00:01.000 E fault  : HardFault\n00:00:01.000 E fault  : PC=0x08000400 LR=0x08000401\n')
+		try:
+			status, logs = self.request('/api/logs')
+			self.assertEqual(status, 200)
+			self.assertIn(log.name, [l['name'] for l in logs])
+
+			status, job = self.request('/api/jobs', {'action': 'decode', 'target': 'h7-rtos', 'log': log.name})
+			self.assertEqual(status, 201, job)
+			self.assertIn('decode h7-rtos', job['command'])
+			lines, end = self.stream(job['id'])
+			self.assertEqual(end['state'], 'ok', '\n'.join(lines))
+			self.assertTrue(any(l.startswith('ELF:') for l in lines), '\n'.join(lines))
+		finally:
+			log.unlink()
+
+		for name in ('../../SConstruct', '/etc/passwd', 'missing.log'):
+			status, _ = self.request('/api/jobs', {'action': 'decode', 'target': 'h7-rtos', 'log': name})
+			self.assertEqual(status, 400, name)
+
+	def test_clear_keeps_job_running(self):
+		status, job = self.request('/api/jobs', {'action': 'run', 'target': 'pc'})
+		self.assertEqual(status, 201)
+		lines, _ = self.stream(job['id'], until=lambda ls: any('boot' in l for l in ls), timeout=30)
+		self.assertTrue(any('boot' in l for l in lines))
+		status, summary = self.request('/api/jobs/%d/clear' % job['id'], {})
+		self.assertEqual((status, summary['state']), (200, 'running'))
+		#A new stream starts after the cleared lines, so the boot banner is gone
+		lines, _ = self.stream(job['id'], until=lambda ls: len(ls) >= 2, timeout=30)
+		self.assertTrue(lines)
+		self.assertFalse(any('boot' in l for l in lines), '\n'.join(lines))
+		self.request('/api/jobs/%d/stop' % job['id'], {})
+		self.stream(job['id'], timeout=15)
+
 	def test_static_page(self):
 		with urllib.request.urlopen(self.base + '/', timeout=10) as response:
 			self.assertIn(b'<script src="app.js">', response.read())

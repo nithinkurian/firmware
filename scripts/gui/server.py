@@ -12,10 +12,13 @@ Python standard library only. Listens on 127.0.0.1, so only this machine can rea
 
 API (JSON):
   GET  /api/config            targets and option values, read from SConstruct
+  GET  /api/logs              saved logs in build/logs, newest first
   GET  /api/jobs              all jobs: id, title, command, state, exit code
-  POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "text": "..."}
+  POST /api/jobs              {"action", "target", "options": {...}, "args": "...",
+                               "text": "..." or "log": "<name in build/logs>" (decode)}
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
+  POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
 
 Docs: docs/notes/flash_debug_semihosting.md (what load/semi/uart do); build.sh help.
@@ -44,6 +47,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STATIC_DIR = Path(__file__).resolve().parent / 'static'
 BUILD_SH = REPO_ROOT / 'build.sh'
+LOG_DIR = REPO_ROOT / 'build' / 'logs'	#where uart and semi save their logs (scripts/uart.py)
 MAX_LINES = 20000	#per job; older lines are dropped so a day-long UART session doesn't fill memory
 
 #action: (needs a target, board only, runs until stopped). Each one is a build.sh command.
@@ -157,6 +161,13 @@ class Job:
 			self.state = 'ok' if code == 0 else ('stopped' if code in (-signal.SIGINT, -signal.SIGTERM, 130, 143) else 'failed')
 			self.changed.notify_all()
 
+	def clear(self):
+		"""Forgets the lines so far; open streams carry on with the next new line."""
+		with self.changed:
+			self.first_line += len(self.lines)
+			self.lines = []
+			self.changed.notify_all()
+
 	def stop(self):
 		"""Like Ctrl-C in a terminal: semi and uart clean up (stop OpenOCD, close the log) on SIGINT."""
 		if self.state != 'running':
@@ -245,16 +256,19 @@ def command_for(request, config):
 		if target:
 			argv.append(target)
 		title = 'build ' + (target or 'all')
+	elif action == 'decode' and request.get('log'):
+		argv += ['decode', target, str(saved_log(request['log']))]
+		title = 'decode ' + target + ' ' + request['log']
 	elif action == 'decode':
 		text = request.get('text') or ''
 		if 'fault' not in text:
-			raise BadRequest('paste the fault lines (they contain "fault") into the box first')
+			raise BadRequest('no fault lines (they contain "fault") in the text to decode')
 		handle, path = tempfile.mkstemp(prefix='fault_', suffix='.log')
 		with os.fdopen(handle, 'w') as f:
 			f.write(text)
 		argv += ['decode', target, path]
 		cleanup = lambda: os.unlink(path)
-		title = 'decode ' + target
+		title = 'decode ' + target + (' ' + str(request['source'])[:40] if request.get('source') else '')
 	else:
 		argv.append(action)
 		if target:
@@ -266,6 +280,22 @@ def command_for(request, config):
 		except ValueError as error:
 			raise BadRequest('extra arguments: %s' % error)
 	return argv, title, cleanup
+
+
+def saved_logs():
+	"""Logs in build/logs, newest first: name, size in bytes, modification time."""
+	if not LOG_DIR.is_dir():
+		return []
+	files = sorted((f for f in LOG_DIR.iterdir() if f.is_file()), key=lambda f: f.stat().st_mtime, reverse=True)
+	return [{'name': f.name, 'size': f.stat().st_size, 'mtime': f.stat().st_mtime} for f in files]
+
+
+def saved_log(name):
+	"""Path of one log by name; only plain file names inside build/logs are accepted."""
+	path = (LOG_DIR / str(name)).resolve()
+	if path.parent != LOG_DIR.resolve() or not path.is_file():
+		raise BadRequest('no such log in build/logs: %r' % name)
+	return path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -307,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
 			self.send_json(read_config())
 		elif path == '/api/jobs':
 			self.send_json([job.summary() for job in self.server.jobs.all()])
+		elif path == '/api/logs':
+			self.send_json(saved_logs())
 		elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] == 'stream':
 			job = self.job_from_path(parts)
 			if job:
@@ -320,10 +352,13 @@ class Handler(BaseHTTPRequestHandler):
 			if parts == ['api', 'jobs']:
 				job = self.server.jobs.start(self.read_json(), self.server.config)
 				self.send_json(job.summary(), HTTPStatus.CREATED)
-			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'remove'):
+			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'clear', 'remove'):
 				job = self.job_from_path(parts)
 				if job and parts[3] == 'stop':
 					job.stop()
+					self.send_json(job.summary())
+				elif job and parts[3] == 'clear':
+					job.clear()
 					self.send_json(job.summary())
 				elif job:
 					removed = self.server.jobs.remove(job.id)
