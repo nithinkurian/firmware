@@ -110,10 +110,26 @@ class FaultDecoder:
 			out('-' * 60)
 
 
+def built_baud(target):
+	"""BAUD= the target was built with (build/scons/<target>/build_info.txt), or None."""
+	if not target:
+		return None
+	try:
+		with open(os.path.join(REPO_ROOT, 'build', 'scons', target, 'build_info.txt')) as info:
+			for line in info:
+				if line.startswith('BAUD='):
+					baud = int(line[len('BAUD='):])
+					return baud if baud in BAUD else None
+	except (OSError, ValueError):
+		pass
+	return None
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument('--port', help="serial device (default: ST-LINK auto-detect), '-' reads stdin")
-	parser.add_argument('--baud', type=int, default=115200, choices=sorted(BAUD))
+	parser.add_argument('--baud', type=int, choices=sorted(BAUD),
+						help='default: BAUD= of the --decode target (build_info.txt), else 115200')
 	parser.add_argument('--log', help='log file (default: build/logs/uart_<date>_<time>.log)')
 	parser.add_argument('--no-log', action='store_true', help='do not write a log file')
 	parser.add_argument('--log-prefix', default='uart', help='start of the default log file name (semi uses semi)')
@@ -134,6 +150,8 @@ def main():
 	if expects and not args.allow_errors:
 		fails.append(ERROR_LINE)
 	timeout = args.timeout if args.timeout is not None else (30.0 if expects else None)
+	if args.baud is None:
+		args.baud = built_baud(args.decode) or 115200
 
 	port = args.port or find_port()
 	fd = open_port(port, args.baud)

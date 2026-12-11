@@ -81,6 +81,30 @@ class GuiServerTest(unittest.TestCase):
 		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
 		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())
 		self.assertIn('driver', config['test_suites'])
+		self.assertEqual(config['options']['BAUD']['values'][-1], '2000000')
+		self.assertEqual(config['options']['BAUD']['default'], '115200')
+
+	def test_uart_listens_at_build_baud(self):
+		for baud, args, expect in (('921600', '--port - --no-log', 'uart h7-rtos --baud 921600 --port - --no-log'),
+				('115200', '--port - --no-log', 'uart h7-rtos --port - --no-log'),
+				('921600', '--port - --no-log --baud 9600', 'uart h7-rtos --port - --no-log --baud 9600')):
+			status, job = self.request('/api/jobs', {'action': 'uart', 'target': 'h7-rtos', 'baud': baud, 'args': args})
+			self.assertEqual(status, 201, job)
+			self.assertTrue(job['command'].endswith(expect), job['command'])
+			self.stream(job['id'], timeout=30)
+		#Rerun takes the BAUD the page shows now; a typed --baud still wins
+		status, job = self.request('/api/jobs/%d/rerun' % job['id'], {'baud': '115200'})
+		self.assertTrue(job['command'].endswith('uart h7-rtos --port - --no-log --baud 9600'), job['command'])
+		self.stream(job['id'], timeout=30)
+		status, job = self.request('/api/jobs', {'action': 'uart', 'target': 'h7-rtos', 'baud': '115200',
+			'args': '--port - --no-log'})
+		self.stream(job['id'], timeout=30)
+		status, job = self.request('/api/jobs/%d/rerun' % job['id'], {'baud': '2000000'})
+		self.assertEqual(status, 200, job)
+		self.assertTrue(job['command'].endswith('uart h7-rtos --baud 2000000 --port - --no-log'), job['command'])
+		self.stream(job['id'], timeout=30)
+		status, reply = self.request('/api/jobs/%d/rerun' % job['id'], {'baud': '4000000'})
+		self.assertEqual(status, 400, reply)
 
 	def test_rejects_bad_requests(self):
 		for body in ({'action': 'rm'},
@@ -93,7 +117,9 @@ class GuiServerTest(unittest.TestCase):
 				{'action': 'build', 'options': {'CC': 'evil'}},
 				{'action': 'decode', 'target': 'h7-rtos', 'text': 'no dump here'},
 				{'action': 'test', 'suite': 'rm -rf'},
-				{'action': 'test', 'suite': 'nonexistent'}):
+				{'action': 'test', 'suite': 'nonexistent'},
+				{'action': 'uart', 'target': 'h7-rtos', 'baud': '12345'},
+				{'action': 'build', 'options': {'BAUD': '8000000'}}):
 			status, reply = self.request('/api/jobs', body)
 			self.assertEqual(status, 400, body)
 			self.assertIn('error', reply)

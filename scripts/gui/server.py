@@ -14,14 +14,15 @@ API (JSON):
   GET  /api/config            targets and option values, read from SConstruct; test suites from test/run_tests.sh
   GET  /api/logs              saved logs in build/logs, newest first
   GET  /api/jobs              all jobs: id, title, command, state, exit code
-  POST /api/jobs              {"action", "target", "options": {...}, "args": "...",
+  POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "baud": "..." (uart),
                                "text": "..." or "log": "<name in build/logs>" (decode),
                                "suite": "all" or one of config test_suites (test)}
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
-  POST /api/jobs/<id>/rerun   run a finished job's request again in the same job (output starts empty)
+  POST /api/jobs/<id>/rerun   run a finished job's request again in the same job (output starts empty);
+                              {"baud": "..."} for a uart job listens at the page's current BAUD
 
 Docs: docs/guides/gui.md; docs/guides/flashing_and_debugging.md (what load/semi/swo/uart do); build.sh help.
 """
@@ -68,8 +69,8 @@ ACTIONS = {
 }
 TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
-BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'OPT': 'opt_levels',
-	'DEMO': 'demos', 'COLOUR': None}
+BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'BAUD': 'baud_rates',
+	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None}
 
 
 def literal_assignments(path, names):
@@ -89,13 +90,15 @@ def literal_assignments(path, names):
 
 def read_config():
 	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
-	values = literal_assignments(REPO_ROOT / 'SConstruct', {'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks'})
+	values = literal_assignments(REPO_ROOT / 'SConstruct',
+		{'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks', 'baud_rates', 'baud_default'})
 	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
 	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
 	options = {
 		'CLOCK': {'values': list(values['clocks']), 'default': 'pll400'},
 		'LOG': {'values': list(values['log_levels']), 'default': 'dbg'},
 		'LOG_OUT': {'values': list(values['log_outputs']), 'default': 'uart'},
+		'BAUD': {'values': list(values['baud_rates']), 'default': values['baud_default']},
 		'OPT': {'values': list(values['opt_levels']), 'default': '0'},
 		'DEMO': {'values': list(values['demos']), 'default': 'none'},
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},
@@ -234,13 +237,18 @@ class Jobs:
 		job.start()
 		return job
 
-	def rerun(self, job, config):
-		"""The request is checked again: a decode's temporary file is gone, a saved log may be too."""
-		argv, _, cleanup = command_for(job.request, config)
+	def rerun(self, job, config, changes):
+		"""The request is checked again: a decode's temporary file is gone, a saved log may be too.
+		changes: request fields the page has changed since; only a uart job's baud (the BAUD option)."""
+		request = dict(job.request)
+		if job.request.get('action') == 'uart' and 'baud' in changes:
+			request['baud'] = changes['baud']
+		argv, _, cleanup = command_for(request, config)
 		if not job.restart(argv, cleanup):
 			if cleanup:
 				cleanup()
 			raise BadRequest('job %d is still running' % job.id)
+		job.request = request
 		return job
 
 	def get(self, job_id):
@@ -320,9 +328,18 @@ def command_for(request, config):
 		title = action + (' ' + target if target else '')
 	if action in ('uart', 'semi', 'swo'):
 		try:
-			argv += shlex.split(request.get('args') or '')
+			extra = shlex.split(request.get('args') or '')
 		except ValueError as error:
 			raise BadRequest('extra arguments: %s' % error)
+		#The page's BAUD build option, so the console listens at the rate the image was built for;
+		#like the build options, the default isn't written out, and --baud in the extra arguments wins
+		baud = str(request.get('baud') or '')
+		if action == 'uart' and baud and '--baud' not in extra:
+			if baud not in config['options']['BAUD']['values']:
+				raise BadRequest('BAUD=%s is not one of %s' % (baud, config['options']['BAUD']['values']))
+			if baud != config['options']['BAUD']['default']:
+				argv += ['--baud', baud]
+		argv += extra
 	return argv, title, cleanup
 
 
@@ -405,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
 					job.clear()
 					self.send_json(job.summary())
 				elif job and parts[3] == 'rerun':
-					self.send_json(self.server.jobs.rerun(job, self.server.config).summary())
+					self.send_json(self.server.jobs.rerun(job, self.server.config, self.read_json()).summary())
 				elif job:
 					removed = self.server.jobs.remove(job.id)
 					self.send_json({'removed': removed}, HTTPStatus.OK if removed else HTTPStatus.CONFLICT)

@@ -268,6 +268,7 @@ async function start(action, scope, extra = {}) {
 		request.target = target;
 	}
 	if (['uart', 'semi', 'swo'].includes(action)) request.args = $('log-args').value;
+	if (action === 'uart') request.baud = $('opt-BAUD').value;	//the build option, so both ends match
 	if (action === 'test') request.suite = $('test-suite').value;
 	try {
 		const summary = await api('/api/jobs', request);
@@ -346,13 +347,14 @@ function closeOrStop(job) {
 	api(`/api/jobs/${s.id}/stop`, {}).catch((e) => showError(e.message));
 }
 
-//Same request again in the same tab; the server checks it again (a saved log may be gone)
+//Same request again in the same tab; the server checks it again (a saved log may be gone).
+//A UART tab takes the BAUD selected now, for an image rebuilt at another rate.
 async function rerun(id) {
 	const job = jobs.get(id);
 	if (!job || job.summary.state === 'running') return;
 	showError('');
 	try {
-		job.summary = await api(`/api/jobs/${id}/rerun`, {});
+		job.summary = await api(`/api/jobs/${id}/rerun`, {baud: $('opt-BAUD').value});
 	} catch (error) {
 		showError(error.message);
 		return;

@@ -19,12 +19,21 @@
 #include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
 #define LOG_NAME	"uart"
+#ifndef CONSOLE_BAUD
+#define CONSOLE_BAUD	HAL_USART_DEFAULT_BAUD	//SConstruct sets it from BAUD=
+#endif
+//The rest of the config stays 0: the board's default pins and buffer, priority, no write timeout
+static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD };
+#define LOG_CONFIG	(&console_config)
+#endif
+
+#ifndef LOG_CONFIG
+#define LOG_CONFIG	NULL	//semihosting and SWO: their defaults
 #endif
 
 bool log_output_init(void)
 {
-	//NULL config: each driver's defaults (115200 baud, ...)
-	return (driver_init(LOG_DRIVER, NULL) == DRIVER_OK) && (driver_start(LOG_DRIVER) == DRIVER_OK);
+	return (driver_init(LOG_DRIVER, LOG_CONFIG) == DRIVER_OK) && (driver_start(LOG_DRIVER) == DRIVER_OK);
 }
 
 void log_output_write(const void *buffer, uint32_t length)

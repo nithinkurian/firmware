@@ -129,7 +129,7 @@ Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid p
 | by 16 (default) | 977 bit/s | 4 Mbit/s |
 | by 8 | 1954 bit/s | 8 Mbit/s |
 
-Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks.
+Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks. The console on USART3 goes through the ST-LINK/V2-1's USB-serial bridge, which stops at 2 Mbit/s (3 and 4 Mbit/s show nothing), so `BAUD=` in `SConstruct` lists up to 2000000; the driver's higher rates need another adapter on the pins.
 
 **Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. Receive isn't written yet, so the handler reads each received byte and drops it (`rx_dropped`), which also keeps an overrun from being counted for every byte.
 

@@ -46,9 +46,21 @@ if log_out not in log_outputs:
 	print('Unknown LOG_OUT=' + log_out + ', choose one of: ' + ', '.join(log_outputs))
 	Exit(2)
 
+#BAUD=<bit/s> is the console UART's baud rate (src/services/log_output.c, LOG_OUT=uart). The list
+#is what the MB1137's ST-LINK/V2-1 USB-serial bridge carries: it stops at 2 Mbit/s (3 and 4 were
+#tried and fail), though the firmware (drv/hal_usart.h) and scripts/uart.py go to 4 Mbit/s for
+#another adapter on the pins. ./build.sh uart --baud must match; the GUI passes it.
+baud_rates = ['9600', '19200', '38400', '57600', '115200', '230400', '460800', '921600',
+		'1000000', '2000000']
+baud_default = '115200'
+baud = ARGUMENTS.get('BAUD', baud_default)
+if baud not in baud_rates:
+	print('Unknown BAUD=' + baud + ', choose one of: ' + ', '.join(baud_rates))
+	Exit(2)
+
 #Defines for the app and services libraries only (main.c, demo.c, log.c...)
 app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1'),
-		log_outputs[log_out]]
+		log_outputs[log_out], 'CONSOLE_BAUD=' + baud + 'U']
 if demos[demo]:
 	app_defines.append(demos[demo])
 	app_defines.append('DEMO_NAME=\\"' + demo + '\\"')
@@ -70,8 +82,8 @@ bsp_defines = [clocks[clock]]
 Export('bsp_defines')
 
 #Written next to each image as build_info.txt: run.sh checks that 'semi' and 'swo' get an image
-#built for them, and the swo console needs the clock
-build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock]
+#built for them, the swo console needs the clock, uart --decode <target> takes the baud rate
+build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock, 'BAUD=' + baud]
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')
