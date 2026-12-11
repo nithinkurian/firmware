@@ -36,7 +36,7 @@ The pins are in [the board page](../board/stm32h743zi_nucleo.md).
 ./build.sh uart --decode h7-rtos                             # decode fault dumps as they arrive
 ./build.sh uart --decode h7-rtos --allow-errors --expect 'UsageFault'   # check a DEMO=fault_* build
 ```
-With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is given. `--fail REGEX` adds more failure patterns. `--port -` reads stdin. `test/test_uart_tool.py` tests the tool on a pseudo-terminal and runs in CI.
+With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is given. `--fail REGEX` adds more failure patterns. `--port -` reads stdin. `--baud` (default 115200) takes the Linux termios speeds from 9600 to 4000000; it must match the firmware's `baud_rate` (`hal_usart_config_t`), and whether the ST-LINK/V2-1 bridge on the MB1137 keeps up at the high ones has to be tried on the board. `test/test_uart_tool.py` tests the tool on a pseudo-terminal and runs in CI.
 
 ## Semihosting console
 For an image built with `LOG_OUT=semi`. `./build.sh semi <target>` is the same console as `uart`, but semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.

@@ -4,22 +4,27 @@
  *
  *   usart_write_op() --copy whole buffer--> ring --USARTn_IRQHandler, 1 byte per TXE--> TDR
  *
- * Every instance has its own usart_t (registers, RCC bits, IRQ, default pins, ring, state),
- * reached through drv->ctx, so the operations below serve all of them. driver.c calls them only
- * in the right state (write only while RUNNING), so they don't check it again.
+ * Every instance has its own usart_t (registers, RCC bits, IRQ, default pins and buffer, ring,
+ * state, error counters), reached through drv->ctx, so the operations below serve all of them.
+ * driver.c calls them only in the right state (write only while RUNNING), so they don't check
+ * it again.
  *
  * A whole buffer (one log line) is copied in a few microseconds with interrupts off, so lines from
  * different tasks never mix, and tasks don't spend ~87 us per byte waiting for the UART.
  * When interrupts can't run (handler mode, PRIMASK or BASEPRI set: fault handlers, PendSV, critical
  * sections) the ring is drained and the buffer sent by polling instead, so faults still print.
  * The frame is fixed at 8 data bits, no parity, 1 stop bit, no flow control (what the ST-LINK
- * virtual COM port and scripts/uart.py expect); the baud rate and the pins are configurable.
+ * virtual COM port and scripts/uart.py expect).
+ *
+ * The receiver is on so that line errors are seen; until receive is written, the interrupt reads
+ * each received byte and drops it (counted in rx_dropped), which also keeps overrun from
+ * firing on every byte.
  *
  * Docs: docs/design/drivers.md; src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
- *       "Where output goes"; RM0433 USART chapter (CR1, BRR, ISR.TXE, CR1.TXEIE, TDR, baud rate
- *       formula), RCC chapter (APB1LENR/APB2ENR, APB1LRSTR/APB2RSTR), NVIC vector table (IRQ
- *       numbers); datasheet "Alternate functions" table; UM1974 "USART communication" (USART3
- *       on PD8/PD9 to the ST-LINK); PM0253 (PRIMASK, BASEPRI, IPSR).
+ *       "Where output goes"; RM0433 USART chapter (CR1, CR3, BRR, ISR, ICR, RDR, TDR, "USART baud
+ *       rate generation" for OVER8), RCC chapter (APB1LENR/APB2ENR, APB1LRSTR/APB2RSTR), NVIC
+ *       vector table (IRQ numbers); datasheet "Alternate functions" table; UM1974 "USART
+ *       communication" (USART3 on PD8/PD9 to the ST-LINK); PM0253 (PRIMASK, BASEPRI, IPSR, DWT).
  */
 
 #include "drv/hal_usart.h"
@@ -28,7 +33,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define USART_IRQ_PRIORITY	NVIC_IRQ_PRIORITY14	//above SysTick/PendSV (15) of the custom RTOS
+extern uint32_t SystemCoreClock;
 
 //Kernel clock of the baud rate divider. hal_clock.c selects HSI (64 MHz) for every USART/UART
 //in every CLOCK= setting, so this stays valid when the bus clocks change.
@@ -37,12 +42,21 @@
 #define USART_CR1_UE		(1UL << 0)
 #define USART_CR1_RE		(1UL << 2)
 #define USART_CR1_TE		(1UL << 3)
+#define USART_CR1_RXNEIE	(1UL << 5)	//interrupt while RXNE (or ORE) is set
 #define USART_CR1_TXEIE		(1UL << 7)	//interrupt while TXE is set
+#define USART_CR1_PEIE		(1UL << 8)	//interrupt on a parity error
+#define USART_CR1_OVER8		(1UL << 15)	//oversampling by 8 instead of 16
+#define USART_CR3_EIE		(1UL << 0)	//interrupt on framing, overrun and noise errors
+#define USART_ISR_PE		(1UL << 0)
+#define USART_ISR_FE		(1UL << 1)
+#define USART_ISR_NE		(1UL << 2)
+#define USART_ISR_ORE		(1UL << 3)
+#define USART_ISR_RXNE		(1UL << 5)	//RDR holds a byte (RXFNE with the FIFO enabled)
 #define USART_ISR_TXE		(1UL << 7)	//TDR empty (TXFNF with the FIFO enabled)
+#define USART_ISR_ERRORS	(USART_ISR_PE | USART_ISR_FE | USART_ISR_NE | USART_ISR_ORE)
+//ICR clear bits PECF, FECF, NECF, ORECF are at the same positions as the ISR flags
 
-//Transmit ring sizes, powers of two: the console carries every log line, the others start small
-#define CONSOLE_RING_SIZE	1024U
-#define PORT_RING_SIZE		256U
+#define CONSOLE_RING_SIZE	1024U		//power of two; the console carries every log line
 
 typedef struct
 {
@@ -52,11 +66,16 @@ typedef struct
     const uint8_t rcc_bit;
     const uint8_t irq;					//IRQ_NO_*
     const hal_usart_pins_t *const default_pins;	//NULL: driver_init needs config->pins
-    uint8_t *const ring;
-    const uint32_t ring_size;			//power of two
+    uint8_t *const default_ring;		//NULL: driver_init needs config->tx_buffer
+    const uint32_t default_ring_size;
+    //set by init
+    uint8_t *ring;
+    uint32_t ring_size;					//power of two
+    uint32_t baud_rate;
+    uint32_t write_timeout_ms;			//0: no limit
     volatile uint32_t head;				//next free slot, written by usart_write_op
     volatile uint32_t tail;				//next byte to send, written by the IRQ or the polled path
-    uint32_t baud_rate;
+    hal_usart_errors_t errors;			//written by the IRQ
 } usart_t;
 
 static usart_t *usart_of(const driver_t *drv)
@@ -109,17 +128,32 @@ static void send_byte_polled(usart_t *u, uint8_t byte)
     u->regs->TDR = byte;
 }
 
-//Clock on, then the frame with UE clear (most CR bits are only writable while UE is 0).
-//CR1/CR2/CR3 = 0 means 8 data bits, no parity, 1 stop bit, no flow control, no FIFO; on top
-//of that only the directions and BRR (16x oversampling: BRR = kernel clock / baud).
-static void usart_configure(usart_t *u)
+/*
+ * USARTDIV = kernel clock / baud (by 16) or 2 * kernel clock / baud (by 8), rounded to the
+ * nearest, so the baud rate error is at most half a step. It must be 16..65535 either way.
+ * Returns 0 when the baud rate is out of range.
+ */
+static uint32_t usart_div(uint32_t baud, bool over8)
+{
+    uint32_t clock = over8 ? (2U * USART_KER_CLK) : USART_KER_CLK;
+    uint32_t div = (clock + (baud / 2U)) / baud;
+    return ((div >= 16U) && (div <= 0xFFFFU)) ? div : 0U;
+}
+
+/*
+ * Clock on, then the frame with UE clear (most CR bits are only writable while UE is 0).
+ * CR1/CR2/CR3 = 0 means 8 data bits, no parity, 1 stop bit, no flow control, no FIFO; on top
+ * of that the directions, the receive and error interrupts, OVER8 and BRR. With OVER8, BRR
+ * holds USARTDIV with its low 4 bits shifted right by one and bit 3 clear.
+ */
+static void usart_configure(usart_t *u, uint32_t div, bool over8)
 {
     SET_BIT(*u->rcc_enr, u->rcc_bit);
     u->regs->CR1 = 0;
     u->regs->CR2 = 0;
-    u->regs->CR3 = 0;
-    u->regs->BRR = USART_KER_CLK / u->baud_rate;
-    u->regs->CR1 = USART_CR1_TE | USART_CR1_RE;
+    u->regs->CR3 = USART_CR3_EIE;
+    u->regs->BRR = over8 ? ((div & 0xFFF0U) | ((div & 0xFU) >> 1)) : div;
+    u->regs->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_PEIE | (over8 ? USART_CR1_OVER8 : 0U);
     u->regs->CR1 |= USART_CR1_UE;
 }
 
@@ -150,27 +184,37 @@ static void pin_init(const hal_usart_pin_t *pin)
 //as a start bit: a garbage byte before the first message.
 static driver_status_t usart_init_op(driver_t *drv, const void *config)
 {
+    static const hal_usart_config_t defaults = {0};
     usart_t *u = usart_of(drv);
-    const hal_usart_config_t *usart_config = config;
-    uint32_t baud = (usart_config != NULL) ? usart_config->baud_rate : HAL_USART_DEFAULT_BAUD;
-    const hal_usart_pins_t *pins = ((usart_config != NULL) && (usart_config->pins != NULL)) ? usart_config->pins : u->default_pins;
-    //BRR = kernel clock / baud must fit its 16 bits and be at least 16 (oversampling by 16)
-    if((baud == 0U) || ((USART_KER_CLK / baud) < 16U) || ((USART_KER_CLK / baud) > 0xFFFFU))
+    const hal_usart_config_t *cfg = (config != NULL) ? config : &defaults;
+
+    uint32_t baud = (cfg->baud_rate != 0U) ? cfg->baud_rate : HAL_USART_DEFAULT_BAUD;
+    uint32_t div = usart_div(baud, cfg->oversampling_8);
+    const hal_usart_pins_t *pins = (cfg->pins != NULL) ? cfg->pins : u->default_pins;
+    uint8_t *ring = (cfg->tx_buffer != NULL) ? cfg->tx_buffer : u->default_ring;
+    uint32_t ring_size = (cfg->tx_buffer != NULL) ? cfg->tx_buffer_size : u->default_ring_size;
+    uint8_t priority = (cfg->irq_priority != 0U) ? cfg->irq_priority : HAL_USART_DEFAULT_PRIORITY;
+    if((div == 0U) || (pins == NULL) || !pin_valid(&pins->tx) || !pin_valid(&pins->rx))
     {
         return DRIVER_ERR_PARAM;
     }
-    if((pins == NULL) || !pin_valid(&pins->tx) || !pin_valid(&pins->rx))
+    if((ring == NULL) || (ring_size < HAL_USART_MIN_BUFFER) || ((ring_size & (ring_size - 1U)) != 0U) || (priority > 15U))
     {
         return DRIVER_ERR_PARAM;
     }
 
+    u->ring = ring;
+    u->ring_size = ring_size;
     u->head = 0;
     u->tail = 0;
     u->baud_rate = baud;
-    usart_configure(u);
+    u->write_timeout_ms = cfg->write_timeout_ms;
+    u->errors = (hal_usart_errors_t){0};
+    cycle_counter_start();	//for write_timeout_ms
+    usart_configure(u, div, cfg->oversampling_8);
     pin_init(&pins->tx);
     pin_init(&pins->rx);
-    nvic_set_priority(u->irq, USART_IRQ_PRIORITY);
+    nvic_set_priority(u->irq, priority);
     return DRIVER_OK;
 }
 
@@ -180,11 +224,30 @@ static driver_status_t usart_start_op(driver_t *drv)
     return DRIVER_OK;
 }
 
-//Sends one byte per TXE interrupt; turns TXEIE off when the ring is empty, otherwise TXE (set
-//whenever TDR is empty) would retrigger forever
+/*
+ * Errors first: each flag is counted and cleared through ICR (left set, ORE would keep the
+ * interrupt firing). Then a received byte is read, which clears RXNE, and dropped. Then one byte
+ * out per TXE; TXEIE goes off when the ring is empty, otherwise TXE (set whenever TDR is empty)
+ * would retrigger forever.
+ */
 static void usart_irq(usart_t *u)
 {
-    if(((u->regs->CR1 & USART_CR1_TXEIE) != 0U) && tx_empty(u))
+    uint32_t isr = u->regs->ISR;
+    uint32_t errors = isr & USART_ISR_ERRORS;
+    if(errors != 0U)
+    {
+        u->errors.parity  += (errors & USART_ISR_PE) ? 1U : 0U;
+        u->errors.framing += (errors & USART_ISR_FE) ? 1U : 0U;
+        u->errors.noise   += (errors & USART_ISR_NE) ? 1U : 0U;
+        u->errors.overrun += (errors & USART_ISR_ORE) ? 1U : 0U;
+        u->regs->ICR = errors;
+    }
+    if((isr & USART_ISR_RXNE) != 0U)
+    {
+        (void)u->regs->RDR;
+        u->errors.rx_dropped++;
+    }
+    if(((u->regs->CR1 & USART_CR1_TXEIE) != 0U) && ((isr & USART_ISR_TXE) != 0U))
     {
         if(u->tail != u->head)
         {
@@ -216,48 +279,65 @@ static void transmit_polled(usart_t *u, const uint8_t *buffer, uint32_t length)
     irq_restore(primask);
 }
 
-//Bytes are sent unchanged. A buffer that fits in the ring is queued in one piece, so lines from
-//different tasks never mix.
+/*
+ * Bytes are sent unchanged. A buffer that fits in the ring is queued in one piece, so lines from
+ * different tasks never mix. While the ring has no room the call waits, at most write_timeout_ms
+ * in total (DWT cycles, so it also works without a scheduler); then *done says how much was
+ * queued. The 64-bit sum of the waited cycles doesn't wrap like CYCCNT does.
+ */
 static driver_status_t usart_write_op(driver_t *drv, const void *data, uint32_t length, uint32_t *done)
 {
     usart_t *u = usart_of(drv);
     const uint8_t *buffer = data;
-    *done = length;
     if(!tx_interrupt_usable())
     {
         transmit_polled(u, buffer, length);
+        *done = length;
         return DRIVER_OK;
     }
 
+    const uint64_t limit = (uint64_t)u->write_timeout_ms * (SystemCoreClock / 1000U);
+    uint64_t waited = 0;
+    uint32_t last = DWT->CYCCNT;
     uint32_t capacity = u->ring_size - 1U;
-    while(length > 0)
+    uint32_t queued = 0;
+    while(queued < length)
     {
         //A longer buffer goes in ring-sized chunks
-        uint32_t chunk = (length < capacity) ? length : capacity;
+        uint32_t chunk = ((length - queued) < capacity) ? (length - queued) : capacity;
         uint32_t primask = irq_save();
         if((capacity - ring_used(u)) >= chunk)
         {
             for(uint32_t i = 0; i < chunk; i++)
             {
-                u->ring[u->head] = buffer[i];
+                u->ring[u->head] = buffer[queued + i];
                 u->head = (u->head + 1U) & (u->ring_size - 1U);
             }
             tx_irq(u, true);
             irq_restore(primask);
-            buffer += chunk;
-            length -= chunk;
+            queued += chunk;
         }
         else
         {
             irq_restore(primask);	//ring full: let the IRQ drain it, then retry
+            uint32_t now = DWT->CYCCNT;
+            waited += now - last;
+            last = now;
+            if((u->write_timeout_ms != 0U) && (waited >= limit))
+            {
+                *done = queued;
+                return DRIVER_ERR_TIMEOUT;
+            }
         }
     }
+    *done = queued;
     return DRIVER_OK;
 }
 
 static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg)
 {
     usart_t *u = usart_of(drv);
+    uint32_t primask;
     switch(request)
     {
         case DRIVER_IOCTL_FLUSH:
@@ -269,6 +349,20 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
                 return DRIVER_ERR_PARAM;
             }
             *(uint32_t *)arg = u->baud_rate;
+            return DRIVER_OK;
+        case HAL_USART_IOCTL_GET_ERRORS:
+            if(arg == NULL)
+            {
+                return DRIVER_ERR_PARAM;
+            }
+            primask = irq_save();	//a consistent snapshot: the IRQ updates several counters
+            *(hal_usart_errors_t *)arg = u->errors;
+            irq_restore(primask);
+            return DRIVER_OK;
+        case HAL_USART_IOCTL_CLEAR_ERRORS:
+            primask = irq_save();
+            u->errors = (hal_usart_errors_t){0};
+            irq_restore(primask);
             return DRIVER_OK;
         default:
             return DRIVER_ERR_PARAM;
@@ -284,7 +378,8 @@ static driver_status_t usart_stop_op(driver_t *drv)
     return DRIVER_OK;
 }
 
-//The pins stay in USART mode; with the USART reset the pull-up holds TX at the idle level
+//The pins stay in USART mode; with the USART reset the pull-up holds TX at the idle level.
+//The ring isn't used after this, so a caller's buffer is free again.
 static driver_status_t usart_deinit_op(driver_t *drv)
 {
     usart_t *u = usart_of(drv);
@@ -292,6 +387,8 @@ static driver_status_t usart_deinit_op(driver_t *drv)
     CLEAR_BIT(*u->rcc_rstr, u->rcc_bit);
     u->head = 0;
     u->tail = 0;
+    u->ring = NULL;
+    u->ring_size = 0;
     return DRIVER_OK;
 }
 
@@ -310,29 +407,30 @@ static const hal_usart_pins_t usart3_vcp_pins = {
     .tx = {PORT_D, 8, 7},
     .rx = {PORT_D, 9, 7},
 };
+static uint8_t usart3_ring[CONSOLE_RING_SIZE];
 
-//One instance: its ring, its usart_t, its driver_t and its interrupt handler. RCC bits: RM0433
-//APB1LENR/APB2ENR (the RSTR registers use the same numbers).
-#define USART_INSTANCE(var, drv_name, REGS, BUS, BIT, IRQ, HANDLER, RING_SIZE, PINS) \
-    _Static_assert(((RING_SIZE) & ((RING_SIZE) - 1U)) == 0U, "ring size must be a power of two"); \
-    static uint8_t var##_ring[RING_SIZE]; \
+//One instance: its usart_t, its driver_t and its interrupt handler. RCC bits: RM0433
+//APB1LENR/APB2ENR (the RSTR registers use the same numbers). Only the console has a default
+//buffer; the others use the caller's (config->tx_buffer), so an unused instance costs no ring.
+#define USART_INSTANCE(var, drv_name, REGS, BUS, BIT, IRQ, HANDLER, PINS, RING, RING_SIZE) \
     static usart_t var##_ctx = { \
         .regs = (REGS), .rcc_enr = &RCC->BUS##ENR, .rcc_rstr = &RCC->BUS##RSTR, .rcc_bit = (BIT), \
-        .irq = (IRQ), .default_pins = (PINS), .ring = var##_ring, .ring_size = (RING_SIZE), \
+        .irq = (IRQ), .default_pins = (PINS), .default_ring = (RING), \
+        .default_ring_size = (RING_SIZE), \
     }; \
     DRIVER_DEFINE_CTX(var, drv_name, &usart_ops, &var##_ctx); \
     void HANDLER(void) { usart_irq(&var##_ctx); }
 
-USART_INSTANCE(hal_usart1, "usart1", USART1, APB2,  4, IRQ_NO_USART1, USART1_IRQHandler, PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_usart2, "usart2", USART2, APB1L, 17, IRQ_NO_USART2, USART2_IRQHandler, PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_usart3, "usart3", USART3, APB1L, 18, IRQ_NO_USART3, USART3_IRQHandler, CONSOLE_RING_SIZE, &usart3_vcp_pins)
-USART_INSTANCE(hal_uart4,  "uart4",  UART4,  APB1L, 19, IRQ_NO_UART4,  UART4_IRQHandler,  PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_uart5,  "uart5",  UART5,  APB1L, 20, IRQ_NO_UART5,  UART5_IRQHandler,  PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_usart6, "usart6", USART6, APB2,  5, IRQ_NO_USART6, USART6_IRQHandler, PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_uart7,  "uart7",  UART7,  APB1L, 30, IRQ_NO_UART7,  UART7_IRQHandler,  PORT_RING_SIZE, NULL)
-USART_INSTANCE(hal_uart8,  "uart8",  UART8,  APB1L, 31, IRQ_NO_UART8,  UART8_IRQHandler,  PORT_RING_SIZE, NULL)
+USART_INSTANCE(hal_usart1, "usart1", USART1, APB2,  4, IRQ_NO_USART1, USART1_IRQHandler, NULL, NULL, 0)
+USART_INSTANCE(hal_usart2, "usart2", USART2, APB1L, 17, IRQ_NO_USART2, USART2_IRQHandler, NULL, NULL, 0)
+USART_INSTANCE(hal_usart3, "usart3", USART3, APB1L, 18, IRQ_NO_USART3, USART3_IRQHandler, &usart3_vcp_pins, usart3_ring, sizeof(usart3_ring))
+USART_INSTANCE(hal_uart4,  "uart4",  UART4,  APB1L, 19, IRQ_NO_UART4,  UART4_IRQHandler,  NULL, NULL, 0)
+USART_INSTANCE(hal_uart5,  "uart5",  UART5,  APB1L, 20, IRQ_NO_UART5,  UART5_IRQHandler,  NULL, NULL, 0)
+USART_INSTANCE(hal_usart6, "usart6", USART6, APB2,  5, IRQ_NO_USART6, USART6_IRQHandler, NULL, NULL, 0)
+USART_INSTANCE(hal_uart7,  "uart7",  UART7,  APB1L, 30, IRQ_NO_UART7,  UART7_IRQHandler,  NULL, NULL, 0)
+USART_INSTANCE(hal_uart8,  "uart8",  UART8,  APB1L, 31, IRQ_NO_UART8,  UART8_IRQHandler,  NULL, NULL, 0)
 
 //The board's console: the USART wired to the ST-LINK. Code above the HAL only uses this name.
 //To move the console to another instance, point this at it, and give that instance default
-//pins and CONSOLE_RING_SIZE above, so log_output_init()'s NULL config still works.
+//pins and a default ring above, so log_output_init()'s NULL config still works.
 driver_t *const hal_usart_console = &hal_usart3;

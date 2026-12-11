@@ -88,7 +88,7 @@ Which operations each one has, and why the others are missing:
 
 | Driver | init | start | read | write | ioctl | stop | deinit |
 |---|---|---|---|---|---|---|---|
-| `hal_usart1` .. `hal_uart8` (console: `hal_usart_console`) | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD | yes | yes |
+| `hal_usart1` .. `hal_uart8` (console: `hal_usart_console`) | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD, GET_ERRORS, CLEAR_ERRORS | yes | yes |
 | `hal_semihosting` | yes | nothing to do | no: output only | yes | FLUSH | nothing to do | nothing to undo |
 | `hal_swo` | yes | yes | no: SWO is output only | yes | FLUSH, GET_BAUD | yes | yes |
 | `hal_gpio` | yes | yes | no: pins have typed functions | no: same | none yet | yes | yes |
@@ -96,21 +96,54 @@ Which operations each one has, and why the others are missing:
 GPIO has no `read` or `write` because those move a stream of bytes (a buffer and a length), and a pin is one bit. `hal_gpio_set(index)`, `hal_gpio_clear(index)` and `hal_gpio_read(index)` say what they do and can't be handed the wrong buffer.
 
 ### USART/UART ports: `hal_usart1`, `hal_usart2`, `hal_usart3`, `hal_uart4`, `hal_uart5`, `hal_usart6`, `hal_uart7`, `hal_uart8` (`drv/hal_usart.h`)
-One driver instance per peripheral, all sharing the same operations. Each instance's data (registers, RCC bits, IRQ number, default pins, transmit ring, baud rate) is a `usart_t` reached through `drv->ctx` (`DRIVER_DEFINE_CTX`), so several ports can run at once without sharing a buffer.
+One driver instance per peripheral, all sharing the same operations. Each instance's data (registers, RCC bits, IRQ number, default pins and buffer, transmit ring, baud rate, timeout, error counters) is a `usart_t` reached through `drv->ctx` (`DRIVER_DEFINE_CTX`), so several ports can run at once without sharing a buffer.
 
-`hal_usart_console` is a `driver_t *` to the instance the board wires to the PC: `hal_usart3` (PD8/PD9 to the ST-LINK virtual COM port) on both boards. The log output uses it with `LOG_OUT=uart`. To move the console, point it at another instance in `bsp/h7/drv/hal_usart.c` and give that instance default pins and the console ring size there.
+`hal_usart_console` is a `driver_t *` to the instance the board wires to the PC: `hal_usart3` (PD8/PD9 to the ST-LINK virtual COM port) on both boards. The log output uses it with `LOG_OUT=uart`. To move the console, point it at another instance in `bsp/h7/drv/hal_usart.c` and give that instance default pins and a default ring there.
+
+Every config field's 0 or `NULL` means its default, so a `NULL` config, or one that sets only what differs, works:
+
+```c
+static uint8_t tx[256];
+static const hal_usart_pins_t pins = { .tx = {PORT_D, 5, 7}, .rx = {PORT_D, 6, 7} };
+static const hal_usart_config_t cfg = { .baud_rate = 921600, .pins = &pins,
+                                        .tx_buffer = tx, .tx_buffer_size = sizeof tx,
+                                        .irq_priority = 12, .write_timeout_ms = 50 };
+driver_init(&hal_usart2, &cfg);
+```
+
+| Field | 0 / `NULL` means | Otherwise |
+|---|---|---|
+| `baud_rate` | 115200 | bit/s, see the limits below |
+| `pins` | the instance's default pins (only USART3) | TX and RX: port, pin, AF number from the datasheet |
+| `tx_buffer`, `tx_buffer_size` | the instance's default buffer (only USART3, 1 KB) | the caller's static buffer, a power of two of at least 16 bytes; it must stay valid until deinit. The other instances have no buffer of their own, so an unused one costs no RAM. |
+| `irq_priority` | 14 (`HAL_USART_DEFAULT_PRIORITY`), above SysTick and PendSV | 1..15, per instance |
+| `write_timeout_ms` | write waits until everything is queued | the longest write waits for room in a full ring, in total; then `DRIVER_ERR_TIMEOUT` with `done` = bytes queued |
+| `oversampling_8` | oversampling by 16 | oversampling by 8, needed above 4 Mbit/s; samples each bit half as often, so it tolerates less clock difference and noise |
+
+Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid pins or buffer, a buffer size that isn't a power of two, and a priority above 15.
+
+**Baud rate limits.** The kernel clock is HSI, 64 MHz, for every instance (`hal_clock.c` sets both selector fields, USART16SEL and USART234578SEL), so the limits don't depend on `CLOCK=`. USARTDIV = 64 MHz / baud by 16, or 128 MHz / baud by 8, rounded to the nearest, must be 16..65535:
+
+| Oversampling | Lowest | Highest |
+|---|---|---|
+| by 16 (default) | 977 bit/s | 4 Mbit/s |
+| by 8 | 1954 bit/s | 8 Mbit/s |
+
+Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks.
+
+**Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. Receive isn't written yet, so the handler reads each received byte and drops it (`rx_dropped`), which also keeps an overrun from being counted for every byte.
 
 | | h7 (`bsp/h7/drv/hal_usart.c`) | pc (`bsp/pc/drv/hal_usart.c`) |
 |---|---|---|
-| config | `hal_usart_config_t`: baud rate, BRR must be 16..65535; `pins` (TX and RX: port, pin, AF number from the datasheet). `NULL` config or `NULL` pins = 115200 and the instance's default pins; only USART3 has defaults, the others refuse init without pins (`DRIVER_ERR_PARAM`) | baud kept for GET_BAUD only, per instance |
-| init | the USART's clock, 8N1, then the pins, IRQ priority | none |
+| config | as above | baud kept for GET_BAUD only, per instance; the rest is ignored |
+| init | the USART's clock, 8N1, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
 | start | the USART's IRQ on | none |
-| write | queue into the instance's ring (1 KB for USART3, 256 bytes for the others) for the TX interrupt; poll in handlers or with interrupts off | `write()` to stdout, every instance |
-| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`) | same, FLUSH does nothing |
+| write | queue into the instance's ring for the TX interrupt, waiting at most `write_timeout_ms` for room; poll in handlers or with interrupts off | `write()` to stdout, every instance; never waits |
+| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same; FLUSH does nothing, the counters stay 0 |
 | stop | send what is queued, IRQ off | none |
-| deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up | none |
+| deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up; the caller's buffer is free again | none |
 
-Every USART/UART runs from the 64 MHz HSI kernel clock (`hal_clock.c` sets both selector fields, USART16SEL and USART234578SEL), so the baud rate doesn't depend on `CLOCK=`. Not implemented yet: receive, error flags (overrun, framing, noise), other frame formats, flow control, FIFO, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
+Not implemented yet: receive, other frame formats, flow control, the hardware FIFO, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
 
 ### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
 | | h7 (`bsp/h7/drv/hal_semihosting.c`) | pc (`bsp/pc/drv/hal_semihosting.c`) |

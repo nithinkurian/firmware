@@ -65,6 +65,11 @@ class UartToolTest(unittest.TestCase):
 		code, output = run_tool(BOOT, '--expect', r'rx +: got', '--fail', 'sending')
 		self.assertEqual(code, 2, output)
 
+	def test_high_baud_rate_accepted(self):
+		code, output = run_tool(BOOT, '--baud', '4000000', '--expect', r'rx +: got')
+		self.assertEqual(code, 0, output)
+		self.assertIn('at 4000000', output)
+
 	def test_colours_stripped_on_request(self):
 		code, output = run_tool(BOOT, '--expect', r'boot', '--no-colour')
 		self.assertEqual(code, 0, output)

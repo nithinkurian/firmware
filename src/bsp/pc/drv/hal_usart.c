@@ -3,20 +3,30 @@
  * instance as on the board (hal_usart3). ./build.sh uart can read it too (--port -), which
  * is how test/smoke_pc.sh checks the PC build.
  *
+ * No pins, ring, interrupt or line, so of the config only baud_rate is kept (for GET_BAUD), and
+ * the error counters stay 0. write() to stdout doesn't wait for room, so write_timeout_ms has
+ * nothing to limit.
+ *
  * Docs: src/bsp/include/drv/hal_usart.h; docs/design/drivers.md; docs/guides/logs.md "UART tool".
  */
 #include "drv/hal_usart.h"
 #include <stddef.h>
 #include <unistd.h>
 
-//stdout needs no setup or pins; the baud rate (drv->ctx, one per instance) is only kept for
-//HAL_USART_IOCTL_GET_BAUD
+//One per instance, in drv->ctx
+typedef struct
+{
+    uint32_t baud_rate;
+    hal_usart_errors_t errors;
+} usart_t;
+
 static driver_status_t usart_init_op(driver_t *drv, const void *config)
 {
-    uint32_t *baud_rate = drv->ctx;
+    usart_t *u = drv->ctx;
     const hal_usart_config_t *usart_config = config;
-    *baud_rate = (usart_config != NULL) ? usart_config->baud_rate : HAL_USART_DEFAULT_BAUD;
-    return (*baud_rate != 0U) ? DRIVER_OK : DRIVER_ERR_PARAM;
+    u->baud_rate = ((usart_config != NULL) && (usart_config->baud_rate != 0U)) ? usart_config->baud_rate : HAL_USART_DEFAULT_BAUD;
+    u->errors = (hal_usart_errors_t){0};
+    return DRIVER_OK;
 }
 
 //Unbuffered write() to stdout, so each log line reaches the terminal in one piece
@@ -31,7 +41,7 @@ static driver_status_t usart_write_op(driver_t *drv, const void *buffer, uint32_
 //write() has already handed everything to the OS, so FLUSH has nothing to do
 static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg)
 {
-    const uint32_t *baud_rate = drv->ctx;
+    usart_t *u = drv->ctx;
     switch(request)
     {
         case DRIVER_IOCTL_FLUSH:
@@ -41,7 +51,17 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
             {
                 return DRIVER_ERR_PARAM;
             }
-            *(uint32_t *)arg = *baud_rate;
+            *(uint32_t *)arg = u->baud_rate;
+            return DRIVER_OK;
+        case HAL_USART_IOCTL_GET_ERRORS:
+            if(arg == NULL)
+            {
+                return DRIVER_ERR_PARAM;
+            }
+            *(hal_usart_errors_t *)arg = u->errors;
+            return DRIVER_OK;
+        case HAL_USART_IOCTL_CLEAR_ERRORS:
+            u->errors = (hal_usart_errors_t){0};
             return DRIVER_OK;
         default:
             return DRIVER_ERR_PARAM;
@@ -56,8 +76,8 @@ static const driver_ops_t usart_ops =
 };
 
 #define USART_INSTANCE(var, drv_name) \
-    static uint32_t var##_baud; \
-    DRIVER_DEFINE_CTX(var, drv_name, &usart_ops, &var##_baud);
+    static usart_t var##_ctx; \
+    DRIVER_DEFINE_CTX(var, drv_name, &usart_ops, &var##_ctx);
 
 USART_INSTANCE(hal_usart1, "usart1")
 USART_INSTANCE(hal_usart2, "usart2")

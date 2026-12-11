@@ -34,8 +34,11 @@ ANSI = re.compile(r'\x1b\[[0-9;]*m')
 ERROR_LINE = re.compile(r'^\S+ E \S+ +: ')
 FAULT_LINE = re.compile(r'^\S+ E fault +: ')
 FAULT_QUIET_S = 0.5		#a dump is complete when no fault line came for this long
-BAUD = {9600: termios.B9600, 19200: termios.B19200, 38400: termios.B38400, 57600: termios.B57600,
-		115200: termios.B115200, 230400: termios.B230400, 460800: termios.B460800, 921600: termios.B921600}
+#The termios speeds Linux has, up to 4 Mbit/s (the firmware's limit with oversampling by 16).
+#Whether the USB serial bridge (the ST-LINK) keeps up at the high ones is the bridge's business.
+BAUD = {rate: getattr(termios, 'B%d' % rate) for rate in (9600, 19200, 38400, 57600, 115200, 230400,
+		460800, 500000, 576000, 921600, 1000000, 1152000, 1500000, 2000000, 2500000, 3000000, 3500000,
+		4000000) if hasattr(termios, 'B%d' % rate)}
 
 EXIT_OK, EXIT_TIMEOUT, EXIT_FAIL, EXIT_PORT = 0, 1, 2, 3
 

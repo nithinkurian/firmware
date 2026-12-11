@@ -164,5 +164,15 @@ static inline void irq_restore(uint32_t primask)
     __asm volatile ("MSR PRIMASK, %0" : : "r"(primask) : "memory");
 }
 
+//Starts the DWT cycle counter (DWT->CYCCNT, one count per CPU clock, wraps at 2^32); calling it
+//again does no harm. DEMCR.TRCENA powers the DWT, and on Cortex-M7 the DWT is locked after
+//reset, so the key goes to LAR first.
+static inline void cycle_counter_start(void)
+{
+    COREDEBUG->DEMCR |= (1UL << 24);    //TRCENA
+    DWT->LAR = CORESIGHT_UNLOCK;
+    DWT->CTRL |= (1UL << 0);            //CYCCNTENA
+}
+
 
 #endif // CORTEX_M7_H

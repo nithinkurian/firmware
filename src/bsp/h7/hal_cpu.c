@@ -161,17 +161,11 @@ uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* paramete
 	return (uint32_t)pPSP;
 }
 
-//DWT cycle counter. On Cortex-M7 the DWT is locked after reset: write the key to LAR first.
-#define DEMCR_TRCENA	(1U << 24)	//powers the DWT and ITM blocks
-#define DWT_CTRL_CYCCNTENA	(1U << 0)	//starts the counter
-
-//Busy wait on the cycle counter: no SysTick or scheduler needed, so it also works before
+//Busy wait on the DWT cycle counter: no SysTick or scheduler needed, so it also works before
 //run_scheduler and inside fault handlers. Unsigned subtraction handles CYCCNT wrap-around.
 void busy_delay_ms(uint32_t ms)
 {
-	COREDEBUG->DEMCR |= DEMCR_TRCENA;
-	DWT->LAR = CORESIGHT_UNLOCK;
-	DWT->CTRL |= DWT_CTRL_CYCCNTENA;
+	cycle_counter_start();
 
 	const uint32_t cycles_per_ms = SystemCoreClock / 1000U;
 	while(ms--)
