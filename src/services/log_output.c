@@ -1,0 +1,43 @@
+/*
+ * The log output (log_output.h): picks the LOG_OUT driver (SConstruct defines LOG_OUT_UART, LOG_OUT_SEMI or
+ * LOG_OUT_SWO) and sends every log line and printf through it.
+ *
+ * Docs: docs/design/drivers.md; docs/guides/logs.md (reading each output on the PC).
+ */
+#include "log_output.h"
+#include "driver.h"
+
+#if defined(LOG_OUT_SEMI)
+#include "hal_semihosting.h"
+#define LOG_DRIVER	hal_semihosting
+#define LOG_NAME	"semi"
+#elif defined(LOG_OUT_SWO)
+#include "hal_swo.h"
+#define LOG_DRIVER	hal_swo
+#define LOG_NAME	"swo"
+#else
+#include "hal_usart.h"
+#define LOG_DRIVER	hal_usart_console
+#define LOG_NAME	"uart"
+#endif
+
+bool log_output_init(void)
+{
+	//NULL config: each driver's defaults (115200 baud, ...)
+	return (driver_init(&LOG_DRIVER, NULL) == DRIVER_OK) && (driver_start(&LOG_DRIVER) == DRIVER_OK);
+}
+
+void log_output_write(const void *buffer, uint32_t length)
+{
+	(void)driver_write(&LOG_DRIVER, buffer, length, NULL);	//nowhere to report a failure to
+}
+
+void log_output_flush(void)
+{
+	(void)driver_ioctl(&LOG_DRIVER, DRIVER_IOCTL_FLUSH, NULL);
+}
+
+const char *log_output_name(void)
+{
+	return LOG_NAME;
+}

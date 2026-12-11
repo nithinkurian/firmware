@@ -2,8 +2,8 @@
 #define DRIVER_H
 
 /*
- * One lifecycle for every driver: the board's console UART, its GPIO pins, and later
- * semihosting and SWO output. Each driver fills in a driver_ops_t; callers only use the
+ * One lifecycle for every driver: the console UART, semihosting and SWO output (one of them
+ * chosen by LOG_OUT, see log_output.h) and the GPIO pins. Each driver fills in a driver_ops_t; callers only use the
  * driver_*() functions below, which check the state before calling the driver, so a driver
  * never sees a call it isn't ready for.
  *
@@ -47,6 +47,14 @@ typedef enum
 	DRIVER_ERROR,		//a lifecycle step failed; deinit, then init again
 } driver_state_t;
 
+//ioctl requests every driver may answer; a driver numbers its own from DRIVER_IOCTL_DRIVER_BASE
+enum
+{
+	DRIVER_IOCTL_FLUSH = 1,				//arg unused: send everything still buffered before returning,
+										//without interrupts (cpu_halt, fault handlers)
+	DRIVER_IOCTL_DRIVER_BASE = 0x100,
+};
+
 typedef struct driver driver_t;
 
 //What a driver implements. Any entry may be NULL: the call then returns DRIVER_ERR_UNSUPPORTED,
@@ -58,7 +66,7 @@ typedef struct
 	driver_status_t (*start)(driver_t *drv);
 	driver_status_t (*read)(driver_t *drv, void *buffer, uint32_t length, uint32_t *done);
 	driver_status_t (*write)(driver_t *drv, const void *buffer, uint32_t length, uint32_t *done);
-	//request numbers belong to each driver (HAL_USART_IOCTL_* in hal_usart.h, ...)
+	//DRIVER_IOCTL_* above, or the driver's own (HAL_USART_IOCTL_* in hal_usart.h, ...)
 	driver_status_t (*ioctl)(driver_t *drv, uint32_t request, void *arg);
 	driver_status_t (*stop)(driver_t *drv);
 	driver_status_t (*deinit)(driver_t *drv);

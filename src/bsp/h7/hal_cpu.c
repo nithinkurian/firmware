@@ -8,7 +8,7 @@
  */
 
 #include "hal_cpu.h"
-#include "hal_usart.h"
+#include "log_output.h"
 #include "rtos.h"
 #include "stm32h743xx.h"
 
@@ -59,12 +59,12 @@ uint32_t get_interrupt_nesting(void)
 	return critical_nesting;
 }
 
-//The log line that explains the stop may still be in the UART ring: send it by polling,
-//since the TX interrupt can't run any more
+//The log line that explains the stop may still be buffered (the UART ring): send it without
+//interrupts, since they can't run any more
 void cpu_halt(void)
 {
 	__asm volatile ("cpsid i" : : : "memory");
-	(void)driver_ioctl(&hal_usart_console, HAL_USART_IOCTL_FLUSH, NULL);
+	log_output_flush();
 	while(1)
 	{
 	}

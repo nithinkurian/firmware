@@ -6,15 +6,15 @@ What the project does today, what is next, and ideas for later.
 - Boards: STM32H743ZI Nucleo-144, PC (x86_64 host).
 - RTOS backends: custom RTOS, FreeRTOS, pthread (PC), behind one API (`src/os/include/rtos.h`).
 - RTOS features: task notification, queue, software timer, counting and binary semaphores, mutex (no priority inheritance in the custom RTOS), delay, delay until, task priorities (custom RTOS and FreeRTOS), stack high-water marks and an overflow canary.
-- Firmware: HAL between application and board, clock setup (HSI or PLL1 400 MHz), semihosting, fault handlers with a decodable dump.
-- Drivers: one lifecycle for all (`src/services/driver.c`), used by the console UART and the GPIO pins.
-- Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART and semihosting consoles with logs, fault decoder, web GUI, CI on GitHub Actions.
+- Firmware: HAL between application and board, clock setup (HSI or PLL1 400 MHz), fault handlers with a decodable dump.
+- Drivers: one lifecycle for all (`src/services/driver.c`), used by the console UART, semihosting, SWO and the GPIO pins.
+- Log output chosen at build time with `LOG_OUT=uart|semi|swo`, one image per target (semihosting and SWO not yet tested on the board).
+- Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART, semihosting and SWO consoles with logs, fault decoder, web GUI, CI on GitHub Actions.
 
 ## Next
 In this order:
-1. **Selectable log output**: semihosting and SWO as drivers next to the console UART ([Drivers](design/drivers.md)), chosen with `LOG_OUT=uart|semi|swo` instead of separate images, `./build.sh swo` (SWO/ITM through OpenOCD), and the same choice in the GUI.
-2. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init, structural coverage with gcov and gcovr for the PC build in CI.
-3. **Coverage on the target**: gcov data written out through semihosting, reported with gcovr.
+1. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init, structural coverage with gcov and gcovr for the PC build in CI.
+2. **Coverage on the target**: gcov data written out through semihosting, reported with gcovr.
 
 ## Idle task sleeps with WFI
 The custom RTOS idle task is a busy `while(1);`. Using `__asm volatile("wfi")` in the loop stops the
@@ -50,7 +50,7 @@ the repository heavy to clone.
 
 ## Ideas for later
 - RTOSes: μC/OS-III, ThreadX, Zephyr, Mynewt ([comparison](https://en.wikipedia.org/wiki/Comparison_of_real-time_operating_systems)).
-- Build and debug: RTOS simulator, target DLL, event-driven PC testing, Emacs + GDB, trace support, SWV from the command line, debugging from an IDE, named pipe for HAL simulation.
+- Build and debug: RTOS simulator, target DLL, event-driven PC testing, Emacs + GDB, trace support, debugging from an IDE, named pipe for HAL simulation.
 - Firmware: bootloader over UART, USB, SPI and I2C; a serial protocol to the PC; C++.
 - Peripherals: GPIO and UART are started (register-level drivers in `src/bsp/h7/drivers/`). Planned: timer, I2C, SPI, USB, DMA, flash, RTC, Ethernet, CRC, hardware semaphore, TCM, watchdog, cache.
 - PC tools: symbol viewer, parameter viewer, Wireshark plugin to sniff the link, a GUI over a named pipe to visualize, a binary flasher over the bootloader.

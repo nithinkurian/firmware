@@ -12,6 +12,7 @@ What the firmware uses on the board. Pin functions are in the board user manual 
 | USART3 TX / RX, AF7, to the ST-LINK virtual COM port | PD8 / PD9 | `src/bsp/h7/hal_usart.c` |
 | MCO2 clock output (`DEMO=mco2`), AF0 | PC9 (CN8 pin 4) | `src/bsp/h7/hal_demo.c` |
 | SWD to the on-board ST-LINK | PA13 / PA14 | used by OpenOCD |
+| SWO (TRACESWO, AF0) to the on-board ST-LINK, `LOG_OUT=swo` | PB3 | `src/bsp/h7/hal_swo.c` |
 
 The LED roles are named after their use, not their colour; check the colours on your board revision in UM1974. What each LED shows is in [Logs, LEDs and the consoles](../guides/logs.md#leds).
 

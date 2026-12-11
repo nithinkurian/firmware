@@ -24,20 +24,20 @@ Commands:
   treebuild             - show build tree
   openocd               - run openocd with board config (GDB server on localhost:3333)
   load <target_id>      - flash firmware.elf          (needs openocd running)
-  loadsemi <target_id>  - flash firmware_semi.elf     (needs openocd running)
   debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except pc)
-  debugsemi <target_id> - same for firmware_semi.elf  (needs openocd running)
   run <target_id>       - run built ELF on host (pc), no board or openocd
-  uart [options]        - serial console: log to build/logs/, --expect checks, --decode <target_id>
-  semi <target_id> [options] - semihosting console: starts openocd, flashes firmware_semi.elf and
-                          shows its output like uart (log build/logs/semi_*); stop other openocd first
+  uart [options]        - serial console (LOG_OUT=uart): log to build/logs/, --expect checks, --decode <target_id>
+  semi <target_id> [options] - semihosting console (LOG_OUT=semi): starts openocd, flashes and
+                          shows the output like uart (log build/logs/semi_*); stop other openocd first
+  swo <target_id> [options]  - SWO console (LOG_OUT=swo): the same through the SWO pin
+                          (log build/logs/swo_*); stop other openocd first
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
   gui [--port N] [--no-browser] - web page (http://127.0.0.1:8765) with buttons for all of the
                           above, a log view per command (colours, level filter, save); Ctrl-C stops it
   help                  - show this message
 
-  openocd, load, loadsemi, debug, debugsemi, run, uart, semi, decode and analyzer are handled by run.sh.
+  openocd, load, debug, run, uart, semi, swo, decode and analyzer are handled by run.sh.
 
 Targets (listed in SConstruct):
   h7-rtos   STM32H743 Nucleo, custom RTOS
@@ -48,11 +48,12 @@ Board workflow:
   1. ./build.sh                                  build all targets
   2. Terminal 1: ./build.sh openocd              keep it running, board connected over ST-LINK USB
   3. Terminal 2: ./build.sh load h7-rtos
-  load stops openocd when it finishes (monitor exit), so start it again before the next load.
-  loadsemi, debug and debugsemi leave it running: a semihosting image needs it for every log line.
-  Output: printf goes to the ST-LINK serial port (115200) for load/debug,
-  and to the openocd terminal for loadsemi/debugsemi.
-  Semihosting in one terminal: ./build.sh semi h7-rtos (no separate openocd).
+  Log lines and printf go where LOG_OUT says (one image per target):
+    uart (default)  ST-LINK serial port, 115200: ./build.sh uart. load stops openocd when it
+                    finishes (monitor exit), so start it again before the next load.
+    semi            the openocd terminal; load leaves openocd running (it answers every line).
+                    In one terminal: ./build.sh LOG_OUT=semi h7-rtos && ./build.sh semi h7-rtos
+    swo             the SWO pin: ./build.sh LOG_OUT=swo h7-rtos && ./build.sh swo h7-rtos
 
 Build options (passed to scons):
   DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
@@ -61,9 +62,10 @@ Build options (passed to scons):
   COLOUR=0              - no ANSI colours in log lines
   OPT=0|g|1|2|s         - optimisation level for everything (default 0)
   CLOCK=pll400|hsi      - board system clock: PLL1 400 MHz (default) or HSI 64 MHz
+  LOG_OUT=uart|semi|swo - where log lines and printf go (default uart); on the PC always stdout
 
 Environment variables:
-  PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB
+  PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB; SWO_FREQ, SWO_OPENOCD_CMD (swo console, see run.sh)
 EOF
 }
 
@@ -135,7 +137,7 @@ while [[ $# -gt 0 ]]; do
 			shift
 			exec "$PYTHON" "${SCRIPT_DIR}/scripts/gui/server.py" "$@"
 			;;
-		openocd|load|loadsemi|debug|debugsemi|run|uart|semi|decode|analyzer)
+		openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)

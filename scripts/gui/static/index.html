@@ -37,9 +37,8 @@
 		<div class="buttons">
 			<button data-action="openocd">OpenOCD</button>
 			<button data-action="load">Load</button>
-			<button data-action="loadsemi">Load semi</button>
 		</div>
-		<p class="hint">Load and Load semi need OpenOCD running. Load stops it when done; Load semi leaves it running.</p>
+		<p class="hint">Load needs OpenOCD running. With LOG_OUT=uart it stops OpenOCD when done; with semi or swo it leaves it running.</p>
 	</section>
 
 	<section>
@@ -47,19 +46,20 @@
 		<div class="buttons">
 			<button data-action="uart" class="board">UART</button>
 			<button data-action="semi" class="board">Semihosting</button>
+			<button data-action="swo" class="board">SWO</button>
 			<button data-action="run" class="pc">Run on PC</button>
 		</div>
-		<label class="field board">extra arguments (UART, Semihosting)
+		<label class="field board">extra arguments (UART, Semihosting, SWO)
 			<input id="log-args" placeholder="--port /dev/ttyACM0 --decode h7-rtos" spellcheck="false">
 		</label>
-		<p class="hint board">Semihosting starts its own OpenOCD: stop the OpenOCD job first.</p>
+		<p class="hint board">Each needs a build with the matching LOG_OUT (uart, semi, swo). Semihosting and SWO start their own OpenOCD: stop the OpenOCD job first.</p>
 	</section>
 
 	<section class="board">
 		<h2>Decode a fault</h2>
 		<p class="hint">Uses the target above; the dump's build= line picks the matching ELF.</p>
 		<div class="buttons">
-			<button id="decode-tab" title="the fault lines in the tab shown on the right (UART, Semihosting...)">From selected tab</button>
+			<button id="decode-tab" title="the fault lines in the tab shown on the right (UART, Semihosting, SWO)">From selected tab</button>
 		</div>
 		<label class="field">from a saved log (build/logs)
 			<span class="row">
@@ -104,6 +104,7 @@
 			<label><input type="checkbox" id="follow" checked>follow</label>
 			<button id="clear" class="secondary" title="empty this tab's output; the command keeps running">Clear</button>
 			<button id="save" class="secondary">Save</button>
+			<button id="rerun" title="run the same command again in this tab">Rerun</button>
 			<button id="stop">Stop</button>
 			<button id="close" class="secondary">Close</button>
 		</div>

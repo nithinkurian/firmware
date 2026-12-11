@@ -37,7 +37,7 @@ To turn the dump into code, copy the `fault` lines from the terminal and run:
 ./build.sh decode h7-rtos            # paste, then Ctrl-D
 ./build.sh decode h7-rtos fault.log  # or from a saved log
 ```
-It picks `firmware.elf` or `firmware_semi.elf` by build ID and warns if neither matches, which means the board runs a different build. It then prints the cause lines and, for PC, LR and each trace address, the function, file:line and source line (`arm-none-eabi-addr2line`):
+It checks the build ID of `firmware.elf` and warns if it doesn't match, which means the board runs a different build. It then prints the cause lines and, for PC, LR and each trace address, the function, file:line and source line (`arm-none-eabi-addr2line`):
 ```text
   PC    0x08001d16  hal_demo_fault_divide_by_zero at src/bsp/h7/hal_demo.c:39
           volatile int result = 10 / divisor;

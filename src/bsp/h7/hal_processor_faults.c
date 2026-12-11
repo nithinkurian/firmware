@@ -7,9 +7,9 @@
  *
  *   ./build.sh decode h7-rtos      (paste the "fault" lines, then Ctrl-D)
  *
- * turns PC, LR and the trace addresses into function, file:line and source text, using the ELF
- * whose GNU build ID matches the "build" line (so firmware.elf vs firmware_semi.elf, or a stale
- * build, can't be mixed up).
+ * turns PC, LR and the trace addresses into function, file:line and source text. It checks the
+ * ELF's GNU build ID against the "build" line, so a dump from another build (rebuilt with other
+ * options, not reflashed) is reported instead of decoded wrongly.
  *
  * Docs: docs/design/memory_and_startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* to trigger one);
  *       PM0253 "Fault handling" (CFSR bit meanings, MMFAR, BFAR, HFSR); ARMv7-M ARM (stack frame).

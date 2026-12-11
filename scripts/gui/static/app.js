@@ -122,8 +122,12 @@ function openStream(job) {
 		source.close();
 		flush();
 		job.summary = JSON.parse(event.data);
-		renderTabs();
-		refreshLogs();	//uart and semi have just closed their log file
+		if (job.closeWhenDone) {
+			closeTab(job.summary.id);
+		} else {
+			renderTabs();
+		}
+		refreshLogs();	//uart, semi and swo have just closed their log file
 	});
 	//The stream restarts from the first line, so a reconnect starts with an empty list
 	source.onerror = () => {
@@ -139,7 +143,7 @@ function openStream(job) {
 }
 
 function addJob(summary) {
-	const job = {summary, lines: [], source: null};
+	const job = {summary, lines: [], source: null, closeWhenDone: false};
 	jobs.set(summary.id, job);
 	openStream(job);
 	return job;
@@ -151,11 +155,20 @@ function renderTabs() {
 	const tabs = $('tabs');
 	tabs.innerHTML = '';
 	for (const job of jobs.values()) {
-		const tab = document.createElement('button');
-		tab.className = `tab ${job.summary.state}` + (job.summary.id === selected ? ' selected' : '');
-		tab.textContent = job.summary.title;
-		tab.title = job.summary.command;
-		tab.onclick = () => select(job.summary.id);
+		const s = job.summary;
+		const tab = document.createElement('span');
+		tab.className = `tab ${s.state}` + (s.id === selected ? ' selected' : '');
+		const name = document.createElement('button');
+		name.className = 'tab-name';
+		name.textContent = s.title;
+		name.title = s.command;
+		name.onclick = () => select(s.id);
+		const close = document.createElement('button');
+		close.className = 'tab-close';
+		close.textContent = '\u00d7';
+		close.title = s.state === 'running' ? 'stop the command and close this tab' : 'close this tab';
+		close.onclick = () => closeOrStop(job);
+		tab.append(name, close);
 		tabs.appendChild(tab);
 	}
 	const job = jobs.get(selected);
@@ -167,6 +180,7 @@ function renderTabs() {
 		$('job-state').textContent = STATE_TEXT[s.state] + (s.exit_code !== null && s.state !== 'ok' ? ` (exit ${s.exit_code})` : '');
 		$('job-state').className = s.state;
 		$('stop').disabled = s.state !== 'running';
+		$('rerun').disabled = s.state === 'running';
 		$('close').disabled = s.state === 'running';
 	}
 }
@@ -247,7 +261,7 @@ async function start(action, scope, extra = {}) {
 	} else if (config.actions[action].target) {
 		request.target = target;
 	}
-	if (action === 'uart' || action === 'semi') request.args = $('log-args').value;
+	if (['uart', 'semi', 'swo'].includes(action)) request.args = $('log-args').value;
 	try {
 		const summary = await api('/api/jobs', request);
 		addJob(summary);
@@ -272,7 +286,7 @@ async function refreshLogs() {
 		const when = new Date(log.mtime * 1000).toLocaleString();
 		list.add(new Option(`${log.name}  (${Math.ceil(log.size / 1024)} KB, ${when})`, log.name));
 	}
-	if (!logs.length) list.add(new Option('no logs yet (UART and Semihosting save them)', ''));
+	if (!logs.length) list.add(new Option('no logs yet (UART, Semihosting and SWO save them)', ''));
 	if (logs.some((l) => l.name === previous)) list.value = previous;
 	$('decode-log').disabled = !logs.length || currentTarget().board === 'pc';
 }
@@ -281,7 +295,7 @@ function wireDecode() {
 	$('decode-tab').onclick = () => {
 		const job = jobs.get(selected);
 		if (!job) {
-			showError('no tab selected: open the UART or Semihosting tab that shows the fault');
+			showError('no tab selected: open the UART, Semihosting or SWO tab that shows the fault');
 			return;
 		}
 		start('decode', null, {text: job.lines.map((l) => l.text).join('\n'), source: 'from ' + job.summary.title});
@@ -301,6 +315,47 @@ async function removeJob(id) {
 	jobs.delete(id);
 }
 
+//Close a finished tab and select another one if it was the selected one
+async function closeTab(id) {
+	try {
+		await removeJob(id);
+	} catch (error) {
+		showError(error.message);
+		return;
+	}
+	if (selected === id) selectLast();
+	else renderTabs();
+}
+
+//The tab's x: a running command is stopped first (like Stop) and the tab closes when it has ended
+function closeOrStop(job) {
+	const s = job.summary;
+	if (s.state !== 'running') {
+		closeTab(s.id);
+		return;
+	}
+	if (!confirm(`Stop "${s.command}" and close its tab?`)) return;
+	job.closeWhenDone = true;
+	api(`/api/jobs/${s.id}/stop`, {}).catch((e) => showError(e.message));
+}
+
+//Same request again in the same tab; the server checks it again (a saved log may be gone)
+async function rerun(id) {
+	const job = jobs.get(id);
+	if (!job || job.summary.state === 'running') return;
+	showError('');
+	try {
+		job.summary = await api(`/api/jobs/${id}/rerun`, {});
+	} catch (error) {
+		showError(error.message);
+		return;
+	}
+	job.lines = [];
+	openStream(job);
+	renderTabs();
+	if (id === selected) renderOutput();
+}
+
 function selectLast() {
 	const remaining = [...jobs.keys()];
 	select(remaining.length ? remaining[remaining.length - 1] : null);
@@ -311,15 +366,8 @@ function wireToolbar() {
 	for (const box of document.querySelectorAll('[data-level]')) box.onchange = renderOutput;
 	$('follow').onchange = renderOutput;
 	$('stop').onclick = () => api(`/api/jobs/${selected}/stop`, {}).catch((e) => showError(e.message));
-	$('close').onclick = async () => {
-		try {
-			await removeJob(selected);
-		} catch (error) {
-			showError(error.message);
-			return;
-		}
-		selectLast();
-	};
+	$('close').onclick = () => closeTab(selected);
+	$('rerun').onclick = () => rerun(selected);
 	//Clear: the server drops the lines too, so a page reload doesn't bring them back
 	$('clear').onclick = async () => {
 		const job = jobs.get(selected);

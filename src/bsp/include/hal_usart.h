@@ -11,7 +11,7 @@
  *   write         queues the bytes and returns; waits only while the transmit buffer is full.
  *                 In handlers and with interrupts off, sends them by polling before returning.
  *                 Any task or handler may call it.
- *   ioctl         HAL_USART_IOCTL_* below
+ *   ioctl         DRIVER_IOCTL_FLUSH, HAL_USART_IOCTL_GET_BAUD below
  *   stop          sends what is still queued, TX interrupt off
  *   deinit        USART3 registers back to reset (pins stay on the USART, idle high by pull-up)
  *   read          not supported yet
@@ -32,16 +32,13 @@ typedef struct
 	uint32_t baud_rate;		//bits per second, 8N1; the PC ignores it
 } hal_usart_config_t;
 
-//driver_ioctl() requests
+//driver_ioctl() requests, besides DRIVER_IOCTL_FLUSH (sends everything still queued by polling)
 enum
 {
-	HAL_USART_IOCTL_FLUSH = 1,	//arg unused: sends everything still queued before returning,
-								//by polling; for stops (cpu_halt) where interrupts won't run
-	HAL_USART_IOCTL_GET_BAUD,	//arg uint32_t *: the baud rate set by init
+	HAL_USART_IOCTL_GET_BAUD = DRIVER_IOCTL_DRIVER_BASE,	//arg uint32_t *: the baud rate set by init
 };
 
-//The console port. Also the target of newlib's _write (syscalls.c), so printf and log_write
-//on the board end up here.
+//The console port. With LOG_OUT=uart (the default) log lines and printf end up here.
 extern driver_t hal_usart_console;
 
  #endif // HAL_USART_H

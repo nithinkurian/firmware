@@ -1,12 +1,12 @@
 /*
  * newlib's system calls for a board with no OS underneath. printf, write, malloc and friends end
  * in these functions. Only two really do something here:
- *   _write   stdout/stderr bytes -> driver_write(&hal_usart_console) (USART3).
+ *   _write   stdout/stderr bytes -> log_output_write (the LOG_OUT driver: UART, semihosting or SWO).
  *   _sbrk    grows the heap for malloc from 'end' (after .bss in AXI SRAM, stm32_ls.ld) up to
  *            MAIN_STACK_BYTES below the top of that SRAM, where the initial MSP stack is.
  * The rest are stubs that fail politely (no files, no processes).
- * Linked into firmware.elf only (target_h7.py). firmware_semi.elf links rdimon instead, whose
- * system calls send the output to the debugger (semihosting).
+ * Linked into firmware.elf by target_h7.py. Semihosting is a driver (hal_semihosting.c), so
+ * newlib's rdimon isn't used.
  * Started from the STM32CubeIDE file below (licence kept).
  *
  * Docs: src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
@@ -70,7 +70,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include <sys/times.h>
-#include "hal_usart.h"
+#include "log_output.h"
 
 /* Variables */
 //#undef errno
@@ -85,11 +85,6 @@ char **environ = __env;
 
 
 /* Functions */
-//rdimon's setup for semihosting; main() calls it in both images, so firmware.elf gets this empty one
-void initialise_monitor_handles()
-{
-}
-
 //One process, always the same id
 int _getpid(void)
 {
@@ -124,11 +119,11 @@ return len;
 }
 
 //stdout/stderr (printf, write) go to the console UART. The whole buffer is handed over in one
-//call, so the console driver can queue a log line in one piece. Before serial_init() the
-//driver isn't running and the bytes are dropped, but still reported as written.
+//call, so the driver can send a log line in one piece. Before log_output_init() the bytes are
+//dropped, but still reported as written.
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
-	(void)driver_write(&hal_usart_console, ptr, (uint32_t)len, NULL);
+	log_output_write(ptr, (uint32_t)len);
 	return len;
 }
 

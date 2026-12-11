@@ -28,6 +28,11 @@ jobs:
       - name: UART tool tests (pseudo-terminal, no board)
         run: python3 test/test_uart_tool.py
 
+      - name: SWO decoder and semi/swo console tests (fake openocd, no board)
+        run: |
+          python3 test/test_swo_tool.py
+          python3 test/test_consoles.py
+
       - name: Kernel timeout tests (tick wrap-around)
         run: |
           gcc -Wall -Wextra -Werror -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o /tmp/test_kernel_timeout
@@ -68,8 +73,13 @@ jobs:
           path: build/scons
 
       #After the upload: these builds overwrite build/scons
-      - name: Build options (optimised, HSI clock, a demo)
+      - name: Build options (optimised, HSI clock, a demo, each log output)
         run: |
           ./build.sh OPT=2
           ./build.sh CLOCK=hsi
           ./build.sh DEMO=fpu_tasks
+          ./build.sh LOG_OUT=swo
+          ./build.sh LOG_OUT=semi
+
+      - name: Smoke test the pc build with LOG_OUT=semi (the log output choice, stdout on the PC)
+        run: bash test/smoke_pc.sh

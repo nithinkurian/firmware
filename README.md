@@ -7,10 +7,10 @@ Learning firmware for the STM32H743ZI Nucleo-144 board, written from the registe
 ./build.sh                    # build all targets (toolchain and scons are in tools/)
 ./build.sh run pc             # run the PC build, no board needed
 ./build.sh openocd            # terminal 1, board connected
-./build.sh loadsemi h7-rtos   # terminal 2, flash; printf output shows in the openocd terminal
-./build.sh debug h7-free      # flash and debug in gdb -tui
+./build.sh debug h7-free      # terminal 2, flash and debug in gdb -tui
 ./build.sh uart               # serial console on the ST-LINK port, logged to build/logs/
-./build.sh semi h7-rtos       # semihosting in one terminal: openocd + flash + console like uart
+./build.sh LOG_OUT=semi h7-rtos && ./build.sh semi h7-rtos   # logs over semihosting: openocd + flash + console
+./build.sh LOG_OUT=swo h7-rtos && ./build.sh swo h7-rtos     # logs over the SWO pin, same idea
 ./build.sh DEMO=fault_div0    # build with an experiment
 ./build.sh gui                # the same from a web page: http://127.0.0.1:8765
 bash test/smoke_pc.sh         # run the PC build and check its output (also in CI)
@@ -26,8 +26,8 @@ bash test/smoke_pc.sh         # run the PC build and check its output (also in C
 ## Documentation
 All documents are listed in [docs/README.md](docs/README.md). The main ones:
 - [Building](docs/guides/building.md): targets, options, outputs, editor setup, tests and CI
-- [Flashing and debugging](docs/guides/flashing_and_debugging.md): OpenOCD, GDB, semihosting, where output goes
-- [Logs, LEDs and the consoles](docs/guides/logs.md): log format, UART and semihosting consoles, decoding faults
+- [Flashing and debugging](docs/guides/flashing_and_debugging.md): OpenOCD, GDB, semihosting, SWO, where output goes (`LOG_OUT`)
+- [Logs, LEDs and the consoles](docs/guides/logs.md): log format, UART, semihosting and SWO consoles, decoding faults
 - [Demos](docs/guides/demos.md): `DEMO=` experiments (faults, FPU context, clock output)
 - [Web GUI](docs/guides/gui.md)
 - [Drivers](docs/design/drivers.md): the lifecycle every driver follows

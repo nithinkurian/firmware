@@ -1,6 +1,6 @@
 # Drivers
 
-Every driver goes through the same lifecycle, with the same states and the same status codes. The console UART and the board's GPIO pins use it today; semihosting and SWO output are meant to become drivers of the same kind, so the log output can be chosen between them (see the [roadmap](../roadmap.md#next)).
+Every driver goes through the same lifecycle, with the same states and the same status codes: the console UART, semihosting, SWO and the board's GPIO pins. The three output drivers are interchangeable, so the log output is chosen at build time with `LOG_OUT=uart|semi|swo`.
 
 ## Layers
 ```text
@@ -12,7 +12,7 @@ bsp/<board>/hal_*.c    the operations: hardware work only (h7: registers; pc: st
                               |
 bsp/h7/drivers/        register-level GPIO and USART code
 ```
-The interface is `src/services/include/driver.h`. Each HAL header (`hal_usart.h`, `hal_gpio.h`) declares its driver instance, its config struct and its ioctl requests.
+The interface is `src/services/include/driver.h`. Each HAL header (`hal_usart.h`, `hal_semihosting.h`, `hal_swo.h`, `hal_gpio.h`) declares its driver instance, its config struct and its ioctl requests.
 
 ## States
 ```text
@@ -29,7 +29,7 @@ UNINIT --init(config)--> READY --start--> RUNNING
 | `RUNNING` | Working | read, write, ioctl, stop, deinit |
 | `ERROR` | init, start or stop failed | deinit, then init again |
 
-A call in the wrong state returns `DRIVER_ERR_STATE` and never reaches the driver. So a driver's `write` doesn't have to check whether it was started, and output before `serial_init()` is dropped by the state check rather than by a flag in the driver.
+A call in the wrong state returns `DRIVER_ERR_STATE` and never reaches the driver. So a driver's `write` doesn't have to check whether it was started, and output before `log_output_init()` is dropped by the state check rather than by a flag in the driver.
 
 ## Operations
 | Operation | Called by | Notes |
@@ -37,14 +37,14 @@ A call in the wrong state returns `DRIVER_ERR_STATE` and never reaches the drive
 | `init(drv, config)` | `driver_init` | `config` is the driver's own struct; `NULL` means its defaults. Sets up the hardware but leaves interrupts off. |
 | `start(drv)` | `driver_start` | Interrupts on; the driver starts working. |
 | `read`, `write(drv, buffer, length, done)` | `driver_read`, `driver_write` | Report the bytes moved in `*done`, also when they fail part way (`DRIVER_ERR_BUSY`, `DRIVER_ERR_HW`). |
-| `ioctl(drv, request, arg)` | `driver_ioctl` | Driver-specific requests. Each driver numbers its own (`HAL_USART_IOCTL_*`); an unknown request returns `DRIVER_ERR_PARAM`. |
+| `ioctl(drv, request, arg)` | `driver_ioctl` | Controls. Requests every driver may answer are in `driver.h` (`DRIVER_IOCTL_FLUSH`: send everything queued, `arg` unused). A driver numbers its own from `DRIVER_IOCTL_DRIVER_BASE` (`HAL_USART_IOCTL_GET_BAUD`, ...). An unknown request returns `DRIVER_ERR_PARAM`. |
 | `stop(drv)` | `driver_stop` | The state is already `READY` when it runs, so no new read or write starts. Finishes or drops what is in flight, interrupts off. |
 | `deinit(drv)` | `driver_deinit` | Hardware back to reset. Always ends in `UNINIT`, so init can be retried. |
 
 Any entry may be `NULL`. read, write and ioctl then return `DRIVER_ERR_UNSUPPORTED`; init, start, stop and deinit just change the state. The PC GPIO driver has no operations at all: driver.c tracks its state, and the pin functions check it, so they behave as on the board.
 
 ### Why ioctl, and its cost
-`ioctl` is for controls only one kind of driver has: flushing the UART, reading its baud rate, later a pin's interrupt edge. A shared ops table can't name every such call, so they go through one entry with a request number and a `void *arg`. The price is type safety: the compiler can't check that `arg` points to what the request expects, so each request documents its argument type next to its number. Calls that are used often and have a clear type stay as normal functions: the GPIO pin functions (`hal_gpio_set_pin`, ...) are typed and cheaper than going through write or ioctl.
+`ioctl` is for controls not every driver has: flushing an output, reading a baud rate, later a pin's interrupt edge. A shared ops table can't name every such call, so they go through one entry with a request number and a `void *arg`. The price is type safety: the compiler can't check that `arg` points to what the request expects, so each request documents its argument type next to its number. Calls that are used often and have a clear type stay as normal functions: the GPIO pin functions (`hal_gpio_set_pin`, ...) are typed and cheaper than going through write or ioctl.
 
 ## Status codes
 | Code | Meaning |
@@ -60,7 +60,7 @@ Any entry may be `NULL`. read, write and ioctl then return `DRIVER_ERR_UNSUPPORT
 `driver_status_name()` and `driver_state_name()` give the names for log lines.
 
 ## Threads and interrupts
-init, start, stop and deinit are for startup and shutdown code, one thread at a time: they change the state without a lock. read, write and ioctl only read the state, so they can be called from any task or handler, as far as the driver allows. The console UART allows it everywhere, including fault handlers, which is how fault dumps get out.
+init, start, stop and deinit are for startup and shutdown code, one thread at a time: they change the state without a lock. read, write and ioctl only read the state, so they can be called from any task or handler, as far as the driver allows. The three output drivers allow it everywhere, including fault handlers, which is how fault dumps get out.
 
 ## The drivers
 ### Console UART: `hal_usart_console` (`hal_usart.h`)
@@ -70,11 +70,44 @@ init, start, stop and deinit are for startup and shutdown code, one thread at a 
 | init | USART3 8N1, PD8/PD9 AF7, IRQ priority | none |
 | start | USART3 IRQ on | none |
 | write | queue into the 1 KB ring for the TX interrupt; poll in handlers or with interrupts off | `write()` to stdout |
-| ioctl | `HAL_USART_IOCTL_FLUSH` (send all queued bytes by polling; `cpu_halt` uses it), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`) | same, FLUSH does nothing |
+| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`) | same, FLUSH does nothing |
 | stop | send what is queued, IRQ off | none |
 | deinit | USART3 registers back to reset through RCC; the pins stay on the USART, idle high by pull-up | none |
 
-Started by `serial_init()` (`services/serial.c`). newlib's `_write` (`bsp/h7/startup/syscalls.c`) calls `driver_write(&hal_usart_console, ...)`, so `printf` and every log line go through it.
+### Semihosting: `hal_semihosting` (`hal_semihosting.h`)
+| | h7 (`bsp/h7/hal_semihosting.c`) | pc (`bsp/pc/hal_semihosting.c`) |
+|---|---|---|
+| config | none (`NULL`) | none |
+| init | fails with `DRIVER_ERR_HW` unless a debugger is attached (`DHCSR.C_DEBUGEN`), because `BKPT` would HardFault; then `SYS_OPEN` of `:tt` for writing (the debugger's console) | none |
+| write | `SYS_WRITE` to that handle (`BKPT 0xAB`; the core halts while OpenOCD prints the buffer) | `write()` to stdout |
+| ioctl | `DRIVER_IOCTL_FLUSH`: nothing is queued | same |
+
+The calls are made directly, with r0 = operation and r1 = argument block, so newlib's rdimon (and its `--specs=rdimon.specs` image) isn't needed.
+
+### SWO: `hal_swo` (`hal_swo.h`)
+| | h7 (`bsp/h7/hal_swo.c`) | pc (`bsp/pc/hal_swo.c`) |
+|---|---|---|
+| config | `hal_swo_config_t`: baud rate (`NULL` = `HAL_SWO_DEFAULT_BAUD`, 2 Mbit/s); `SystemCoreClock` must be a whole multiple of it, at most 8192 times | baud kept for GET_BAUD only |
+| init | trace clocks (`DBGMCU_CR`), `DEMCR.TRCENA`, PB3 as TRACESWO (AF0), SWO funnel port 0, SWO unit NRZ with its prescaler, ITM on with trace bus ID 1 | none |
+| start | ITM stimulus port 0 enabled | none |
+| write | each byte into stimulus port 0, interrupts off for the whole buffer so lines don't mix; `DRIVER_ERR_TIMEOUT` if the ITM stops taking bytes | `write()` to stdout |
+| ioctl | `DRIVER_IOCTL_FLUSH` (wait until the ITM FIFO takes more), `HAL_SWO_IOCTL_GET_BAUD` (`uint32_t *`) | same |
+| stop | wait for the FIFO, port 0 off | none |
+| deinit | ITM off, PB3 back to analog | none |
+
+Not yet tested on the board; the prescaler assumes the trace clock is the CPU clock.
+
+### The log output: `log_output.h`
+`services/log_output.c` picks one of the three output drivers from the `LOG_OUT_*` define that `SConstruct` passes, and nothing else refers to them:
+
+| Function | Does |
+|---|---|
+| `log_output_init()` | `driver_init(drv, NULL)` and `driver_start`; false if either fails (`main` turns the red LED on) |
+| `log_output_write(buffer, length)` | `driver_write`; used by `log_write` (`services/log.c`) and newlib's `_write` (`bsp/h7/startup/syscalls.c`, so `printf` too) |
+| `log_output_flush()` | `DRIVER_IOCTL_FLUSH`; `cpu_halt` calls it so the last line gets out |
+| `log_output_name()` | `"uart"`, `"semi"` or `"swo"`, for the boot banner |
+
+The build only links the driver that is used: the others' code is in the library, but nothing references it.
 
 ### Board pins: `hal_gpio` (`hal_gpio.h`)
 | | h7 (`bsp/h7/hal_gpio.c`) | pc (`bsp/pc/hal_gpio.c`) |
@@ -90,7 +123,8 @@ Started by `led_init()` (`services/led.c`). `hal_gpio_set_pin`, `hal_gpio_clear_
 1. In the HAL header: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.
 2. In each board's `hal_*.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply.
 3. The user calls `driver_init` and `driver_start` once at startup and checks both results.
-4. Add its fake to `test/test_driver.c` only if it adds rules to the lifecycle. The lifecycle itself is tested there, on the PC, with a fake driver.
+4. Add the file to `src/bsp/<board>/lib_bsp_<board>.py` for every board.
+5. Add its fake to `test/test_driver.c` only if it adds rules to the lifecycle. The lifecycle itself is tested there, on the PC, with a fake driver.
 
 ## Tests
 ```sh

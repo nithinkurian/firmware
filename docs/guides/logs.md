@@ -1,10 +1,10 @@
 # Logs, LEDs and the consoles
 
 ## Log lines
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s two status lines follow: the message counters, and the stack use of each task.
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), the system clock, and the log output (`LOG_OUT`). Every 5 s two status lines follow: the message counters, and the stack use of each task.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
-00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI)
+00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI), log output: uart
 00:00:00.001 I boot   : starting the scheduler, a message every 5000 ms
 00:00:05.009 I status : messages sent=1 received=0
 00:00:05.009 I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
@@ -16,7 +16,7 @@ Levels: info says what happened, a few lines every 5 s. Debug adds the detail be
 
 Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. The boot lines are white on yellow, so a restart stands out when scrolling back. `COLOUR=0` turns colours off.
 
-Where the bytes go (USART3 or semihosting, and why lines never mix) is in [Flashing and debugging](flashing_and_debugging.md#where-output-goes).
+Where the bytes go (USART3, semihosting or SWO, chosen with `LOG_OUT`, and why lines never mix) is in [Flashing and debugging](flashing_and_debugging.md#where-output-goes).
 
 ## LEDs
 | LED | Meaning |
@@ -39,14 +39,24 @@ The pins are in [the board page](../board/stm32h743zi_nucleo.md).
 With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is given. `--fail REGEX` adds more failure patterns. `--port -` reads stdin. `test/test_uart_tool.py` tests the tool on a pseudo-terminal and runs in CI.
 
 ## Semihosting console
-`./build.sh semi <target>` is the same console for the semihosting image, which has no UART output. Semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware_semi.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.
+For an image built with `LOG_OUT=semi`. `./build.sh semi <target>` is the same console as `uart`, but semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.
 ```sh
+./build.sh LOG_OUT=semi h7-rtos
 ./build.sh semi h7-rtos
 ./build.sh semi h7-rtos --decode h7-rtos --expect 'rx +: got'
 ```
 
+## SWO console
+For an image built with `LOG_OUT=swo`. `./build.sh swo <target>` starts OpenOCD with SWO capture into a FIFO, flashes `firmware.elf` once OpenOCD listens, and passes the capture through `scripts/swo.py`, which strips the ITM packet framing and keeps stimulus port 0. The text then goes into the UART tool as with `semi`, with logs in `build/logs/swo_*.log`. OpenOCD's own output goes to a temporary log and is shown only if OpenOCD stops. `swo.py` warns on stderr when the ITM reports an overflow (bytes were lost).
+```sh
+./build.sh LOG_OUT=swo h7-rtos
+./build.sh swo h7-rtos --expect 'rx +: got'
+SWO_FREQ=1000000 ./build.sh swo h7-rtos     # if HAL_SWO_DEFAULT_BAUD was changed to match
+```
+The OpenOCD command, the trace clock and newer OpenOCD versions are covered in [Flashing and debugging](flashing_and_debugging.md#swo-setup). `test/test_consoles.py` runs both consoles against fake `openocd` and `gdb` programs in CI.
+
 ## Decoding a fault
-A fault handler logs CFSR/HFSR, the stacked registers, a `build=` line and a `trace` of return addresses, then blinks the red LED (1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault). `./build.sh decode <target> [log]` turns that into function, file:line and source line for PC, LR and the call chain. It picks whichever of `firmware.elf` and `firmware_semi.elf` has the dump's build ID, and warns when neither does (the board runs another build).
+A fault handler logs CFSR/HFSR, the stacked registers, a `build=` line and a `trace` of return addresses, then blinks the red LED (1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault). `./build.sh decode <target> [log]` turns that into function, file:line and source line for PC, LR and the call chain. It warns when `firmware.elf` doesn't have the dump's build ID (the board runs another build, for example one with other options that wasn't reflashed).
 ```sh
 ./build.sh decode h7-rtos                          # paste the lines, then Ctrl-D
 ./build.sh decode h7-rtos build/logs/uart_*.log    # from a saved log

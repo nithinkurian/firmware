@@ -8,8 +8,8 @@ This guide walks through `src/` in the order the code runs. Every file also has 
 src/
   app/              the application: main() and its tasks, DEMO= experiments, status report;
                     the same on every target (headers in app/include)
-  services/         used by every layer: logging, LEDs, the serial port wrapper, the driver
-                    lifecycle (driver.c)
+  services/         used by every layer: logging, LEDs, the log output (LOG_OUT driver choice),
+                    the driver lifecycle (driver.c)
                     (headers in services/include)
   os/
     include/rtos.h  the RTOS API the application calls; every backend implements all of it
@@ -19,23 +19,26 @@ src/
     pthread/        PC backend: host threads, the port with a mutex + condition variable
     free/           FreeRTOS kernel (upstream files) + freertos.c, the wrapper to rtos.h
   bsp/
-    include/hal_*.h hardware API used by app/, services/ and os/ (CPU, GPIO, UART, clock, board, demo)
+    include/hal_*.h hardware API used by app/, services/ and os/ (CPU, GPIO, UART, semihosting, SWO, clock, board, demo)
     h7/             STM32H743 Nucleo-144
       hal_*.c       the HAL for this board
       drivers/      register-level GPIO and USART drivers; register headers in drivers/include
+                    (semihosting and SWO are small enough to live in their hal_*.c)
       startup/      vector table and Reset_Handler, newlib syscalls, linker script
       gdb/          flash/debug templates, turned into build/scons/<target>/*.gdb by the build
-    pc/             the same HAL for the PC: prints instead of LEDs, stdout instead of the UART
+    pc/             the same HAL for the PC: prints instead of LEDs, stdout instead of the UART,
+                    semihosting and SWO
 ```
 
 Every layer only calls the layer below it through its header:
 
 ```text
 app/main.c ──> rtos.h ──> os/<backend>/ ──> hal_cpu.h ──> bsp/<board>/
-       └────────> led.h, log.h ──> hal_gpio.h, hal_usart.h ──> bsp/<board>/
+       └────────> led.h, log.h ──> log_output.h ──> hal_usart.h | hal_semihosting.h | hal_swo.h ──> bsp/<board>/
+                  led.h ──> hal_gpio.h ──> bsp/<board>/
 ```
 
-Which backend and board get linked is decided by the target (`h7-rtos`, `h7-free`, `pc`) in `SConstruct`. No `#ifdef` in the application chooses between them.
+Which backend and board get linked is decided by the target (`h7-rtos`, `h7-free`, `pc`) in `SConstruct`. No `#ifdef` in the application chooses between them. The log output is the one build-time choice inside the code: `LOG_OUT=` sets a define that only `services/log_output.c` reads.
 
 ## 1. From reset to main() (board only)
 
@@ -51,14 +54,13 @@ On the PC, the host OS loads the program and calls `main()` directly.
 ## 2. main() (`app/main.c`)
 
 1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
-2. `initialise_monitor_handles()`: semihosting setup in `firmware_semi.elf` only.
+2. `log_output_init()`: initializes and starts the log output driver chosen with `LOG_OUT=` (`services/log_output.c`): the console UART `hal_usart_console` (USART3 at 115200 baud, `bsp/h7/hal_usart.c`), `hal_semihosting` or `hal_swo`. Log lines and `printf` before this are dropped.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
-4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`).
-5. `serial_init()`: initializes and starts the console driver `hal_usart_console`, USART3 at 115200 baud (`bsp/h7/hal_usart.c`). If it fails, the red LED goes on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
-6. Boot banner: two `LOG_INF` lines.
-7. `demo_start()`: only does something in `DEMO=` builds (`app/demo.c`).
-8. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
-9. `run_scheduler()`: tasks start, and this call never returns on the board.
+4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`). If step 2 failed, the red LED stays on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
+5. Boot banner: two `LOG_INF` lines, the second naming the log output.
+6. `demo_start()`: only does something in `DEMO=` builds (`app/demo.c`).
+7. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
+8. `run_scheduler()`: tasks start, and this call never returns on the board.
 
 ## 3. What the tasks do
 
@@ -85,11 +87,12 @@ The stack line reads like this. `blink 912/2048 (44%)` means the blink task has 
 `LOG_INF("rx", "got %s", data)` in a task:
 
 1. `include/log.h`: the macro becomes `log_write(LOG_LEVEL_INF, "rx", "got %s", data)`.
-2. `services/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `write(1, line, length)`.
-3. newlib routes `write` to `_write`:
-   - `firmware.elf`: `bsp/h7/startup/syscalls.c` `_write` calls `driver_write(&hal_usart_console, ...)`, which checks the driver is running and calls `usart_write_op` in `bsp/h7/hal_usart.c`.
-   - `firmware_semi.elf`: rdimon's `_write` hands the buffer to the debugger (semihosting), and OpenOCD prints it.
-   - PC: the host `write` prints it to the terminal.
+2. `services/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `log_output_write(line, length)`. (`printf` gets there too, through newlib's `_write` in `bsp/h7/startup/syscalls.c`.)
+3. `services/log_output.c` `log_output_write`: `driver_write` on the `LOG_OUT` driver, which checks the driver is running and calls its write operation:
+   - `uart`: `usart_write_op` in `bsp/h7/hal_usart.c` (step 4).
+   - `semi`: a semihosting `SYS_WRITE` (`bsp/h7/hal_semihosting.c`); the core halts while OpenOCD prints the line.
+   - `swo`: each byte into ITM stimulus port 0 (`bsp/h7/hal_swo.c`), out on the SWO pin; OpenOCD captures it and `scripts/swo.py` unpacks it.
+   - PC: all three write to stdout (`bsp/pc/`).
 4. `bsp/h7/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
 
 ## 5. How a queue send works (custom RTOS)
@@ -127,7 +130,7 @@ More detail: `docs/design/custom_rtos.md`.
 | Symptom | Where it comes from |
 |---|---|
 | Red LED on, an `E` line | Any `LOG_ERR` (`services/log.c`) |
-| Red LED on, no output at all | `serial_init()` failed: the console driver didn't start (`app/main.c`) |
+| Red LED on, no output at all | `log_output_init()` failed: the log output driver didn't start (`app/main.c`). With `LOG_OUT=semi`: no debugger attached. With `LOG_OUT=swo`: the clock isn't a multiple of the SWO rate. |
 | Red LED blinking 1-4 times, `fault` lines | A CPU fault, `bsp/h7/hal_processor_faults.c`. Decode with `./build.sh decode h7-rtos`. |
 | `stack overflow in task X` | Custom RTOS canary check, `update_next_task()` in `os/rtos/task_scheduler.c` |
 | `W stack : X has used ...` | `app/status.c`: a task is close to its stack size |

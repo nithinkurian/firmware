@@ -9,24 +9,25 @@ A web page for everything `build.sh` does. The server is `scripts/gui/server.py`
 Each button runs a `./build.sh` command, and the command is shown above its output, so anything the page does can be repeated in a terminal.
 
 ## Controls
-- **Target** and the build options (`CLOCK`, `LOG`, `OPT`, `DEMO`, `COLOUR`). Targets and option values are read from `SConstruct`, so they can't drift from the build. The choices are remembered in the browser.
+- **Target** and the build options (`CLOCK`, `LOG`, `LOG_OUT`, `OPT`, `DEMO`, `COLOUR`). Targets and option values are read from `SConstruct`, so they can't drift from the build. The choices are remembered in the browser.
 - **Build**: Build target, Build all, Clean.
-- **Board**: OpenOCD, Load, Load semi. Load stops OpenOCD when it is done; Load semi leaves it running.
-- **Logs**: UART, Semihosting (with extra arguments such as `--port` or `--decode`), Run on PC.
-- **Decode a fault**: from the selected tab (a live UART or Semihosting session), from a saved log in `build/logs/`, or from pasted lines.
+- **Board**: OpenOCD, Load. Load stops OpenOCD when it is done for a `LOG_OUT=uart` image and leaves it running for `semi` and `swo`, which need it.
+- **Logs**: UART, Semihosting, SWO (with extra arguments such as `--port` or `--decode`), Run on PC. Semihosting and SWO start their own OpenOCD and need an image built with the matching `LOG_OUT`.
+- **Decode a fault**: from the selected tab (a live UART, Semihosting or SWO session), from a saved log in `build/logs/`, or from pasted lines.
 - **Other**: Logic analyzer. Debugging (`gdb -tui`) is interactive and still needs a terminal; the page shows the command.
 
 Board-only buttons are disabled when `pc` is selected, and Run on PC when a board target is.
 
 ## Output tabs
-Every command gets a tab showing whether it is running, finished or failed. In a tab:
+Every command gets a tab named after it, with a dot showing whether it is running, finished or failed, and a **×** that closes it. On a running tab the × asks first, stops the command and closes the tab when it has ended. In a tab:
 - log colours as in a terminal; the commands run in a pseudo-terminal, so tools keep colours and print line by line
 - E/W/I/D level filter and a text filter
 - follow: scrolling up stops following, scrolling to the bottom starts it again
-- **Stop** sends Ctrl-C (then SIGTERM, SIGKILL), so `semi` and `uart` clean up as they would in a terminal
+- **Rerun** runs the same command again in the same tab, once it has ended (for a decode of pasted text or a tab, with the same input)
+- **Stop** sends Ctrl-C (then SIGTERM, SIGKILL), so `uart`, `semi` and `swo` clean up as they would in a terminal
 - **Clear** empties the tab; the command keeps running
 - **Save** downloads the output as plain text
-- **Close** removes a finished tab
+- **Close** removes a finished tab, like its ×
 
 **Clear finished** (top right) closes every tab whose command has ended. Commands keep running when the page is reloaded or closed, and their tabs come back with the output so far (the last 20000 lines per command).
 

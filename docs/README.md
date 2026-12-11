@@ -2,16 +2,16 @@
 
 ## Guides: how to use it
 - [Building](guides/building.md): targets, options, outputs, build summary, editor navigation, tests and CI
-- [Flashing and debugging](guides/flashing_and_debugging.md): OpenOCD, GDB scripts, semihosting, where output goes
-- [Logs, LEDs and the consoles](guides/logs.md): log format and levels, LEDs, UART and semihosting consoles, decoding faults
+- [Flashing and debugging](guides/flashing_and_debugging.md): OpenOCD, GDB scripts, semihosting, SWO, where output goes (`LOG_OUT`)
+- [Logs, LEDs and the consoles](guides/logs.md): log format and levels, LEDs, UART, semihosting and SWO consoles, decoding faults
 - [Demos](guides/demos.md): `DEMO=` experiments
 - [Web GUI](guides/gui.md): everything `build.sh` does, from a browser
 
 ## Design: how it works
-- [Reading the source](../src/README.md): the code in the order it runs, from reset to a log line on the UART
+- [Reading the source](../src/README.md): the code in the order it runs, from reset to a log line on the log output
 - [Memory map and startup](design/memory_and_startup.md): linker regions, vector table, Reset_Handler, fault dumps
 - [Custom RTOS internals](design/custom_rtos.md): scheduler, context switch, kernel objects
-- [Drivers](design/drivers.md): the lifecycle every driver follows (init, start, read/write/ioctl, stop, deinit), states and status codes
+- [Drivers](design/drivers.md): the lifecycle every driver follows (init, start, read/write/ioctl, stop, deinit), states and status codes; the UART, semihosting, SWO and GPIO drivers; the log output choice
 
 ## Board
 - [STM32H743ZI Nucleo-144](board/stm32h743zi_nucleo.md): pins the firmware uses, clocks, EXTI

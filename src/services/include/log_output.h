@@ -1,0 +1,38 @@
+#ifndef LOG_OUTPUT_H
+#define LOG_OUTPUT_H
+
+/*
+ * Where log lines and printf go, chosen at build time with LOG_OUT=uart|semi|swo:
+ *
+ *   uart  hal_usart_console  USART3 to the ST-LINK virtual COM port   ./build.sh uart
+ *   semi  hal_semihosting    through the debugger, OpenOCD prints it  ./build.sh semi <target>
+ *   swo   hal_swo            ITM port 0 on the SWO pin, ST-LINK reads ./build.sh swo <target>
+ *
+ * All three are drivers (driver.h), so this file only picks one and starts it. On the PC all
+ * three write to stdout.
+ *
+ *   log_write (log.c) ----\
+ *                          >-- log_output_write --> driver_write(LOG_OUT driver)
+ *   printf -> _write -----/   (syscalls.c on the board)
+ *
+ * Implemented in src/services/log_output.c.
+ *
+ * Docs: docs/guides/logs.md; docs/design/drivers.md; src/README.md "4. How a log line gets out";
+ *       docs/guides/flashing_and_debugging.md "Where output goes".
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+//Initializes and starts the LOG_OUT driver. Call once from main(); output before this is dropped.
+//false if it failed (semihosting without a debugger attached, for example).
+bool log_output_init(void);
+//Raw bytes, sent unchanged: add your own "\r\n". Dropped before log_output_init() or after a
+//failed one. Any task or handler may call it.
+void log_output_write(const void *buffer, uint32_t length);
+//Sends what is still buffered, without interrupts; for stops (cpu_halt) and fault handlers
+void log_output_flush(void);
+//"uart", "semi" or "swo", for the boot banner
+const char *log_output_name(void);
+
+#endif // LOG_OUTPUT_H

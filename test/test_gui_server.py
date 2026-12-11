@@ -75,10 +75,15 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual([t['name'] for t in config['targets']], ['h7-rtos', 'h7-free', 'pc'])
 		self.assertIn('pll400', config['options']['CLOCK']['values'])
 		self.assertIn('fault_div0', config['options']['DEMO']['values'])
+		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo'])
+		self.assertIn('swo', config['actions'])
+		self.assertNotIn('loadsemi', config['actions'])
 
 	def test_rejects_bad_requests(self):
 		for body in ({'action': 'rm'},
 				{'action': 'load', 'target': 'pc'},
+				{'action': 'swo', 'target': 'pc'},
+				{'action': 'build', 'options': {'LOG_OUT': 'jtag'}},
 				{'action': 'run', 'target': 'h7-rtos'},
 				{'action': 'load'},
 				{'action': 'build', 'options': {'CLOCK': 'turbo'}},
@@ -126,6 +131,27 @@ class GuiServerTest(unittest.TestCase):
 		self.assertFalse(any('boot' in l for l in lines), '\n'.join(lines))
 		self.request('/api/jobs/%d/stop' % job['id'], {})
 		self.stream(job['id'], timeout=15)
+
+	def test_rerun_finished_job(self):
+		status, job = self.request('/api/jobs', {'action': 'run', 'target': 'pc'})
+		self.assertEqual(status, 201)
+		self.stream(job['id'], until=lambda ls: any('boot' in l for l in ls), timeout=30)
+		#Still running: rerun is refused
+		status, reply = self.request('/api/jobs/%d/rerun' % job['id'], {})
+		self.assertEqual(status, 400, reply)
+		self.request('/api/jobs/%d/stop' % job['id'], {})
+		_, end = self.stream(job['id'], timeout=15)
+		self.assertEqual(end['state'], 'stopped')
+
+		status, summary = self.request('/api/jobs/%d/rerun' % job['id'], {})
+		self.assertEqual((status, summary['id'], summary['state']), (200, job['id'], 'running'))
+		self.assertIsNone(summary['exit_code'])
+		#The same tab starts again from an empty output: one boot banner, not two
+		lines, _ = self.stream(job['id'], until=lambda ls: any('boot' in l for l in ls), timeout=30)
+		self.assertEqual(sum('build=' in l for l in lines), 1, '\n'.join(lines))
+		self.request('/api/jobs/%d/stop' % job['id'], {})
+		self.stream(job['id'], timeout=15)
+		self.request('/api/jobs/%d/remove' % job['id'], {})
 
 	def test_static_page(self):
 		with urllib.request.urlopen(self.base + '/', timeout=10) as response:

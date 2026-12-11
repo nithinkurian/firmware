@@ -38,8 +38,17 @@ if ARGUMENTS.get('OPT', '0') not in opt_levels:
 	print('Unknown OPT=' + ARGUMENTS.get('OPT') + ', choose one of: ' + ', '.join(opt_levels))
 	Exit(2)
 
+#LOG_OUT=uart|semi|swo picks the driver log lines and printf go to (src/services/log_output.c).
+#On the PC all three write to stdout.
+log_outputs = {'uart': 'LOG_OUT_UART', 'semi': 'LOG_OUT_SEMI', 'swo': 'LOG_OUT_SWO'}
+log_out = ARGUMENTS.get('LOG_OUT', 'uart')
+if log_out not in log_outputs:
+	print('Unknown LOG_OUT=' + log_out + ', choose one of: ' + ', '.join(log_outputs))
+	Exit(2)
+
 #Defines for the app and services libraries only (main.c, demo.c, log.c...)
-app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
+app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1'),
+		log_outputs[log_out]]
 if demos[demo]:
 	app_defines.append(demos[demo])
 	app_defines.append('DEMO_NAME=\\"' + demo + '\\"')
@@ -60,12 +69,17 @@ if clock not in clocks:
 bsp_defines = [clocks[clock]]
 Export('bsp_defines')
 
+#Written next to each image as build_info.txt: run.sh checks that 'semi' and 'swo' get an image
+#built for them, and the swo console needs the clock
+build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock]
+
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')
 	SConscript('target_'+board+'.py',
 		variant_dir='build/scons/'+target_name+'/',
 		src_dir='src', duplicate=False,
-		exports={'board': board, 'os_name': os_name, 'target_name': target_name})
+		exports={'board': board, 'os_name': os_name, 'target_name': target_name,
+			'log_out': log_out, 'build_info': build_info})
 
 run_script = Install('build/scons', 'run.sh')
 AddPostAction(run_script, Chmod('$TARGET', 0o755))

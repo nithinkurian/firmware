@@ -1,8 +1,8 @@
 # SCons script for the PC "board" library (libbsp.a for the pc target): the same HAL as
-# src/bsp/h7, implemented with stdout, logging and sleeps. Called by SConstruct; built into
-# build/scons/libs/bsp/pc.
+# src/bsp/h7, implemented with stdout, logging and sleeps (the UART, semihosting and SWO
+# drivers all write to stdout). Called by SConstruct; built into build/scons/libs/bsp/pc.
 #
-# Docs: README.md "Code map"; docs/reference/scons/scons-user.pdf.
+# Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf.
 import os
 from Environments import *
 
@@ -14,7 +14,8 @@ source.append('hal_board.c')
 source.append('hal_clock.c')
 source.append('hal_processor_faults.c')
 source.append('hal_demo.c')
-source.append('semihosting.c')
+source.append('hal_semihosting.c')
+source.append('hal_swo.c')
 
 Import('bsp_defines')
 

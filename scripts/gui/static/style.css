@@ -47,12 +47,16 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 
 #jobs { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0.5em 0.8em; }
 #tabs { display: flex; flex-wrap: wrap; gap: 0.3em; margin-bottom: 0.5em; }
-.tab { background: transparent; color: var(--text); border-color: var(--line); padding: 0.25em 0.7em; }
-.tab::before { content: "\25CF  "; }
-.tab.running::before { color: var(--accent); }
-.tab.ok::before { color: var(--ok); }
-.tab.failed::before { color: var(--fail); }
-.tab.stopped::before { color: var(--warn); }
+.tab { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 4px; }
+.tab button { background: transparent; color: var(--text); border: none; }
+.tab-name { padding: 0.25em 0.3em 0.25em 0.7em; }
+.tab-name::before { content: "\25CF  "; }
+.tab.running .tab-name::before { color: var(--accent); }
+.tab.ok .tab-name::before { color: var(--ok); }
+.tab.failed .tab-name::before { color: var(--fail); }
+.tab.stopped .tab-name::before { color: var(--warn); }
+.tab .tab-close { padding: 0.25em 0.5em; color: var(--muted); line-height: 1; }
+.tab .tab-close:hover { color: var(--fail); }
 .tab.selected { border-color: var(--accent); background: var(--panel); }
 
 #job-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }

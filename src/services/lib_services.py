@@ -1,4 +1,4 @@
-# SCons script for the services library (libservices.a): logging, the serial port wrapper, the
+# SCons script for the services library (libservices.a): logging and its output (log_output.c), the
 # LEDs and the driver lifecycle every HAL driver goes through (driver.c). Used by the
 # application, the OS backends and the board code alike.
 # lib_type ('h7' or 'pc', from SConstruct) picks the compiler. Built into
@@ -9,11 +9,11 @@ from Environments import *
 
 sources = []
 sources.append('log.c')
-sources.append('serial.c')
+sources.append('log_output.c')
 sources.append('led.c')
 sources.append('driver.c')
 
-#From SConstruct: LOG_LEVEL and LOG_COLOUR are used by log.c
+#From SConstruct: LOG_LEVEL and LOG_COLOUR are used by log.c, LOG_OUT_* by log_output.c
 Import('lib_type', 'app_defines')
 
 env = get_stm32_env() if lib_type == 'h7' else get_x86_64_env()

@@ -5,8 +5,8 @@
   ./build.sh uart --expect 'boot .*build=' --expect 'rx +: got'
                                                     exit 0 once every pattern was seen (in order)
   ./build.sh uart --decode h7-rtos                  decode fault dumps as soon as they arrive
-  ./build.sh semi h7-rtos [options]                 the same for semihosting output (run.sh pipes
-                                                    OpenOCD into --port -)
+  ./build.sh semi h7-rtos [options]                 the same for semihosting or SWO output (run.sh
+  ./build.sh swo h7-rtos [options]                  pipes OpenOCD, or OpenOCD + swo.py, into --port -)
 
 Linux only, no dependencies (termios instead of pyserial). Close gtkterm/screen first: two
 programs reading one port each get only part of the bytes.

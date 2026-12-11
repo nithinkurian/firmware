@@ -214,7 +214,7 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
     (void)drv;
     switch(request)
     {
-        case HAL_USART_IOCTL_FLUSH:
+        case DRIVER_IOCTL_FLUSH:
             transmit_polled(NULL, 0);
             return DRIVER_OK;
         case HAL_USART_IOCTL_GET_BAUD:

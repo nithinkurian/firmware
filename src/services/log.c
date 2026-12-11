@@ -13,6 +13,7 @@
  */
 #include "log.h"
 #include "led.h"
+#include "log_output.h"
 #include "rtos.h"
 #include "print_colour.h"
 #include <inttypes.h>
@@ -20,7 +21,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 
 #ifndef LOG_LEVEL
 #define LOG_LEVEL	LOG_LEVEL_DBG	//same default as SConstruct
@@ -105,9 +105,9 @@ static const char *text_colour(int level, const char *tag)
 }
 #endif
 
-//The whole line is formatted on the stack and sent with a single write(), which goes straight to
-//_write (UART or semihosting) without stdio buffering. Another task can still preempt inside
-//_write, but lines no longer get split at every printf conversion.
+//The whole line is formatted on the stack and handed to the LOG_OUT driver in one call, without
+//stdio buffering, so lines from different tasks never get split at every printf conversion.
+//Lines before log_output_init() are dropped.
 void log_write(int level, const char *tag, const char *format, ...)
 {
 	if(level < LOG_LEVEL_ERR || level > LOG_LEVEL)	//unknown level, or more detail than LOG= asks for
@@ -147,13 +147,11 @@ void log_write(int level, const char *tag, const char *format, ...)
 		length += ((size_t)message_length > space) ? (int)space : message_length;
 	}
 
-	//Room for this was kept back above, so the line end is never cut off. No '\0' needed: write()
-	//takes a length.
+	//Room for this was kept back above, so the line end is never cut off. No '\0' needed: the
+	//length is passed on.
 	memcpy(line + length, LINE_END, end_length);
 	length += end_length;
-	//Nowhere to report a failed write to
-	ssize_t written = write(STDOUT_FILENO, line, length);
-	(void)written;
+	log_output_write(line, (uint32_t)length);
 
 	if(level == LOG_LEVEL_ERR)
 	{

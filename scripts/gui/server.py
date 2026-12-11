@@ -20,8 +20,9 @@ API (JSON):
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
+  POST /api/jobs/<id>/rerun   run a finished job's request again in the same job (output starts empty)
 
-Docs: docs/guides/flashing_and_debugging.md (what load/semi/uart do); build.sh help.
+Docs: docs/guides/gui.md; docs/guides/flashing_and_debugging.md (what load/semi/swo/uart do); build.sh help.
 """
 
 import argparse
@@ -56,15 +57,16 @@ ACTIONS = {
 	'clean':    (False, False, False),
 	'openocd':  (False, True,  True),
 	'load':     (True,  True,  False),
-	'loadsemi': (True,  True,  False),
 	'run':      (True,  False, True),
 	'uart':     (False, True,  True),
 	'semi':     (True,  True,  True),
+	'swo':      (True,  True,  True),
 	'decode':   (True,  True,  False),
 	'analyzer': (False, False, True),
 }
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
-BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None}
+BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'OPT': 'opt_levels',
+	'DEMO': 'demos', 'COLOUR': None}
 
 
 def literal_assignments(path, names):
@@ -84,12 +86,13 @@ def literal_assignments(path, names):
 
 def read_config():
 	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
-	values = literal_assignments(REPO_ROOT / 'SConstruct', {'fw_targets', 'demos', 'log_levels', 'clocks'})
+	values = literal_assignments(REPO_ROOT / 'SConstruct', {'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks'})
 	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
 	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
 	options = {
 		'CLOCK': {'values': list(values['clocks']), 'default': 'pll400'},
 		'LOG': {'values': list(values['log_levels']), 'default': 'dbg'},
+		'LOG_OUT': {'values': list(values['log_outputs']), 'default': 'uart'},
 		'OPT': {'values': list(values['opt_levels']), 'default': '0'},
 		'DEMO': {'values': list(values['demos']), 'default': 'none'},
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},
@@ -101,11 +104,12 @@ def read_config():
 class Job:
 	"""One build.sh command: its process, its output lines and the readers waiting for more."""
 
-	def __init__(self, job_id, title, argv, cleanup=None):
+	def __init__(self, job_id, title, argv, cleanup=None, request=None):
 		self.id = job_id
 		self.title = title
 		self.argv = argv
 		self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+		self.request = request	#what the page asked for, so rerun can build the command again
 		self.lines = []
 		self.first_line = 0	#number of the first line still kept (after dropping old ones)
 		self.state = 'running'
@@ -161,6 +165,22 @@ class Job:
 			self.state = 'ok' if code == 0 else ('stopped' if code in (-signal.SIGINT, -signal.SIGTERM, 130, 143) else 'failed')
 			self.changed.notify_all()
 
+	def restart(self, argv, cleanup):
+		"""Runs again with a fresh command line; streams opened from now on see only the new output."""
+		with self.changed:
+			if self.state == 'running':
+				return False
+			self.first_line += len(self.lines)
+			self.lines = []
+			self.argv = argv
+			self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+			self.cleanup = cleanup
+			self.state = 'running'
+			self.exit_code = None
+			self.started = time.time()
+		self.start()
+		return True
+
 	def clear(self):
 		"""Forgets the lines so far; open streams carry on with the next new line."""
 		with self.changed:
@@ -199,10 +219,19 @@ class Jobs:
 	def start(self, request, config):
 		argv, title, cleanup = command_for(request, config)
 		with self.lock:
-			job = Job(self.next_id, title, argv, cleanup)
+			job = Job(self.next_id, title, argv, cleanup, request)
 			self.jobs[job.id] = job
 			self.next_id += 1
 		job.start()
+		return job
+
+	def rerun(self, job, config):
+		"""The request is checked again: a decode's temporary file is gone, a saved log may be too."""
+		argv, _, cleanup = command_for(job.request, config)
+		if not job.restart(argv, cleanup):
+			if cleanup:
+				cleanup()
+			raise BadRequest('job %d is still running' % job.id)
 		return job
 
 	def get(self, job_id):
@@ -274,7 +303,7 @@ def command_for(request, config):
 		if target:
 			argv.append(target)
 		title = action + (' ' + target if target else '')
-	if action in ('uart', 'semi'):
+	if action in ('uart', 'semi', 'swo'):
 		try:
 			argv += shlex.split(request.get('args') or '')
 		except ValueError as error:
@@ -352,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
 			if parts == ['api', 'jobs']:
 				job = self.server.jobs.start(self.read_json(), self.server.config)
 				self.send_json(job.summary(), HTTPStatus.CREATED)
-			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'clear', 'remove'):
+			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'clear', 'remove', 'rerun'):
 				job = self.job_from_path(parts)
 				if job and parts[3] == 'stop':
 					job.stop()
@@ -360,6 +389,8 @@ class Handler(BaseHTTPRequestHandler):
 				elif job and parts[3] == 'clear':
 					job.clear()
 					self.send_json(job.summary())
+				elif job and parts[3] == 'rerun':
+					self.send_json(self.server.jobs.rerun(job, self.server.config).summary())
 				elif job:
 					removed = self.server.jobs.remove(job.id)
 					self.send_json({'removed': removed}, HTTPStatus.OK if removed else HTTPStatus.CONFLICT)

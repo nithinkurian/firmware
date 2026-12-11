@@ -52,15 +52,15 @@ Usage: $(basename "$0") <action> [args]
 Actions:
   openocd                - run openocd with board/st_nucleo_h743zi.cfg (GDB server on localhost:3333)
   load <build_id>        - flash firmware.elf          (needs openocd running)
-  loadsemi <build_id>    - flash firmware_semi.elf     (needs openocd running)
   debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except pc)
-  debugsemi <build_id>   - same for firmware_semi.elf  (needs openocd running)
   run <build_id>         - run the host ELF (pc), no board or openocd
-  uart [options]         - serial console: show, log (build/logs/), --expect checks, --decode <build_id>;
-                           see '$(basename "$0") uart --help'. Close gtkterm first
-  semi <build_id> [options] - semihosting console: starts openocd, flashes firmware_semi.elf and shows
-                           its output like uart (log in build/logs/semi_*, --expect, --decode <build_id>).
+  uart [options]         - serial console (LOG_OUT=uart builds): show, log (build/logs/), --expect
+                           checks, --decode <build_id>; see '$(basename "$0") uart --help'. Close gtkterm first
+  semi <build_id> [options] - semihosting console (LOG_OUT=semi builds): starts openocd, flashes
+                           firmware.elf and shows its output like uart (log in build/logs/semi_*).
                            Stop any other openocd first; Ctrl-C stops both
+  swo <build_id> [options]  - SWO console (LOG_OUT=swo builds): the same, with openocd capturing the
+                           SWO pin and scripts/swo.py decoding it (log in build/logs/swo_*)
   decode <build_id> [log] - turn a fault dump (pasted, or a log file) into function, file:line and
                            source text, using the ELF that matches the dump's build ID; no board needed
   analyzer               - run logic analyzer AppImage
@@ -68,11 +68,13 @@ Actions:
 Board workflow:
   1. Connect the Nucleo over USB (ST-LINK).
   2. Terminal 1: $(basename "$0") openocd   - keep it running.
-  3. Terminal 2: $(basename "$0") load|loadsemi|debug|debugsemi <build_id>
-  load stops openocd when it finishes (monitor exit), so start it again before the next load.
-  loadsemi, debug and debugsemi leave it running: a semihosting image needs it for every log line.
-  Output: printf goes to the ST-LINK serial port (115200) for load/debug,
-  and to the openocd terminal for loadsemi/debugsemi. 'semi <build_id>' does openocd + loadsemi in one.
+  3. Terminal 2: $(basename "$0") load|debug <build_id>
+  Where printf and log lines go is chosen at build time with LOG_OUT=uart|semi|swo:
+    uart (default)  ST-LINK serial port, 115200; read it with '$(basename "$0") uart'.
+                    load stops openocd when it finishes (monitor exit), so start it again before the next load.
+    semi            the openocd terminal; load leaves openocd running (it answers every log line).
+                    '$(basename "$0") semi <build_id>' does openocd + load + console in one terminal.
+    swo             the SWO pin; '$(basename "$0") swo <build_id>' does openocd + load + console.
 EOF
 }
 
@@ -91,40 +93,119 @@ openocd_listening() {
     ss -ltn 2>/dev/null | grep -q ':3333 '
 }
 
-# semi: OpenOCD prints the semihosting output, so start it here with its output going into the
-# UART tool, and flash firmware_semi.elf once it listens. flash_semi.gdb leaves OpenOCD running.
-semihosting_console() {
-    local build_id="$1"; shift
-    local script="${BUILD_DIR}/${build_id}/flash_semi.gdb" elf="${BUILD_DIR}/${build_id}/firmware_semi.elf"
-    local tool="${REPO_ROOT}/scripts/uart.py"
-    [[ -f "$script" && -f "$elf" ]] || die "no semihosting build for '${build_id}' in ${BUILD_DIR} (board targets only)"
+# One value (LOG_OUT, CLOCK) of the options an image was built with: build_info.txt next to it
+build_info() {
+    local build_id="$1" key="$2" file="${BUILD_DIR}/$1/build_info.txt"
+    [[ -f "$file" ]] || return 0
+    sed -n "s/^${key}=//p" "$file"
+}
+
+# The semi and swo consoles only work with an image whose log output is theirs
+require_log_out() {
+    local build_id="$1" want="$2" have
+    [[ -f "${BUILD_DIR}/${build_id}/firmware.elf" ]] || die "no build for '${build_id}' in ${BUILD_DIR}"
+    have="$(build_info "$build_id" LOG_OUT)"
+    [[ -n "$have" ]] || die "${build_id} has no build_info.txt (built before LOG_OUT existed); rebuild: ./build.sh LOG_OUT=${want} ${build_id}"
+    [[ "$have" == "$want" ]] || die "${build_id} was built with LOG_OUT=${have}; rebuild for this console: ./build.sh LOG_OUT=${want} ${build_id}"
+}
+
+# Flashes firmware.elf once OpenOCD listens, in the background; prints the PID.
+# flash.gdb of a semi or swo build leaves OpenOCD running.
+flash_when_listening() {
+    local kind="$1" build_id="$2"
+    local script="${BUILD_DIR}/${build_id}/flash.gdb" elf="${BUILD_DIR}/${build_id}/firmware.elf"
+    (
+        local flash_log
+        flash_log="$(mktemp)"
+        for _ in {1..50}; do openocd_listening && break; sleep 0.1; done
+        if "${ARM_GCC_GDB}" -batch -q --command="$script" "$elf" >"$flash_log" 2>&1; then
+            echo "${kind}: flashed ${elf#"${REPO_ROOT}"/}" >&2
+        else
+            echo "${kind}: flashing failed:" >&2
+            cat "$flash_log" >&2
+        fi
+        rm -f "$flash_log"
+    ) >&2 &
+    echo $!
+}
+
+console_checks() {
+    local kind="$1" build_id="$2"
+    require_log_out "$build_id" "$kind"
     [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
     command_exists openocd || die "openocd not found"
     command_exists python3 || die "python3 not found"
-    [[ -f "$tool" ]] || die "UART tool not found: $tool"
-    openocd_listening && die "OpenOCD is already running on localhost:3333. Stop it first: semi starts its own to read the output"
+    [[ -f "${REPO_ROOT}/scripts/uart.py" ]] || die "UART tool not found: ${REPO_ROOT}/scripts/uart.py"
+    openocd_listening && die "OpenOCD is already running on localhost:3333. Stop it first: ${kind} starts its own to read the output"
+    return 0
+}
 
-    local flash_log
-    flash_log="$(mktemp)"
-    (
-        for _ in {1..50}; do openocd_listening && break; sleep 0.1; done
-        if "${ARM_GCC_GDB}" -batch -q --command="$script" "$elf" >"$flash_log" 2>&1; then
-            echo "semi: flashed ${elf#"${REPO_ROOT}"/}" >&2
-        else
-            echo "semi: flashing failed:" >&2
-            cat "$flash_log" >&2
-        fi
-    ) &
-    local flasher=$!
+# semi: OpenOCD prints the semihosting output, so start it here with its output going into the
+# UART tool, and flash once it listens
+semihosting_console() {
+    local build_id="$1"; shift
+    console_checks semi "$build_id"
+    local flasher
+    flasher="$(flash_when_listening semi "$build_id")"
 
     #OpenOCD is stopped here when the tool ends first (--expect passed, --fail, timeout)
     local openocd_out openocd_pid status=0
     exec {openocd_out}< <(exec openocd -f board/st_nucleo_h743zi.cfg 2>&1)
     openocd_pid=$!
-    python3 "$tool" --port - --log-prefix semi "$@" <&"$openocd_out" || status=$?
+    python3 "${REPO_ROOT}/scripts/uart.py" --port - --log-prefix semi "$@" <&"$openocd_out" || status=$?
     kill "$openocd_pid" "$flasher" 2>/dev/null || true
     exec {openocd_out}<&-
-    rm -f "$flash_log"
+    return "$status"
+}
+
+# swo: OpenOCD writes the raw SWO capture into a FIFO, scripts/swo.py turns the ITM packets back
+# into text for the UART tool. OpenOCD's own output goes to a file, shown if it stops early.
+# SWO_OPENOCD_CMD replaces the capture command (OpenOCD Tcl, ';' between commands), for another
+# OpenOCD version or adapter; @FIFO@, @TRACECLK@ and @SWOFREQ@ in it are filled in.
+SWO_FREQ="${SWO_FREQ:-2000000}"
+swo_console() {
+    local build_id="$1"; shift
+    console_checks swo "$build_id"
+    local traceclk
+    case "$(build_info "$build_id" CLOCK)" in
+        hsi) traceclk=64000000 ;;
+        *)   traceclk=400000000 ;;
+    esac
+
+    local dir fifo openocd_log capture
+    dir="$(mktemp -d)"
+    fifo="${dir}/swo.fifo"
+    openocd_log="${dir}/openocd.log"
+    mkfifo "$fifo"
+    #The H7's SWO pin is driven by the SWO unit at 0x5C003000 (CPU view), not the Cortex-M7 TPIU
+    #that 'tpiu config' picks (no UART/NRZ there). The trace clocks (DBGMCU_CR TRACECLKEN,
+    #D1DBGCKEN, D3DBGCKEN) go on first so OpenOCD can read the unit before the firmware runs.
+    #The ST-LINK (HLA) captures the pin and OpenOCD writes it to the FIFO.
+    local default_capture='mmw 0x5C001004 0x00700000 0; swo create fw.swo -dap stm32h7x.dap -ap-num 0 -baseaddr 0x5C003000; fw.swo configure -protocol uart -traceclk @TRACECLK@ -pin-freq @SWOFREQ@ -output @FIFO@ -formatter off; fw.swo enable'
+    capture="${SWO_OPENOCD_CMD:-$default_capture}"
+    capture="${capture//@FIFO@/${fifo}}"
+    capture="${capture//@TRACECLK@/${traceclk}}"
+    capture="${capture//@SWOFREQ@/${SWO_FREQ}}"
+
+    openocd -f board/st_nucleo_h743zi.cfg -c init -c "$capture" >"$openocd_log" 2>&1 &
+    local openocd_pid=$!
+    local flasher
+    flasher="$(flash_when_listening swo "$build_id")"
+    #If OpenOCD stops before opening the FIFO, open it once ourselves so the decoder sees the end
+    (
+        while kill -0 "$openocd_pid" 2>/dev/null; do sleep 0.2; done
+        echo "swo: openocd stopped:" >&2
+        tail -n 20 "$openocd_log" >&2
+        : >"$fifo"
+    ) &
+    local watcher=$!
+
+    local status=0
+    python3 "${REPO_ROOT}/scripts/swo.py" --input "$fifo" \
+        | python3 "${REPO_ROOT}/scripts/uart.py" --port - --log-prefix swo "$@" || status=$?
+    kill "$watcher" "$openocd_pid" "$flasher" 2>/dev/null || true
+    wait "$openocd_pid" 2>/dev/null || true
+    rm -rf "$dir"
     return "$status"
 }
 
@@ -160,7 +241,7 @@ decode_address() {
     fi
 }
 
-# Reads a fault dump (file argument or stdin), picks the ELF whose build ID matches the "build=" line,
+# Reads a fault dump (file argument or stdin), checks firmware.elf's build ID against the "build=" line,
 # and decodes PC, LR and the trace addresses to function, file:line and source text.
 decode_fault() {
     local build_id="$1" input="${2:-}"
@@ -183,12 +264,10 @@ decode_fault() {
 
     local want elf="" candidate
     want="$(grep -oE 'build=[0-9a-f]{8}' <<<"$log" | tail -n 1 | cut -d= -f2 || true)"
-    for candidate in "${dir}/firmware.elf" "${dir}/firmware_semi.elf"; do
-        [[ -f "$candidate" && -n "$want" ]] || continue
-        if "$readelf" -n "$candidate" | grep -q "Build ID: ${want}"; then
-            elf="$candidate"
-        fi
-    done
+    candidate="${dir}/firmware.elf"
+    if [[ -f "$candidate" && -n "$want" ]] && "$readelf" -n "$candidate" | grep -q "Build ID: ${want}"; then
+        elf="$candidate"
+    fi
     if [[ -z "$elf" ]]; then
         elf="${dir}/firmware.elf"
         if [[ -n "$want" ]]; then
@@ -237,12 +316,8 @@ case "$action" in
         require_openocd
         "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash.gdb" "${BUILD_DIR}/${build_id}/firmware.elf"
         ;;
-    loadsemi)
-        build_id="${1:-}"
-        [[ -n "$build_id" ]] || die "loadsemi requires a build id"
-        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-        require_openocd
-        "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/flash_semi.gdb" "${BUILD_DIR}/${build_id}/firmware_semi.elf"
+    loadsemi|debugsemi)
+        die "${action} is gone: there is one image now. Build it with ./build.sh LOG_OUT=semi, then use ${action%semi} (or semi <build_id> for openocd + load + console)"
         ;;
     debug)
         build_id="${1:-}"
@@ -255,13 +330,6 @@ case "$action" in
             require_openocd
             "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug.gdb" -tui "${BUILD_DIR}/${build_id}/firmware.elf"
         fi
-        ;;
-    debugsemi)
-        build_id="${1:-}"
-        [[ -n "$build_id" ]] || die "debugsemi requires a build id"
-        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-        require_openocd
-        "${ARM_GCC_GDB}" --command="${BUILD_DIR}/${build_id}/debug_semi.gdb" -tui "${BUILD_DIR}/${build_id}/firmware_semi.elf"
         ;;
     run)
         build_id="${1:-}"
@@ -284,6 +352,12 @@ case "$action" in
         [[ -n "$build_id" ]] || die "semi requires a build id"
         shift
         semihosting_console "$build_id" "$@"
+        ;;
+    swo)
+        build_id="${1:-}"
+        [[ -n "$build_id" ]] || die "swo requires a build id"
+        shift
+        swo_console "$build_id" "$@"
         ;;
     decode)
         build_id="${1:-}"

@@ -19,7 +19,7 @@ static driver_status_t usart_init_op(driver_t *drv, const void *config)
     return (baud_rate != 0U) ? DRIVER_OK : DRIVER_ERR_PARAM;
 }
 
-//Same path as log_write (unbuffered write to stdout), so raw serial output and log lines stay in order
+//Unbuffered write() to stdout, so each log line reaches the terminal in one piece
 static driver_status_t usart_write_op(driver_t *drv, const void *buffer, uint32_t length, uint32_t *done)
 {
     (void)drv;
@@ -34,7 +34,7 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
     (void)drv;
     switch(request)
     {
-        case HAL_USART_IOCTL_FLUSH:
+        case DRIVER_IOCTL_FLUSH:
             return DRIVER_OK;
         case HAL_USART_IOCTL_GET_BAUD:
             if(arg == NULL)

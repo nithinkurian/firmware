@@ -30,7 +30,7 @@
 #include "hal_clock.h"
 #include "hal_processor_faults.h"
 #include "led.h"
-#include "serial.h"
+#include "log_output.h"
 #include "log.h"
 #include "status.h"
 #include "demo.h"
@@ -56,9 +56,6 @@
 //Same priority for the three application tasks: they take turns. The timer task runs above them
 //(RTOS_PRIORITY_MAX), demo tasks below (1).
 #define APP_PRIORITY		2
-
-//Semihosting: set up newlib's link to the debugger in firmware_semi.elf (rdimon), empty otherwise
-extern void initialise_monitor_handles(void);
 
 //Created in main() before the scheduler starts, read-only afterwards, so the tasks need no lock
 static taskhandle_t led_blink_task_handle;
@@ -89,40 +86,39 @@ static void *check_created(void *handle, const char *what)
 //Each numbered step depends on the ones before it.
 int main(void)
 {
-	//1. Clock first: busy delays, SysTick and the UART baud rate all depend on SystemCoreClock
+	//1. Clock first: busy delays, SysTick, the UART baud rate and the SWO rate depend on SystemCoreClock
 	hal_clock_init();
 
-	//2. Semihosting must be set up before the first printf/write in firmware_semi.elf
-	initialise_monitor_handles();
+	//2. Log output (LOG_OUT: UART, semihosting or SWO); log lines and printf before this are dropped
+	bool log_ok = log_output_init();
 
 	//3. Give MemManage, BusFault and UsageFault their own handlers (instead of all becoming HardFault)
 	enable_processor_faults();
 
-	//4. LEDs, with all three flashed once: a visible sign that the board (re)started
+	//4. LEDs, with all three flashed once: a visible sign that the board (re)started. Without a
+	//log output nothing can be logged, so the red LED says it instead.
 	bool leds_ok = led_init();
 	led_lamp_test();
-
-	//5. Console UART; log lines before this point are dropped on the board. Without it nothing
-	//can be logged, so the red LED says it instead.
-	if(!serial_init())
+	if(!log_ok)
 	{
 		turn_on_led(RED);
 	}
 
-	//6. Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
+	//5. Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
 	//and why it started; an unexpected watchdog or brown-out reset shows up here
 	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
 			hal_build_id(), GIT_REV, __DATE__, __TIME__);
-	LOG_INF("boot", "reset cause: %s, clock: %s", hal_reset_cause(), hal_clock_name());
+	LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s", hal_reset_cause(), hal_clock_name(),
+			log_output_name());
 	if(!leds_ok)
 	{
 		LOG_ERR("boot", "GPIO driver failed: no LEDs");
 	}
 
-	//7. DEMO= experiments (nothing in a normal build). Fault demos never return from here.
+	//6. DEMO= experiments (nothing in a normal build). Fault demos never return from here.
 	demo_start();
 
-	//8. Create everything the tasks use before any task runs: nothing below runs until run_scheduler()
+	//7. Create everything the tasks use before any task runs: nothing below runs until run_scheduler()
 	led_blink_task_handle     = check_created(create_task(led_blink_task, "blink", TASK_STACK_BYTES, APP_PRIORITY), "blink task");
 	notification_task_handle  = check_created(create_task(notification_task, "notify", TASK_STACK_BYTES, APP_PRIORITY), "notify task");
 	queue_receive_task_handle = check_created(create_task(queue_receive_task, "rx", TASK_STACK_BYTES, APP_PRIORITY), "rx task");
@@ -137,7 +133,7 @@ int main(void)
 	status_watch_task(notification_task_handle);
 	status_watch_task(queue_receive_task_handle);
 
-	//9. Start the tasks. Never returns on the board; on the PC it waits for the threads.
+	//8. Start the tasks. Never returns on the board; on the PC it waits for the threads.
 	LOG_INF("boot", "starting the scheduler, a message every %d ms", TIMER_PERIOD_MS);
 	run_scheduler();
 	return 0;

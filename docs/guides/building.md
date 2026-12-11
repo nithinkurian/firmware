@@ -27,9 +27,10 @@ Options are not remembered: give them on every build. A build without them goes 
 | `COLOUR=` | `0` turns ANSI colours off | `1` |
 | `OPT=` | `0`, `g`, `1`, `2`, `s` (`-O<level>` for every library) | `0` |
 | `CLOCK=` | `pll400` (400 MHz from PLL1, not yet run on hardware), `hsi` (64 MHz, the reset clock) | `pll400` |
+| `LOG_OUT=` | `uart` (USART3, ST-LINK serial port), `semi` (semihosting, through OpenOCD), `swo` (SWO pin, through OpenOCD); see [where output goes](flashing_and_debugging.md#where-output-goes) | `uart` |
 
 ## Output
-Everything goes to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf` (board targets), `.map` and `.list` files, and the generated `flash*.gdb` and `debug*.gdb` scripts. The libraries are in `build/scons/libs/<lib>/<variant>/`. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
+Everything goes to `build/scons/<target>/`: `firmware.elf`, `.map` and `.list` files, and for board targets the generated `flash.gdb` and `debug.gdb` scripts and `build_info.txt` (the `LOG_OUT` and `CLOCK` the image was built with, read by the `semi` and `swo` consoles). The libraries are in `build/scons/libs/<lib>/<variant>/`. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
 
 Every build ends with a summary: one `rebuilt` line per image with its size, or `Up to date` when no source changed.
 ```text
@@ -54,6 +55,8 @@ No board needed:
 ```sh
 PATH="$HOME/.local/bin:$PATH" bash test/lint_scripts.sh   # bash -n and shellcheck on the scripts
 python3 test/test_uart_tool.py                            # UART tool on a pseudo-terminal
+python3 test/test_swo_tool.py                             # ITM packet decoder (scripts/swo.py)
+python3 test/test_consoles.py                             # semi and swo consoles with fake openocd and gdb
 python3 test/test_gui_server.py                           # web GUI server: builds and runs pc through it
 bash test/smoke_pc.sh                                     # runs the pc build, checks its log lines
 gcc -Wall -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o /tmp/t && /tmp/t
@@ -61,6 +64,6 @@ gcc -Wall -Isrc/os/rtos/include test/test_timeout_list.c -o /tmp/t && /tmp/t
 gcc -Wall -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/t && /tmp/t
 ```
 GitHub Actions (`.github/workflows/ci.yml`) runs them all:
-- Lint: shellcheck, UART tool tests, kernel timeout tests, driver lifecycle tests.
+- Lint: shellcheck, UART tool tests, SWO decoder and console tests, kernel timeout tests, driver lifecycle tests.
 - Build: all targets, the PC smoke test, the GUI server tests.
-- Option builds: `OPT=2`, `CLOCK=hsi`, `DEMO=fpu_tasks`.
+- Option builds: `OPT=2`, `CLOCK=hsi`, `DEMO=fpu_tasks`, `LOG_OUT=swo`, `LOG_OUT=semi`, and the PC smoke test again on the `LOG_OUT=semi` build.

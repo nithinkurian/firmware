@@ -3,8 +3,7 @@
 #   hal_*.c     this board's implementation of src/bsp/include/hal_*.h
 #   drivers/    register-level GPIO and USART drivers, and the register headers they use
 #   startup/    vector table and Reset_Handler; syscalls.c and the linker script stm32_ls.ld are
-#               not in this library: target_h7.py uses them directly (firmware_semi.elf links
-#               rdimon instead of syscalls.c)
+#               not in this library: target_h7.py uses them directly
 #   gdb/        templates for the generated flash/debug GDB scripts (target_h7.py)
 #
 # Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf (Object, Library, CPPPATH, '#' = top dir).
@@ -17,6 +16,8 @@ source.append('hal_board.c')
 source.append('hal_clock.c')
 source.append('hal_gpio.c')
 source.append('hal_usart.c')
+source.append('hal_semihosting.c')
+source.append('hal_swo.c')
 source.append('hal_processor_faults.c')
 source.append('hal_demo.c')
 source.append('startup/stm32_startup.c')
