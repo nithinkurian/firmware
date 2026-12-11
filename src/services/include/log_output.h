@@ -34,6 +34,10 @@ void log_output_write(const void *buffer, uint32_t length);
 bool log_output_can_read(void);
 //The bytes received so far, up to length; never waits, 0 when nothing came (or semi, swo)
 uint32_t log_output_read(void *buffer, uint32_t length);
+//callback(arg) runs in the receive interrupt (pc: the stdin reader thread) each time new bytes
+//arrived, so a task can sleep until then: e.g. notify_task_setbit_from_isr() to wake the reader.
+//NULL stops it. Nothing is called with semi and swo, which don't receive.
+void log_output_on_receive(void (*callback)(void *arg), void *arg);
 //Sends what is still buffered, without interrupts; for stops (cpu_halt) and fault handlers
 void log_output_flush(void);
 //"uart", "semi" or "swo", for the boot banner

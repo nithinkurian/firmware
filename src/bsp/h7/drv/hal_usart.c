@@ -98,6 +98,8 @@ typedef struct
     uint8_t *rx_ring;					//NULL: no receive, bytes dropped
     uint32_t rx_ring_size;				//power of two
     uint32_t read_timeout_ms;			//0: read never waits
+    void (*on_receive)(void *arg);		//NULL: no callback
+    void *on_receive_arg;
     volatile uint32_t rx_head;			//next free slot, written by rx_drain
     volatile uint32_t rx_tail;			//next byte to read, written by usart_read_op
     hal_usart_errors_t errors;			//written by the IRQ
@@ -275,6 +277,8 @@ static driver_status_t usart_init_op(driver_t *drv, const void *config)
     u->rx_head = 0;
     u->rx_tail = 0;
     u->read_timeout_ms = cfg->read_timeout_ms;
+    u->on_receive = cfg->on_receive;
+    u->on_receive_arg = cfg->on_receive_arg;
     u->baud_rate = baud;
     u->write_timeout_ms = cfg->write_timeout_ms;
     u->errors = (hal_usart_errors_t){0};
@@ -337,13 +341,19 @@ static uint32_t rx_drain(usart_t *u)
 }
 
 /*
- * Receive side: rx_drain. Transmit side: the TX FIFO is filled from the ring until it is full or
+ * Receive side: rx_drain, then on_receive if it stored anything (bytes read by usart_read_op's own
+ * drain, or dropped, don't call it). Transmit side: the TX FIFO is filled from the ring until it is full or
  * the ring is empty; TXFTIE goes off when the ring is empty, otherwise TXFT (set while the FIFO
  * is at or below half) would retrigger forever.
  */
 static void usart_irq(usart_t *u)
 {
+    uint32_t rx_head = u->rx_head;
     uint32_t isr = rx_drain(u);
+    if((u->rx_head != rx_head) && (u->on_receive != NULL))
+    {
+        u->on_receive(u->on_receive_arg);
+    }
     if(((u->regs->CR3 & USART_CR3_TXFTIE) != 0U) && ((isr & USART_ISR_TXFT) != 0U))
     {
         while((u->tail != u->head) && tx_fifo_has_room(u))
@@ -545,6 +555,7 @@ static driver_status_t usart_deinit_op(driver_t *drv)
     u->rx_tail = 0;
     u->rx_ring = NULL;
     u->rx_ring_size = 0;
+    u->on_receive = NULL;
     return DRIVER_OK;
 }
 

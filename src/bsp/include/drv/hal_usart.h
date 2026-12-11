@@ -16,7 +16,8 @@
  *                 In handlers and with interrupts off, sends them by polling before returning.
  *                 Any task or handler may call it.
  *   read          the bytes received so far, up to length; waits for the first one at most
- *                 read_timeout_ms (0: never waits, done = 0 when nothing came). Works in handlers
+ *                 read_timeout_ms (0: never waits, done = 0 when nothing came). To sleep until
+ *                 bytes come instead, set on_receive and wake the reading task from it. Works in handlers
  *                 and with interrupts off too (it empties the RX FIFO itself). DRIVER_ERR_UNSUPPORTED
  *                 for an instance without a receive buffer.
  *   ioctl         DRIVER_IOCTL_FLUSH, HAL_USART_IOCTL_* below
@@ -81,6 +82,12 @@ typedef struct
 									//received bytes are then dropped (rx_dropped)
 	uint32_t rx_buffer_size;		//power of two, >= HAL_USART_MIN_BUFFER; ignored when rx_buffer is NULL
 	uint32_t read_timeout_ms;		//how long read waits for the first byte; 0 = returns at once
+	//Called from the USART interrupt (pc: the stdin reader thread) after it stored new bytes in
+	//the receive ring, with on_receive_arg; NULL = none. Interrupt context: keep it short and use
+	//only interrupt-safe calls, e.g. notify_task_setbit_from_isr() to wake a task that then reads.
+	//With FreeRTOS the instance's irq_priority must then be 5..15 (the default 14 is).
+	void (*on_receive)(void *arg);
+	void *on_receive_arg;
 	bool oversampling_8;			//true: oversampling by 8, for baud rates above 4 Mbit/s
 } hal_usart_config_t;
 

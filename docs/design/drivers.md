@@ -120,6 +120,7 @@ driver_init(&hal_usart2, &cfg);
 | `write_timeout_ms` | write waits until everything is queued | the longest write waits for room in a full ring, in total; then `DRIVER_ERR_TIMEOUT` with `done` = bytes queued |
 | `rx_buffer`, `rx_buffer_size` | the instance's default receive buffer (only USART3, 256 bytes), or no receive: bytes are dropped and `read` returns `DRIVER_ERR_UNSUPPORTED` | the caller's static buffer, a power of two of at least 16 bytes, valid until deinit |
 | `read_timeout_ms` | read never waits: it returns what has arrived, `done` = 0 when nothing did | read waits up to this long for the first byte (polling, so it keeps the CPU busy), then `DRIVER_ERR_TIMEOUT` |
+| `on_receive`, `on_receive_arg` | nothing is told when bytes arrive | called from the interrupt each time it stores at least one byte, with `on_receive_arg`: keep it short and use only calls allowed in an ISR, such as `notify_task_setbit_from_isr` |
 | `oversampling_8` | oversampling by 16 | oversampling by 8, needed above 4 Mbit/s; samples each bit half as often, so it tolerates less clock difference and noise |
 
 Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid pins or buffer, a buffer size that isn't a power of two, and a priority above 15.
@@ -135,7 +136,7 @@ Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 
 
 **Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. A byte with a framing, noise or parity error is still stored; the counter says something was wrong.
 
-**Receive.** The interrupt moves bytes from the RX FIFO into the instance's receive ring. It comes when the FIFO is half full (CR3.RXFTIE, RXFTCFG at half) or when the line has been quiet for 20 bit times after a byte (the receiver timeout: CR2.RTOEN, RTOR, CR1.RTOIE), so a short message doesn't wait in the FIFO for more bytes. A byte that finds the ring full is dropped and counted (`rx_dropped`): read more often, or give a bigger `rx_buffer`. `read` copies what has arrived, up to `length`, and empties the FIFO itself first (with interrupts off), so it also works in handlers and critical sections. It doesn't wait unless `read_timeout_ms` is set; a task should rather read with no timeout and sleep between reads, as the console task in `app/main.c` does. `HAL_USART_IOCTL_RX_AVAILABLE` says how many bytes are waiting. Bytes are stored unchanged: `\r` and `\n` arrive as sent.
+**Receive.** The interrupt moves bytes from the RX FIFO into the instance's receive ring. It comes when the FIFO is half full (CR3.RXFTIE, RXFTCFG at half) or when the line has been quiet for 20 bit times after a byte (the receiver timeout: CR2.RTOEN, RTOR, CR1.RTOIE), so a short message doesn't wait in the FIFO for more bytes. A byte that finds the ring full is dropped and counted (`rx_dropped`): read more often, or give a bigger `rx_buffer`. `read` copies what has arrived, up to `length`, and empties the FIFO itself first (with interrupts off), so it also works in handlers and critical sections. It doesn't wait unless `read_timeout_ms` is set, and that wait polls. A task should rather read with no timeout and, when nothing has come, sleep until `on_receive` wakes it. The console task in `app/main.c` does this: `log_output_on_receive()` installs a callback that calls `notify_task_setbit_from_isr(console, CONSOLE_INPUT)`, and the task sleeps in `notify_task_wait()` (for at most 1 s, so a byte that arrives between its read and its wait costs at most that). The CPU isn't used while nothing is typed, and a line is answered as soon as the receiver timeout fires. `HAL_USART_IOCTL_RX_AVAILABLE` says how many bytes are waiting. Bytes are stored unchanged: `\r` and `\n` arrive as sent.
 
 **Hardware FIFOs.** Every instance has a 16-byte TX FIFO and a 16-byte RX FIFO, always on (CR1.FIFOEN, set while UE is 0).
 - Transmit: the interrupt is the TX FIFO threshold (CR3.TXFTIE with TXFTCFG at half), not "transmit register empty". When the FIFO is down to 8 bytes the handler fills it from the ring until it is full, so one interrupt sends about 8 bytes instead of 1. At 2 Mbit/s that is about 25,000 interrupts a second instead of 200,000, and the line keeps going while the handler is late by up to 8 byte times.
@@ -144,16 +145,16 @@ Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 
 
 | | h7 (`bsp/h7/drv/hal_usart.c`) | pc (`bsp/pc/drv/hal_usart.c`) |
 |---|---|---|
-| config | as above | baud kept for GET_BAUD only, per instance; the rest is ignored |
+| config | as above | `baud_rate` (for GET_BAUD), `read_timeout_ms` and `on_receive`, per instance; the rest is ignored |
 | init | the USART's clock, 8N1, the FIFOs, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
-| start | the USART's IRQ on | none |
-| read | copy from the receive ring (the RX FIFO emptied first); wait for the first byte only with `read_timeout_ms` | `read()` from stdin, every instance; waits only with `read_timeout_ms` (`poll`) |
+| start | the USART's IRQ on | the console instance starts a reader thread on stdin (once): it stores into a 256-byte ring, counts `rx_dropped` when full, then calls `on_receive`, as the interrupt does; it ends at end of file. The other instances receive nothing |
+| read | copy from the receive ring (the RX FIFO emptied first); wait for the first byte only with `read_timeout_ms` | copy from the ring; waits only with `read_timeout_ms` (on a condition variable the reader signals) |
 | write | queue into the instance's ring for the TX interrupt, waiting at most `write_timeout_ms` for room; poll in handlers or with interrupts off | `write()` to stdout, every instance; never waits |
-| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling and wait until the last one is on the line), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same; FLUSH does nothing, the counters stay 0 |
+| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling and wait until the last one is on the line), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same, plus RX_AVAILABLE; FLUSH does nothing, only `rx_dropped` counts |
 | stop | send what is queued and wait for TC, IRQ off | none |
 | deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up; the caller's buffer is free again | none |
 
-Not implemented yet: a wait for receive that sleeps instead of polling (a callback from the interrupt, for an RTOS semaphore), other frame formats, flow control, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
+Not implemented yet: a `read_timeout_ms` wait that sleeps (the driver doesn't use the RTOS; use `on_receive` instead), other frame formats, flow control, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
 
 ### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
 | | h7 (`bsp/h7/drv/hal_semihosting.c`) | pc (`bsp/pc/drv/hal_semihosting.c`) |

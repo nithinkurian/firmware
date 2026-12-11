@@ -6,6 +6,11 @@
  */
 #include "log_output.h"
 #include "driver.h"
+#include <stddef.h>
+
+//log_output_on_receive(): set by the app once its tasks exist, called from the receive interrupt
+static void (*volatile receive_callback)(void *arg);
+static void *volatile receive_arg;
 
 #if defined(LOG_OUT_SEMI)
 #include "drv/hal_semihosting.h"
@@ -28,8 +33,19 @@
 #ifndef CONSOLE_BAUD
 #define CONSOLE_BAUD	HAL_USART_DEFAULT_BAUD	//SConstruct sets it from BAUD=
 #endif
-//The rest of the config stays 0: the board's default pins and buffer, priority, no write timeout
-static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD };
+//The console config is fixed at boot, before the app's tasks exist, so on_receive goes through
+//here to whatever log_output_on_receive() registers later
+static void console_received(void *unused)
+{
+	(void)unused;
+	void (*callback)(void *arg) = receive_callback;
+	if(callback != NULL)
+	{
+		callback(receive_arg);
+	}
+}
+//The rest of the config stays 0: the board's default pins and buffers, priority, no timeouts
+static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD, .on_receive = console_received };
 #define LOG_CONFIG	(&console_config)
 #endif
 
@@ -50,6 +66,15 @@ void log_output_write(const void *buffer, uint32_t length)
 bool log_output_can_read(void)
 {
 	return LOG_CAN_READ;
+}
+
+//arg first: the interrupt may run between the two stores and must never see the new callback
+//with the old arg
+void log_output_on_receive(void (*callback)(void *arg), void *arg)
+{
+	receive_callback = NULL;
+	receive_arg = arg;
+	receive_callback = callback;
 }
 
 uint32_t log_output_read(void *buffer, uint32_t length)

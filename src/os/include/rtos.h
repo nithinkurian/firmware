@@ -9,7 +9,7 @@
  *
  * Times are in ms. Waits take RTOS_WAIT_FOREVER for no timeout; 0 means don't wait.
  * Create functions return NULL when out of memory or objects (and log an error).
- * Everything here is for tasks only, not interrupt handlers.
+ * Everything here is for tasks only, not interrupt handlers, except notify_task_setbit_from_isr().
  * The target picks the backend (SConstruct: h7-rtos, h7-free, pc); the application never does.
  *
  * Docs: src/README.md "Folders" and "3. What the tasks do"; docs/design/custom_rtos.md;
@@ -76,6 +76,11 @@ uint32_t get_rtos_tick_count();
 //Bits are OR'ed into a per task value: several notifications before the task reads them add up
 //ORs bit into dest_task's value and wakes it if it waits in notify_task_wait()
 void notify_task_setbit(taskhandle_t dest_task,uint32_t bit);
+//The same from an interrupt handler (the only call here that handlers may make): the woken task
+//runs once the handler returns, if it outranks the interrupted one. FreeRTOS: the handler's NVIC
+//priority must be 5..15 (configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY and below in urgency).
+//pthread: callable from any thread, which is what stands in for an interrupt on the PC.
+void notify_task_setbit_from_isr(taskhandle_t dest_task,uint32_t bit);
 //Waits up to block_time_ms for a notification to the calling task, then stores the accumulated
 //bits in *notification_value and clears them. false on timeout (ignore *notification_value then).
 bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value);

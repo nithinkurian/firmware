@@ -145,6 +145,15 @@ void notify_task_setbit(taskhandle_t dest_task,uint32_t bit)
 	xTaskNotify(dest_task, bit, eSetBits);
 }
 
+//portYIELD_FROM_ISR pends PendSV when the woken task outranks the interrupted one, so it runs
+//as soon as the handler returns instead of at the next tick
+void notify_task_setbit_from_isr(taskhandle_t dest_task,uint32_t bit)
+{
+	BaseType_t higher_priority_woken = pdFALSE;
+	xTaskNotifyFromISR(dest_task, bit, eSetBits, &higher_priority_woken);
+	portYIELD_FROM_ISR(higher_priority_woken);
+}
+
 bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value)
 {
 	BaseType_t result = xTaskNotifyWait( pdFALSE,          /* Don't clear bits on entry. */

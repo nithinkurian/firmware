@@ -209,12 +209,14 @@ class Job:
 		with self.changed:
 			if not self.takes_input or self.state != 'running' or self.process.stdin is None:
 				return False
-			try:
-				self.process.stdin.write(text.encode('utf-8'))
-				self.process.stdin.flush()
-			except (BrokenPipeError, ValueError):
-				return False
+		#Shown before it is written, so it comes before any answer to it
 		self._add('\u00bb sent "%s"' % text.encode('unicode_escape').decode('ascii').replace('"', '\\"'))
+		try:
+			self.process.stdin.write(text.encode('utf-8'))
+			self.process.stdin.flush()
+		except (BrokenPipeError, ValueError):
+			self._add('\u00bb not sent: the command has closed its input')
+			return False
 		return True
 
 	def clear(self):

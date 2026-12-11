@@ -15,8 +15,8 @@
  *       YELLOW heartbeat; every blink_semaphore it takes becomes one long blink, and it notifies
  *       notification_task when the LED goes on and off
  *   console_task        ("console", LOG_OUT=uart only)
- *       collects what is typed on the PC (./build.sh uart; on the PC build, stdin) into lines and
- *       logs each one
+ *       sleeps until the UART receive interrupt notifies it (CONSOLE_INPUT), then collects what was
+ *       typed on the PC (./build.sh uart, the GUI; on the PC build, stdin) into lines and logs each
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
@@ -52,7 +52,8 @@
 #define TIMER_PERIOD_MS 	5000	//software timer period: one message and one status report
 #define RECEIVE_TIMEOUT_MS	20000	//rx and notify warn when nothing arrives for this long
 #define MESSAGE_MAX			80		//queue length, and the longest string rx can collect
-#define CONSOLE_POLL_MS		20		//console reads what came, then sleeps this long
+#define CONSOLE_INPUT		0x01	//console's notification bit: the UART received bytes
+#define CONSOLE_IDLE_MS		1000	//console reads anyway after this long without a notification
 
 //Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
 //on top. The status line shows how much of it each task really uses.
@@ -73,6 +74,7 @@ static void led_blink_task(void* parameters);
 static void queue_receive_task(void* parameters);
 static void notification_task(void* parameters);
 static void console_task(void* parameters);
+static void console_received(void *console_task_handle);
 static void timer_callback(timerhandle_t timer_handle);
 
 //Startup can't continue without its tasks and objects. The RTOS layer has already logged why
@@ -148,7 +150,9 @@ int main(void)
 	status_watch_task(queue_receive_task_handle);
 	if(log_output_can_read())
 	{
-		status_watch_task(check_created(create_task(console_task, "console", TASK_STACK_BYTES, APP_PRIORITY), "console task"));
+		taskhandle_t console = check_created(create_task(console_task, "console", TASK_STACK_BYTES, APP_PRIORITY), "console task");
+		status_watch_task(console);
+		log_output_on_receive(console_received, console);
 	}
 
 	//8. Start the tasks. Never returns on the board; on the PC it waits for the threads.
@@ -276,9 +280,17 @@ static void notification_task(void* parameters)
 	}
 }
 
+//Runs in the UART receive interrupt: only an interrupt-safe call, the task does the reading
+static void console_received(void *console_task_handle)
+{
+	notify_task_setbit_from_isr(console_task_handle, CONSOLE_INPUT);
+}
+
 //Lines typed on the PC: bytes up to '\r' or '\n' (either ends a line, so any terminal setting
-//works), logged as one line each. Reads never wait; the task sleeps between reads, so it costs
-//nothing while nobody types. Control characters show as '?', so they can't upset the terminal.
+//works), logged as one line each. Reads never wait: the task reads until nothing is left, then
+//sleeps until console_received notifies it, so it costs nothing while nobody types. Bytes that
+//arrive between the last read and the wait leave the bit set, so the wait returns at once; the
+//CONSOLE_IDLE_MS timeout only covers a lost notification. Control characters show as '?'.
 static void console_task(void* parameters)
 {
 	char line[MESSAGE_MAX];
@@ -290,7 +302,8 @@ static void console_task(void* parameters)
 		uint32_t got = log_output_read(chunk, sizeof(chunk));
 		if(got == 0U)
 		{
-			rtos_delay_ms(CONSOLE_POLL_MS);
+			uint32_t bits;
+			(void)notify_task_wait(CONSOLE_IDLE_MS, &bits);
 			continue;
 		}
 		for(uint32_t i = 0; i < got; i++)
