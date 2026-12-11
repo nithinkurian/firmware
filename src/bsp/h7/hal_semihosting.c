@@ -8,13 +8,13 @@
  *       ARMv7-M ARM (DHCSR.C_DEBUGEN, BKPT); docs/guides/flashing_and_debugging.md.
  */
 #include "hal_semihosting.h"
+#include "cortexm7.h"
 #include <stdint.h>
 
 #define SYS_OPEN			0x01U	//args: name, mode, name length; returns a handle or -1
 #define SYS_WRITE			0x05U	//args: handle, buffer, length; returns the bytes NOT written
 #define OPEN_MODE_W			4U		//fopen "w"
-#define DHCSR				(*(volatile uint32_t *)0xE000EDF0U)	//debug halting control and status
-#define DHCSR_C_DEBUGEN		(1U << 0)	//set by an attached debugger
+#define DHCSR_C_DEBUGEN		(1U << 0)	//COREDEBUG->DHCSR: set by an attached debugger
 
 static int32_t console_handle = -1;
 
@@ -31,7 +31,7 @@ static driver_status_t semihosting_init_op(driver_t *drv, const void *config)
 {
 	(void)drv;
 	(void)config;
-	if((DHCSR & DHCSR_C_DEBUGEN) == 0U)
+	if((COREDEBUG->DHCSR & DHCSR_C_DEBUGEN) == 0U)
 	{
 		return DRIVER_ERR_HW;
 	}

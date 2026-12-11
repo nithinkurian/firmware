@@ -11,6 +11,7 @@
 #include "rtos.h"
 #include <stdint.h>
 #include "stm32h743xx.h"
+#include "ll_gpio.h"
 
 //A free word in DTCM, below the task stacks (they are carved down from the top of DTCM)
 #define DEMO_CODE_ADDRESS	0x20010000U
@@ -63,10 +64,18 @@ bool hal_demo_mco2_output(void)
 	WRITE_REG(RCC->CFGR,25,0x8,0xF);	//MCO2PRE = 8: divide by 8
 
 	//PC9 (CN8 pin 4) in alternate function 0 = MCO2, very high speed: 8 MHz with HSI, 50 MHz with PLL400
-	GPIOC_PERI_CLK_EN();
-	WRITE_REG(GPIOC->OSPEEDR,18,0x3,0x3);
-	WRITE_REG(GPIOC->MODER,18,0x2,0x3);
-	CLEAR_BITS(GPIOC->AFR[1],4,0xF);
+	GPIO_Handle_t mco2 = {
+		.pGPIOx = GPIOC,
+		.gpio_pin_config = {
+			.gpio_pin_number = 9,
+			.gpio_pin_mode = GPIO_MODE_ALTFN,
+			.gpio_pin_speed = GPIO_OP_SPEED_HIGH,
+			.gpio_pin_pupd_control = GPIO_PIN_NO_PUPD,
+			.gpio_pin_op_type = GPIO_OP_TYPE_PP,
+			.gpio_pin_alt_fun_mode = 0,	//MCO2
+		},
+	};
+	ll_gpio_init(&mco2);
 	return true;
 }
 

@@ -4,8 +4,10 @@
 /*
  * The STM32H743 device, written by hand from the reference manual (not ST's CMSIS header):
  * memory and peripheral base addresses, register layout structs (GPIO_RegDef_t, RCC_RegDef_t,
- * USART_RegDef_t...), peripheral pointers (GPIOA, RCC, USART3...), clock enable/disable and
- * reset macros, and IRQ numbers. Core (Cortex-M7) registers are in cortexm7.h.
+ * USART_RegDef_t, PWR, FLASH, the debug and trace units...), peripheral pointers (GPIOA, RCC,
+ * USART3...), clock enable/disable and reset macros, and IRQ numbers. Core (Cortex-M7) registers
+ * are in cortexm7.h. Every register address of the chip is defined here; bit meanings used by one
+ * file stay in that file.
  * Only what this firmware uses is complete; check a register against RM0433 before relying on
  * one that nothing uses yet.
  *
@@ -105,7 +107,22 @@
 #define GPIOJ_BASEADDR              (AHB4_PERIPH_BASEADDR +0x2400U)
 #define GPIOK_BASEADDR              (AHB4_PERIPH_BASEADDR +0x2800U)
 #define RCC_BASEADDR                (AHB4_PERIPH_BASEADDR +0x4400U)
+#define PWR_BASEADDR                (AHB4_PERIPH_BASEADDR +0x4800U)
 #define ADC3_BASEADDR               (AHB4_PERIPH_BASEADDR +0x6000U)
+
+/*
+ *  Base Address of Peripheral in AHB3 Bus 0x51000000U (flash interface, FMC, AXI interconnect)
+ */
+#define AXI_GPV_BASEADDR            (AHB3_PERIPH_BASEADDR + 0x0000U)
+#define FLASH_IF_BASEADDR           (0x52002000U)   //flash interface registers (FLASH_ACR...)
+#define FMC_BASEADDR                (0x52004000U)
+
+/*
+ *  Debug and trace components on the system bus (CPU view)
+ */
+#define DBGMCU_BASEADDR             (0x5C001000U)
+#define SWO_BASEADDR                (0x5C003000U)   //asynchronous trace output (the SWO pin)
+#define SWTF_BASEADDR               (0x5C004000U)   //trace funnel in front of the SWO unit
 
 
 /*********************Peripheral Register Definition Structure********************/
@@ -314,6 +331,71 @@ typedef struct
 
 } USART_RegDef_t;
 
+/*
+ *  PWR: power supply and core voltage scaling (only the registers up to D3CR)
+ */
+typedef struct
+{
+    __vol uint32_t CR1;           /* Address offset: 0x00        */
+    __vol uint32_t CSR1;          /* Address offset: 0x04        */
+    __vol uint32_t CR2;           /* Address offset: 0x08        */
+    __vol uint32_t CR3;           /* Address offset: 0x0C  supply configuration */
+    __vol uint32_t CPUCR;         /* Address offset: 0x10        */
+    __vol uint32_t RESERVED1;     /* Address offset: 0x14        */
+    __vol uint32_t D3CR;          /* Address offset: 0x18  voltage scaling (VOS) */
+} PWR_RegDef_t;
+
+/*
+ *  Flash interface: only ACR (read latency) is used
+ */
+typedef struct
+{
+    __vol uint32_t ACR;           /* Address offset: 0x00        */
+} FLASH_RegDef_t;
+
+/*
+ *  DBGMCU: device ID and the debug/trace clock enables
+ */
+typedef struct
+{
+    __vol uint32_t IDCODE;        /* Address offset: 0x00  revision (bits 31:16) and device ID */
+    __vol uint32_t CR;            /* Address offset: 0x04  TRACECLKEN, D1DBGCKEN, D3DBGCKEN... */
+} DBGMCU_RegDef_t;
+
+/*
+ *  SWO unit: pin protocol and prescaler of the SWO pin (a CoreSight unit, locked after reset)
+ */
+typedef struct
+{
+    __vol uint32_t RESERVED0[4];  /* Address offset: 0x000-0x00C */
+    __vol uint32_t CODR;          /* Address offset: 0x010  prescaler: pin rate = trace clock / (CODR + 1) */
+    __vol uint32_t RESERVED1[55]; /* Address offset: 0x014-0x0EC */
+    __vol uint32_t SPPR;          /* Address offset: 0x0F0  pin protocol: 1 Manchester, 2 NRZ (UART) */
+    __vol uint32_t RESERVED2[943];/* Address offset: 0x0F4-0xFAC */
+    __vol uint32_t LAR;           /* Address offset: 0xFB0  lock access (CORESIGHT_UNLOCK) */
+} SWO_RegDef_t;
+
+/*
+ *  SWTF: trace funnel, one enable bit per source (slave port 0 = Cortex-M7)
+ */
+typedef struct
+{
+    __vol uint32_t CTRL;          /* Address offset: 0x000       */
+    __vol uint32_t RESERVED0[1003];/* Address offset: 0x004-0xFAC */
+    __vol uint32_t LAR;           /* Address offset: 0xFB0  lock access (CORESIGHT_UNLOCK) */
+} SWTF_RegDef_t;
+
+_Static_assert(offsetof(RCC_RegDef_t, RSR) == 0xD0, "RCC layout");
+_Static_assert(offsetof(RCC_RegDef_t, C1_APB4LPENR) == 0x17C, "RCC layout");
+_Static_assert(offsetof(EXTI_RegDef_t, CPUPR1) == 0x88, "EXTI layout");
+_Static_assert(offsetof(SYSCFG_RegDef_t, UR17) == 0x344, "SYSCFG layout");
+_Static_assert(offsetof(USART_RegDef_t, PRESCALE) == 0x2C, "USART layout");
+_Static_assert(offsetof(PWR_RegDef_t, D3CR) == 0x18, "PWR layout");
+_Static_assert(offsetof(SWO_RegDef_t, CODR) == 0x010, "SWO layout");
+_Static_assert(offsetof(SWO_RegDef_t, SPPR) == 0x0F0, "SWO layout");
+_Static_assert(offsetof(SWO_RegDef_t, LAR) == 0xFB0, "SWO layout");
+_Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
+
 
 /*****************************Peripheral Definition*******************************/
 //Each peripheral as a pointer to its register struct: GPIOD->ODR, RCC->AHB4ENR...
@@ -330,6 +412,14 @@ typedef struct
 #define GPIOK                       ((GPIO_RegDef_t*)GPIOK_BASEADDR)
 
 #define RCC                         ((RCC_RegDef_t*)RCC_BASEADDR)
+#define PWR                         ((PWR_RegDef_t*)PWR_BASEADDR)
+#define FLASH_IF                    ((FLASH_RegDef_t*)FLASH_IF_BASEADDR)
+#define DBGMCU                      ((DBGMCU_RegDef_t*)DBGMCU_BASEADDR)
+#define SWO                         ((SWO_RegDef_t*)SWO_BASEADDR)
+#define SWTF                        ((SWTF_RegDef_t*)SWTF_BASEADDR)
+//Single registers SystemInit writes once (RM0433 FMC chapter BCR1; AXI interconnect TARG7 FN_MOD)
+#define FMC_BCR1                    (*(__vol uint32_t *)(FMC_BASEADDR + 0x000U))
+#define AXI_TARG7_FN_MOD            (*(__vol uint32_t *)(AXI_GPV_BASEADDR + 0x8108U))
 #define EXTI                        ((EXTI_RegDef_t*)EXTI_BASEADDR)
 #define SYSCFG                      ((SYSCFG_RegDef_t*)SYSCFG_BASEADDR)
 
@@ -347,142 +437,20 @@ typedef struct
 
 /**********************Clock Enable Macros for Peripherals************************/
 //Set the peripheral's RCC enable bit. A peripheral ignores register writes while its clock is off.
-
-/*
- *  Clock Enable Macros for GPIOx Peripherals
- */
-#define GPIOA_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,0)
-#define GPIOB_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,1)
-#define GPIOC_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,2)
-#define GPIOD_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,3)
-#define GPIOE_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,4)
-#define GPIOF_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,5)
-#define GPIOG_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,6)
-#define GPIOH_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,7)
-#define GPIOI_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,8)
-#define GPIOJ_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,9)
-#define GPIOK_PERI_CLK_EN()         SET_BIT(RCC->AHB4ENR,10)
-
-/*
- *  Clock Enable Macros for I2Cx Peripherals
- */
-
-/*
- *  Clock Enable Macros for SPIx Peripherals
- */
-
-/*
- *  Clock Enable Macros for USARTx Peripherals
- */
-#define USART1_PERI_CLK_EN()        SET_BIT(RCC->APB2ENR,4)
-#define USART2_PERI_CLK_EN()        SET_BIT(RCC->APB1LENR,17)
-#define USART3_PERI_CLK_EN()        SET_BIT(RCC->APB1LENR,18)
-#define UART4_PERI_CLK_EN()         SET_BIT(RCC->APB1LENR,19)
-#define UART5_PERI_CLK_EN()         SET_BIT(RCC->APB1LENR,20)
-#define USART6_PERI_CLK_EN()        SET_BIT(RCC->APB2ENR,5)
-#define UART7_PERI_CLK_EN()         SET_BIT(RCC->APB1LENR,30)
-#define UART8_PERI_CLK_EN()         SET_BIT(RCC->APB1LENR,31)
-
-/*
- *  Clock Enable Macros for SYSCFG Peripherals
- */
+//GPIO ports and USARTs are enabled by ll_gpio.c and ll_usart.c from the port index / a table.
 #define SYSCFG_PERI_CLK_EN()         SET_BIT(RCC->APB4ENR,1)
 
-/**********************Clock Disable Macros for Peripherals************************/
-
-/*
- *  Clock Disable Macros for GPIOx Peripherals
- */
-#define GPIOA_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,0)
-#define GPIOB_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,1)
-#define GPIOC_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,2)
-#define GPIOD_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,3)
-#define GPIOE_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,4)
-#define GPIOF_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,5)
-#define GPIOG_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,6)
-#define GPIOH_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,7)
-#define GPIOI_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,8)
-#define GPIOJ_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,9)
-#define GPIOK_PERI_CLK_DI()         CLEAR_BIT(RCC->AHB4ENR,10)
-
-/*
- *  Clock Disable Macros for I2Cx Peripherals
- */
-
-/*
- *  Clock Disable Macros for SPIx Peripherals
- */
-
-/*
- *  Clock Disable Macros for USARTx Peripherals
- */
-#define USART1_PERI_CLK_DI()        CLEAR_BIT(RCC->APB2ENR,4)
-#define USART2_PERI_CLK_DI()        CLEAR_BIT(RCC->APB1LENR,17)
-#define USART3_PERI_CLK_DI()        CLEAR_BIT(RCC->APB1LENR,18)
-#define UART4_PERI_CLK_DI()         CLEAR_BIT(RCC->APB1LENR,19)
-#define UART5_PERI_CLK_DI()         CLEAR_BIT(RCC->APB1LENR,20)
-#define USART6_PERI_CLK_DI()        CLEAR_BIT(RCC->APB2ENR,5)
-#define UART7_PERI_CLK_DI()         CLEAR_BIT(RCC->APB1LENR,30)
-#define UART8_PERI_CLK_DI()         CLEAR_BIT(RCC->APB1LENR,31)
-
-/*
- *  Clock Disable Macros for SYSCFG Peripherals
- */
-#define SYSCFG_PERI_CLK_DI()         CLEAR_BIT(RCC->APB4ENR,1)
-
-/**********************Reset Register Macros for Peripherals************************/
-//Pulse the peripheral's RCC reset bit (set, then clear): all its registers return to reset values.
-//The clock enable bit is in a different register and is left as it was.
-
-/*
- *  Reset Register Macros for GPIOx Peripherals
- */
-#define GPIOA_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,0,1,1); CLEAR_BITS(RCC->AHB4RSTR,0,1);} while(0)
-#define GPIOB_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,1,1,1); CLEAR_BITS(RCC->AHB4RSTR,1,1);} while(0)
-#define GPIOC_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,2,1,1); CLEAR_BITS(RCC->AHB4RSTR,2,1);} while(0)
-#define GPIOD_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,3,1,1); CLEAR_BITS(RCC->AHB4RSTR,3,1);} while(0)
-#define GPIOE_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,4,1,1); CLEAR_BITS(RCC->AHB4RSTR,4,1);} while(0)
-#define GPIOF_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,5,1,1); CLEAR_BITS(RCC->AHB4RSTR,5,1);} while(0)
-#define GPIOG_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,6,1,1); CLEAR_BITS(RCC->AHB4RSTR,6,1);} while(0)
-#define GPIOH_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,7,1,1); CLEAR_BITS(RCC->AHB4RSTR,7,1);} while(0)
-#define GPIOI_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,8,1,1); CLEAR_BITS(RCC->AHB4RSTR,8,1);} while(0)
-#define GPIOJ_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,9,1,1); CLEAR_BITS(RCC->AHB4RSTR,9,1);} while(0)
-#define GPIOK_REG_RESET()           do{ SET_BITS(RCC->AHB4RSTR,10,1,1); CLEAR_BITS(RCC->AHB4RSTR,10,1);} while(0)
-
-/*
- *  Reset Register Macros for USARTx Peripherals
- */
-#define USART1_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,4,1,1); CLEAR_BITS(RCC->APB2RSTR,4,1);} while(0)
-#define USART2_REG_RESET()          do{ SET_BITS(RCC->APB1LRSTR,17,1,1); CLEAR_BITS(RCC->APB1LRSTR,17,1);} while(0)
-#define USART3_REG_RESET()          do{ SET_BITS(RCC->APB1LRSTR,18,1,1); CLEAR_BITS(RCC->APB1LRSTR,18,1);} while(0)
-#define UART4_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,19,1,1); CLEAR_BITS(RCC->APB1LRSTR,19,1);} while(0)
-#define UART5_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,20,1,1); CLEAR_BITS(RCC->APB1LRSTR,20,1);} while(0)
-#define USART6_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,5,1,1); CLEAR_BITS(RCC->APB2RSTR,5,1);} while(0)
-#define UART7_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,30,1,1); CLEAR_BITS(RCC->APB1LRSTR,30,1);} while(0)
-#define UART8_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,31,1,1); CLEAR_BITS(RCC->APB1LRSTR,31,1);} while(0)
-
 /*******************************MISC MACROS*********************************/
-//Need to move to RCC headers
 #define HSI_CLK                 64000000U   //internal 64 MHz RC oscillator, the clock after reset
 //NVIC priority fields are 8 bits but only the top 4 exist: priority n is written as n << (8 - 4)
 #define NO_PR_BITS_IMPLEMENTED  4
 
 
 /*
- *  Returns port code from GPIOx base address: GPIOA 0 .. GPIOK 10, the value SYSCFG_EXTICR
- *  takes to route a pin of that port to its EXTI line. Unknown pointers give 0 (GPIOA).
+ *  Port index from a GPIOx pointer: GPIOA 0 .. GPIOK 10. The ports are 0x400 apart, and the index
+ *  is both the port's RCC_AHB4ENR/AHB4RSTR bit and the value SYSCFG_EXTICR takes for that port.
  */
-#define GPIO_BASEADDR_T0_CODE(x)   ((x == GPIOA)? 0 :\
-                                    (x == GPIOB)? 1 :\
-                                    (x == GPIOC)? 2 :\
-                                    (x == GPIOD)? 3 :\
-                                    (x == GPIOE)? 4 :\
-                                    (x == GPIOF)? 5 :\
-                                    (x == GPIOG)? 6 :\
-                                    (x == GPIOH)? 7 :\
-                                    (x == GPIOI)? 8 :\
-                                    (x == GPIOJ)? 9 :\
-                                    (x == GPIOK)? 10 :0 )
+#define GPIO_PORT_INDEX(x)          ((uint32_t)(((uint32_t)(x) - GPIOA_BASEADDR) / 0x400U))
 
 /*
  *  IRQ (Interrupt Request) Numbers: position in the vector table after the 16 Cortex-M system

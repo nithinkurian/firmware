@@ -50,7 +50,7 @@ All documents are listed in [docs/README.md](docs/README.md). The main ones:
 | newlib syscalls (`_write`, `_sbrk`) | `src/bsp/h7/startup/syscalls.c` |
 | Fault enable and handlers | `src/bsp/h7/hal_processor_faults.c` |
 | Driver lifecycle (init, start, read/write/ioctl, stop, deinit) | `src/services/driver.c`, `src/services/include/driver.h` |
-| Register-level GPIO and USART drivers | `src/bsp/h7/drivers/` |
+| Drivers and low-level register helpers | `src/bsp/h7/hal_*.c`, `src/bsp/h7/ll/` |
 | Logging, LEDs, serial port wrapper | `src/services/` |
 | HAL used by app, services and OS (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
 | Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/*.py`, `src/**/lib_*.py` |

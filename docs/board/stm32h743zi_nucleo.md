@@ -8,7 +8,7 @@ What the firmware uses on the board. Pin functions are in the board user manual 
 | LED LD1 (`YELLOW` role: heartbeat) | PB0 | `src/services/led.c` |
 | LED LD2 (`BLUE` role: message received) | PB7 | `src/services/led.c` |
 | LED LD3 (`RED` role: errors, fault code) | PB14 | `src/services/led.c` |
-| User button B1, falling-edge interrupt (EXTI line 13) | PC13 | `src/bsp/h7/hal_gpio.c` |
+| User button B1, falling-edge interrupt (EXTI line 13) | PC13 | `src/services/led.c` (pin table), `src/bsp/h7/hal_gpio.c` (interrupt) |
 | USART3 TX / RX, AF7, to the ST-LINK virtual COM port | PD8 / PD9 | `src/bsp/h7/hal_usart.c` |
 | MCO2 clock output (`DEMO=mco2`), AF0 | PC9 (CN8 pin 4) | `src/bsp/h7/hal_demo.c` |
 | SWD to the on-board ST-LINK | PA13 / PA14 | used by OpenOCD |
@@ -32,4 +32,4 @@ Sources on the chip and board:
 PLL1 for `pll400`: HSI 64 MHz / M 4 = 16 MHz, × N 50 = 800 MHz VCO, / P 2 = 400 MHz. USART3 takes its kernel clock from HSI in both cases, so the baud rate setting doesn't change with the bus clocks. Details and the required order (voltage, flash wait states, PLL, prescalers, switch) are in `src/bsp/h7/hal_clock.c`.
 
 ## EXTI
-The extended interrupt and event controller (EXTI) routes GPIO edges and other events to interrupts or wake-up events. Every event input can wake the CPU and raise an interrupt, an event, or both. The firmware uses line 13 for the user button: SYSCFG selects port C for that line, and `EXTI15_10_IRQHandler` in the GPIO driver logs the press at debug level.
+The extended interrupt and event controller (EXTI) routes GPIO edges and other events to interrupts or wake-up events. Every event input can wake the CPU and raise an interrupt, an event, or both. The firmware uses line 13 for the user button: SYSCFG selects port C for that line, and `EXTI15_10_IRQHandler` in the GPIO driver (`hal_gpio.c`) logs the press at debug level with the pin's name. The pins themselves are listed once, in the table in `led.c` that is the GPIO driver's config.

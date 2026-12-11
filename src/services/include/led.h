@@ -25,8 +25,9 @@ typedef enum
 	LED_COUNT	//number of LEDs, not an LED
 } led_t;
 
-//Initializes and starts the GPIO driver: LED pins (all off) and the user button. Call once at
-//startup; LED calls before it do nothing. false if the driver failed.
+//Initializes and starts the GPIO driver with the board pin table in led.c: LED pins (all off) and
+//the user button (presses are logged at debug level). Call once at startup; LED calls before it
+//do nothing. false if the driver failed.
 bool led_init(void);
 //Switch one LED; values outside led_t are ignored. Safe from tasks, main() and fault handlers.
 void turn_on_led(led_t led);

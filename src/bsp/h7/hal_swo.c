@@ -14,51 +14,30 @@
  */
 #include "hal_swo.h"
 #include "stm32h743xx.h"
-#include "stm32h743xx_gpio_driver.h"
+#include "ll_gpio.h"
 #include <stdbool.h>
 
 extern uint32_t SystemCoreClock;
 
-#define REG(address)		(*(volatile uint32_t *)(address))
-#define CORESIGHT_UNLOCK	0xC5ACCE55U		//written to a CoreSight unit's LAR to allow register writes
-
-//DBGMCU: debug clocks of the D1 and D3 domains and the trace clock
-#define DBGMCU_CR			REG(0x5C001004U)
-#define DBGMCU_CR_TRACECLKEN	(1U << 20)
-#define DBGMCU_CR_D1DBGCKEN		(1U << 21)
-#define DBGMCU_CR_D3DBGCKEN		(1U << 22)
-
-//SWO unit (asynchronous trace output)
-#define SWO_CODR			REG(0x5C003010U)	//prescaler: pin rate = trace clock / (CODR + 1)
-#define SWO_SPPR			REG(0x5C0030F0U)	//pin protocol
-#define SWO_LAR				REG(0x5C003FB0U)
-#define SWO_SPPR_NRZ		2U					//UART encoding (1 = Manchester)
-
-//SWTF: funnel between the trace sources and the SWO unit
-#define SWTF_CTRL			REG(0x5C004000U)
-#define SWTF_LAR			REG(0x5C004FB0U)
-#define SWTF_CTRL_ENS0		(1U << 0)			//slave port 0: the Cortex-M7
-
-//Core debug and ITM (Cortex-M private peripheral bus)
-#define DEMCR				REG(0xE000EDFCU)
-#define DEMCR_TRCENA		(1U << 24)			//powers the ITM, DWT and trace units
-#define ITM_STIM0			REG(0xE0000000U)	//read: bit 0 = ready for another write
-#define ITM_TER				REG(0xE0000E00U)	//one enable bit per stimulus port
-#define ITM_TPR				REG(0xE0000E40U)	//0: unprivileged code may write the ports too
-#define ITM_TCR				REG(0xE0000E80U)
-#define ITM_LAR				REG(0xE0000FB0U)
-#define ITM_TCR_ITMENA		(1U << 0)
-#define ITM_TCR_SYNCENA		(1U << 2)			//sync packets, so the decoder can find packet starts
-#define ITM_TCR_TRACEBUSID	(1U << 16)			//trace source ID 1 for the funnel
+//Bits of the registers in stm32h743xx.h / cortexm7.h that only this driver uses
+#define DBGMCU_CR_TRACECLKEN	(1U << 20)			//trace clock
+#define DBGMCU_CR_D1DBGCKEN		(1U << 21)			//debug clock of the D1 domain
+#define DBGMCU_CR_D3DBGCKEN		(1U << 22)			//debug clock of the D3 domain
+#define SWO_SPPR_NRZ			2U					//UART encoding (1 = Manchester)
+#define SWTF_CTRL_ENS0			(1U << 0)			//slave port 0: the Cortex-M7
+#define DEMCR_TRCENA			(1U << 24)			//powers the ITM, DWT and trace units
+#define ITM_TCR_ITMENA			(1U << 0)
+#define ITM_TCR_SYNCENA			(1U << 2)			//sync packets, so the decoder can find packet starts
+#define ITM_TCR_TRACEBUSID		(1U << 16)			//trace source ID 1 for the funnel
 
 #define SWO_PIN				3U					//PB3, AF0 = TRACESWO
-#define READY_WAIT_LOOPS	100000U				//~1 ms at 400 MHz; a byte takes 5 us at 2 MHz
+#define READY_WAIT_LOOPS	100000U				//~1 ms at 400 MHz; a character takes 10 us at 2 MHz
 
 static uint32_t swo_baud;
 
 static bool itm_port0_enabled(void)
 {
-	return (ITM_TCR & ITM_TCR_ITMENA) && (ITM_TER & 1U);
+	return (ITM->TCR & ITM_TCR_ITMENA) && (ITM->TER & 1U);
 }
 
 //false if the ITM didn't become ready in time (trace switched off, or the trace clock stopped)
@@ -66,25 +45,12 @@ static bool wait_ready(void)
 {
 	for(uint32_t i = 0; i < READY_WAIT_LOOPS; i++)
 	{
-		if(ITM_STIM0 & 1U)
+		if(ITM->STIM[0] & 1U)
 		{
 			return true;
 		}
 	}
 	return false;
-}
-
-static uint32_t irq_save(void)
-{
-	uint32_t primask;
-	__asm volatile ("MRS %0, PRIMASK" : "=r"(primask));
-	__asm volatile ("cpsid i" : : : "memory");
-	return primask;
-}
-
-static void irq_restore(uint32_t primask)
-{
-	__asm volatile ("MSR PRIMASK, %0" : : "r"(primask) : "memory");
 }
 
 static void swo_pin(uint8_t mode)
@@ -96,8 +62,8 @@ static void swo_pin(uint8_t mode)
 	gpio_handle.gpio_pin_config.gpio_pin_speed = GPIO_OP_SPEED_HIGH;
 	gpio_handle.gpio_pin_config.gpio_pin_op_type = GPIO_OP_TYPE_PP;
 	gpio_handle.gpio_pin_config.gpio_pin_pupd_control = GPIO_PIN_NO_PUPD;
-	gpio_handle.gpio_pin_config.gpio_pin_alt_fun_mode = GPIO_ALT_FN_0;
-	gpio_init(&gpio_handle);
+	gpio_handle.gpio_pin_config.gpio_pin_alt_fun_mode = 0;	//TRACESWO
+	ll_gpio_init(&gpio_handle);
 }
 
 static driver_status_t swo_init_op(driver_t *drv, const void *config)
@@ -112,28 +78,28 @@ static driver_status_t swo_init_op(driver_t *drv, const void *config)
 	}
 	swo_baud = baud;
 
-	DBGMCU_CR |= DBGMCU_CR_TRACECLKEN | DBGMCU_CR_D1DBGCKEN | DBGMCU_CR_D3DBGCKEN;
+	DBGMCU->CR |= DBGMCU_CR_TRACECLKEN | DBGMCU_CR_D1DBGCKEN | DBGMCU_CR_D3DBGCKEN;
 	swo_pin(GPIO_MODE_ALTFN);
 
-	SWO_LAR = CORESIGHT_UNLOCK;
-	SWO_CODR = (SystemCoreClock / baud) - 1U;
-	SWO_SPPR = SWO_SPPR_NRZ;
+	SWO->LAR = CORESIGHT_UNLOCK;
+	SWO->CODR = (SystemCoreClock / baud) - 1U;
+	SWO->SPPR = SWO_SPPR_NRZ;
 
-	SWTF_LAR = CORESIGHT_UNLOCK;
-	SWTF_CTRL |= SWTF_CTRL_ENS0;
+	SWTF->LAR = CORESIGHT_UNLOCK;
+	SWTF->CTRL |= SWTF_CTRL_ENS0;
 
-	DEMCR |= DEMCR_TRCENA;
-	ITM_LAR = CORESIGHT_UNLOCK;
-	ITM_TCR = ITM_TCR_TRACEBUSID | ITM_TCR_SYNCENA | ITM_TCR_ITMENA;
-	ITM_TPR = 0U;
-	ITM_TER = 0U;	//port 0 comes on with start
+	COREDEBUG->DEMCR |= DEMCR_TRCENA;
+	ITM->LAR = CORESIGHT_UNLOCK;
+	ITM->TCR = ITM_TCR_TRACEBUSID | ITM_TCR_SYNCENA | ITM_TCR_ITMENA;
+	ITM->TPR = 0U;	//unprivileged code may write the ports too
+	ITM->TER = 0U;	//port 0 comes on with start
 	return DRIVER_OK;
 }
 
 static driver_status_t swo_start_op(driver_t *drv)
 {
 	(void)drv;
-	ITM_TER |= 1U;
+	ITM->TER |= 1U;
 	return DRIVER_OK;
 }
 
@@ -153,7 +119,7 @@ static driver_status_t swo_write_op(driver_t *drv, const void *buffer, uint32_t 
 			status = DRIVER_ERR_TIMEOUT;
 			break;
 		}
-		*(volatile uint8_t *)&ITM_STIM0 = bytes[sent++];
+		*(volatile uint8_t *)&ITM->STIM[0] = bytes[sent++];	//byte write: a 1-byte packet
 	}
 	irq_restore(primask);
 	*done = sent;
@@ -184,7 +150,7 @@ static driver_status_t swo_stop_op(driver_t *drv)
 {
 	(void)drv;
 	(void)wait_ready();
-	ITM_TER &= ~1U;
+	ITM->TER &= ~1U;
 	return DRIVER_OK;
 }
 
@@ -192,7 +158,7 @@ static driver_status_t swo_stop_op(driver_t *drv)
 static driver_status_t swo_deinit_op(driver_t *drv)
 {
 	(void)drv;
-	ITM_TCR &= ~ITM_TCR_ITMENA;
+	ITM->TCR &= ~ITM_TCR_ITMENA;
 	swo_pin(GPIO_MODE_ANALOG);
 	return DRIVER_OK;
 }

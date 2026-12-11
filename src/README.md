@@ -21,9 +21,9 @@ src/
   bsp/
     include/hal_*.h hardware API used by app/, services/ and os/ (CPU, GPIO, UART, semihosting, SWO, clock, board, demo)
     h7/             STM32H743 Nucleo-144
-      hal_*.c       the HAL for this board
-      drivers/      register-level GPIO and USART drivers; register headers in drivers/include
-                    (semihosting and SWO are small enough to live in their hal_*.c)
+      hal_*.c       the HAL for this board, including its drivers (driver.h lifecycle)
+      ll/           low-level register helpers (GPIO/EXTI, USART, NVIC): no state, no lifecycle
+      include/      register definitions: stm32h743xx.h (the chip), cortexm7.h (the core)
       startup/      vector table and Reset_Handler, newlib syscalls, linker script
       gdb/          flash/debug templates, turned into build/scons/<target>/*.gdb by the build
     pc/             the same HAL for the PC: prints instead of LEDs, stdout instead of the UART,

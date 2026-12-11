@@ -12,7 +12,7 @@ Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and 
 ```
 `rx 1004/2048 (49%)` means the rx task has needed at most 1004 bytes of its 2048-byte stack so far. Every stack is filled with a known pattern when the task is created, and the report counts how much of the pattern has been overwritten. A task above 75% gets a warning line naming it, and its stack should be made bigger. The PC build prints `stack : not measured on pthread` (host threads have no painted stack). The numbers above are an illustration; read the real ones from the board.
 
-Levels: info says what happened, a few lines every 5 s. Debug adds the detail behind it: tasks starting, the timer sending, every notification and blink, EXTI interrupts, and LED changes on the PC. Debug lines are shown by default; `./build.sh LOG=inf` hides them.
+Levels: info says what happened, a few lines every 5 s. Debug adds the detail behind it: tasks starting, the timer sending, every notification and blink, button presses (`gpio : BUTTON edge`), and LED changes on the PC (`gpio : YELLOW on`). Debug lines are shown by default; `./build.sh LOG=inf` hides them.
 
 Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. The boot lines are white on yellow, so a restart stands out when scrolling back. `COLOUR=0` turns colours off.
 

@@ -389,7 +389,7 @@ uint32_t vectors[] __attribute__ ((section (".isr-vector"))) = {
 #define RCC_CR_HSION_Msk                       (0x1UL << RCC_CR_HSION_Pos)     /*!< 0x00000001 */
 #define RCC_CR_HSION                           RCC_CR_HSION_Msk                /*!< Internal High Speed clock enable */
 
-//Adapted from ST's system_stm32h7xx.c, with register addresses written out instead of CMSIS names.
+//Adapted from ST's system_stm32h7xx.c, with this project's register names (stm32h743xx.h, cortexm7.h).
 //Runs before .data/.bss exist, so it only touches registers. In order:
 //  1. FPU on (CPACR, CP10/CP11 full access); without it the first float instruction is a UsageFault (NOCP)
 //  2. flash wait states up to 7, safe for any clock, before anything changes the clock
@@ -406,18 +406,15 @@ void SystemInit (void)
   /* FPU settings ------------------------------------------------------------*/
   //#if (__FPU_PRESENT == 1) && (__FPU_USED == 1)
     
-    *((volatile uint32_t*)0xE000ED88UL) |= ((3UL << (10*2))|(3UL << (11*2)));  /* set CP10 and CP11 Full Access */
-    //SCB->CPACR |= ((3UL << (10*2))|(3UL << (11*2)));  /* set CP10 and CP11 Full Access */
+    CPACR |= ((3UL << (10*2))|(3UL << (11*2)));  /* set CP10 and CP11 Full Access */
   //#endif
   /* Reset the RCC clock configuration to the default reset state ------------*/
 
    /* Increasing the CPU frequeny */
-  if(FLASH_LATENCY_DEFAULT  > (*((volatile uint32_t*)0x52002000UL) & FLASH_ACR_LATENCY))
-  //if(FLASH_LATENCY_DEFAULT  > (READ_BIT((FLASH->ACR), FLASH_ACR_LATENCY)))
+  if(FLASH_LATENCY_DEFAULT  > (FLASH_IF->ACR & FLASH_ACR_LATENCY))
   {
     /* Program the new number of wait states to the LATENCY bits in the FLASH_ACR register */
-    *((volatile uint32_t*)0x52002000UL) = (*((volatile uint32_t*)0x52002000UL) & (~(FLASH_ACR_LATENCY))) | (FLASH_LATENCY_DEFAULT);
-    //MODIFY_REG(FLASH->ACR, FLASH_ACR_LATENCY, (uint32_t)(FLASH_LATENCY_DEFAULT));
+    FLASH_IF->ACR = (FLASH_IF->ACR & (~(FLASH_ACR_LATENCY))) | (FLASH_LATENCY_DEFAULT);
   }
 
   /* Set HSION bit */
@@ -430,12 +427,10 @@ void SystemInit (void)
   RCC->CR &= 0xEAF6ED7FU;
 
    /* Decreasing the number of wait states because of lower CPU frequency */
-  if(FLASH_LATENCY_DEFAULT  < (*((volatile uint32_t*)0x52002000UL) & FLASH_ACR_LATENCY))
-  //if(FLASH_LATENCY_DEFAULT  < (READ_BIT((FLASH->ACR), FLASH_ACR_LATENCY)))
+  if(FLASH_LATENCY_DEFAULT  < (FLASH_IF->ACR & FLASH_ACR_LATENCY))
   {
-    *((volatile uint32_t*)0x52002000UL) = (*((volatile uint32_t*)0x52002000UL) & (~(FLASH_ACR_LATENCY))) | (FLASH_LATENCY_DEFAULT);
     /* Program the new number of wait states to the LATENCY bits in the FLASH_ACR register */
-    //MODIFY_REG(FLASH->ACR, FLASH_ACR_LATENCY, (uint32_t)(FLASH_LATENCY_DEFAULT));
+    FLASH_IF->ACR = (FLASH_IF->ACR & (~(FLASH_ACR_LATENCY))) | (FLASH_LATENCY_DEFAULT);
   }
 
 // #if defined(D3_SRAM_BASE)
@@ -486,12 +481,11 @@ void SystemInit (void)
 
 //#if (STM32H7_DEV_ID == 0x450UL)
   /* dual core CM7 or single core line */
-  if((*((volatile uint32_t*)0x5C001000UL) & 0xFFFF0000U) < 0x20000000U)
-  //if((DBGMCU->IDCODE & 0xFFFF0000U) < 0x20000000U)
+  if((DBGMCU->IDCODE & 0xFFFF0000U) < 0x20000000U)
   {
     /* if stm32h7 revY*/
     /* Change  the switch matrix read issuing capability to 1 for the AXI SRAM target (Target 7) */
-    *((volatile uint32_t*)0x51008108) = 0x000000001U;
+    AXI_TARG7_FN_MOD = 0x000000001U;
   }
 //#endif
 
@@ -522,8 +516,7 @@ void SystemInit (void)
    * This, prevents CPU speculation access on this bank which blocks the use of FMC during
    * 24us. During this time the others FMC master (such as LTDC) cannot use it!
    */
-  *((volatile uint32_t*)0x52004000) =  0x000030D2;
-  //FMC_Bank1_R->BTCR[0] = 0x000030D2;
+  FMC_BCR1 =  0x000030D2;
 
   /* Configure the Vector Table location -------------------------------------*/
 // #if defined(USER_VECT_TAB_ADDRESS)

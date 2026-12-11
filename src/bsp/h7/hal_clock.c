@@ -27,11 +27,8 @@
 
 extern uint32_t SystemCoreClock;
 
-//Registers stm32h743xx.h doesn't define (RM0433 PWR, FLASH and RCC chapters)
+//Bits of the PWR, FLASH and RCC registers (stm32h743xx.h) used only here
 //PWR: power supply and core voltage
-#define PWR_CR3				(*(volatile uint32_t *)0x5802480CU)	//supply configuration
-#define PWR_CSR1			(*(volatile uint32_t *)0x58024804U)	//status
-#define PWR_D3CR			(*(volatile uint32_t *)0x58024818U)	//voltage scaling (VOS)
 #define PWR_CR3_BYPASS		(1U << 0)	//LDO bypassed (external core supply)
 #define PWR_CR3_LDOEN		(1U << 1)	//core supplied by the internal LDO
 #define PWR_CR3_SCUEN		(1U << 2)	//supply configuration update enable
@@ -40,8 +37,7 @@ extern uint32_t SystemCoreClock;
 #define PWR_D3CR_VOS_Pos	14U
 #define PWR_D3CR_VOS1		3U			//VOS field value for scale 1 (highest voltage)
 
-//FLASH: read latency, which must match the AXI clock and the voltage scale
-#define FLASH_ACR			(*(volatile uint32_t *)0x52002000U)
+//FLASH_ACR: read latency, which must match the AXI clock and the voltage scale
 #define FLASH_ACR_LATENCY_Pos		0U	//wait states, 3 bits
 #define FLASH_ACR_WRHIGHFREQ_Pos	4U	//programming delay, 2 bits
 
@@ -64,17 +60,17 @@ static void usart_clock_from_hsi(void)
 static void switch_to_pll400(void)
 {
 	//Supply: LDO (the Nucleo-H743ZI has no SMPS). CR3 can be written once after power-up.
-	PWR_CR3 = (PWR_CR3 & ~(PWR_CR3_SCUEN | PWR_CR3_BYPASS)) | PWR_CR3_LDOEN;
-	while(!(PWR_CSR1 & PWR_CSR1_ACTVOSRDY));
+	PWR->CR3 = (PWR->CR3 & ~(PWR_CR3_SCUEN | PWR_CR3_BYPASS)) | PWR_CR3_LDOEN;
+	while(!(PWR->CSR1 & PWR_CSR1_ACTVOSRDY));
 
 	//Core voltage scale 1, needed above 300 MHz (VOS2) on the CPU
-	PWR_D3CR = (PWR_D3CR & ~(3U << PWR_D3CR_VOS_Pos)) | (PWR_D3CR_VOS1 << PWR_D3CR_VOS_Pos);
-	while(!(PWR_D3CR & PWR_D3CR_VOSRDY));
+	PWR->D3CR = (PWR->D3CR & ~(3U << PWR_D3CR_VOS_Pos)) | (PWR_D3CR_VOS1 << PWR_D3CR_VOS_Pos);
+	while(!(PWR->D3CR & PWR_D3CR_VOSRDY));
 
 	//Flash at AXI 200 MHz in VOS1: 2 wait states, WRHIGHFREQ 2 (185-225 MHz).
 	//Read back: the new latency must be in effect before the clock goes up.
-	FLASH_ACR = (FLASH_ACR & ~0x3FU) | (2U << FLASH_ACR_WRHIGHFREQ_Pos) | (2U << FLASH_ACR_LATENCY_Pos);
-	while((FLASH_ACR & 0x3FU) != ((2U << FLASH_ACR_WRHIGHFREQ_Pos) | 2U));
+	FLASH_IF->ACR = (FLASH_IF->ACR & ~0x3FU) | (2U << FLASH_ACR_WRHIGHFREQ_Pos) | (2U << FLASH_ACR_LATENCY_Pos);
+	while((FLASH_IF->ACR & 0x3FU) != ((2U << FLASH_ACR_WRHIGHFREQ_Pos) | 2U));
 
 	//PLL1 from HSI: PLLSRC = 0 (HSI), DIVM1 = 4
 	RCC->PLLCKSELR = (RCC->PLLCKSELR & ~((0x3FU << 4) | 0x3U)) | (4U << 4);

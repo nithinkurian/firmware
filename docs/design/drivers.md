@@ -8,11 +8,17 @@ app/, services/        driver_init(&hal_usart_console, &config), driver_write(..
                               |
 services/driver.c      checks the state, calls the driver's operation, moves to the next state
                               |  driver_ops_t
-bsp/<board>/hal_*.c    the operations: hardware work only (h7: registers; pc: stdout, logging)
+bsp/<board>/hal_*.c    the drivers: one instance each, its state, its operations (pc: stdout, logging)
                               |
-bsp/h7/drivers/        register-level GPIO and USART code
+bsp/h7/ll/             low-level register helpers: ll_gpio, ll_usart, ll_nvic; no state, no lifecycle
+                              |
+bsp/h7/include/        register definitions: stm32h743xx.h (the chip), cortexm7.h (the core), reg_bits.h
 ```
 The interface is `src/services/include/driver.h`. Each HAL header (`hal_usart.h`, `hal_semihosting.h`, `hal_swo.h`, `hal_gpio.h`) declares its driver instance, its config struct and its ioctl requests.
+
+The lifecycle belongs to a device: something that is set up once, runs, stops and is torn down, like "the console UART" or "the board's pins". The helpers in `ll/` are below that level. `ll_gpio_init()` configures one pin and `ll_usart_init()` one USART, and neither remembers anything, like ST's LL library. Giving them states of their own would only repeat what the driver above them already tracks. Only a few peripherals have an `ll_` file: the ones more than one driver uses (GPIO pins for the UART, SWO, the pin driver and MCO2; the NVIC) or whose setup is long (USART frame format). A driver that is the only user of a few registers writes them itself (SWO, semihosting, the clock in `hal_clock.c`).
+
+Register addresses and layouts are only in `include/`; each struct's offsets are checked by `_Static_assert` against the manual, so a wrong reserved gap fails the build. Bit meanings that one file uses are defined in that file, next to the code that needs them.
 
 ## States
 ```text
@@ -44,7 +50,7 @@ A call in the wrong state returns `DRIVER_ERR_STATE` and never reaches the drive
 Any entry may be `NULL`. read, write and ioctl then return `DRIVER_ERR_UNSUPPORTED`; init, start, stop and deinit just change the state. The PC GPIO driver has no operations at all: driver.c tracks its state, and the pin functions check it, so they behave as on the board.
 
 ### Why ioctl, and its cost
-`ioctl` is for controls not every driver has: flushing an output, reading a baud rate, later a pin's interrupt edge. A shared ops table can't name every such call, so they go through one entry with a request number and a `void *arg`. The price is type safety: the compiler can't check that `arg` points to what the request expects, so each request documents its argument type next to its number. Calls that are used often and have a clear type stay as normal functions: the GPIO pin functions (`hal_gpio_set_pin`, ...) are typed and cheaper than going through write or ioctl.
+`ioctl` is for controls not every driver has: flushing an output, reading a baud rate, later a pin's interrupt edge. A shared ops table can't name every such call, so they go through one entry with a request number and a `void *arg`. The price is type safety: the compiler can't check that `arg` points to what the request expects, so each request documents its argument type next to its number. Calls that are used often and have a clear type stay as normal functions: the GPIO pin functions (`hal_gpio_set`, ...) are typed and cheaper than going through write or ioctl.
 
 ## Status codes
 | Code | Meaning |
@@ -63,6 +69,17 @@ Any entry may be `NULL`. read, write and ioctl then return `DRIVER_ERR_UNSUPPORT
 init, start, stop and deinit are for startup and shutdown code, one thread at a time: they change the state without a lock. read, write and ioctl only read the state, so they can be called from any task or handler, as far as the driver allows. The three output drivers allow it everywhere, including fault handlers, which is how fault dumps get out.
 
 ## The drivers
+Which operations each one has, and why the others are missing:
+
+| Driver | init | start | read | write | ioctl | stop | deinit |
+|---|---|---|---|---|---|---|---|
+| `hal_usart_console` | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD | yes | yes |
+| `hal_semihosting` | yes | nothing to do | no: output only | yes | FLUSH | nothing to do | nothing to undo |
+| `hal_swo` | yes | yes | no: SWO is output only | yes | FLUSH, GET_BAUD | yes | yes |
+| `hal_gpio` | yes | yes | no: pins have typed functions | no: same | none yet | yes | yes |
+
+GPIO has no `read` or `write` because those move a stream of bytes (a buffer and a length), and a pin is one bit. `hal_gpio_set(index)`, `hal_gpio_clear(index)` and `hal_gpio_read(index)` say what they do and can't be handed the wrong buffer.
+
 ### Console UART: `hal_usart_console` (`hal_usart.h`)
 | | h7 (`bsp/h7/hal_usart.c`) | pc (`bsp/pc/hal_usart.c`) |
 |---|---|---|
@@ -109,19 +126,22 @@ Not yet tested on the board; the prescaler assumes the trace clock is the CPU cl
 
 The build only links the driver that is used: the others' code is in the library, but nothing references it.
 
-### Board pins: `hal_gpio` (`hal_gpio.h`)
+### GPIO pins: `hal_gpio` (`hal_gpio.h`)
 | | h7 (`bsp/h7/hal_gpio.c`) | pc (`bsp/pc/hal_gpio.c`) |
 |---|---|---|
-| init | LEDs PB0, PB7, PB14 as outputs (off before they become outputs), button PC13 on EXTI line 13, falling edge | none |
-| start | EXTI15_10 IRQ on | none |
-| stop | IRQ off, LEDs off | none |
-| deinit | those pins back to analog, EXTI line 13 masked; only these pins, not the whole port | none |
+| config | `hal_gpio_config_t`: a table of `hal_gpio_pin_t` (name, port, pin, mode, pull), up to 16 pins; required. Refused: bad port, pin, mode or pull, or two interrupt pins on one EXTI line. | same checks (`hal_gpio_config_valid`, shared in the header) |
+| init | each pin as the table says; outputs low before they become outputs; interrupt pins on their EXTI line | keeps the table, for the names |
+| start | the EXTI interrupts of the interrupt pins on | none |
+| stop | those interrupts off, outputs low | none |
+| deinit | the table's pins back to analog, their EXTI lines masked; only these pins, not the whole port | forgets the table |
 
-Started by `led_init()` (`services/led.c`). `hal_gpio_set_pin`, `hal_gpio_clear_pin` and `hal_gpio_pin_read` do nothing (read false) unless the driver is running.
+The EXTI interrupt handlers are here too: they clear each pending line and log the pin's name at debug level (`gpio : BUTTON edge (EXTI line 13)`). On the PC, `hal_gpio_set` and `hal_gpio_clear` log `gpio : YELLOW on` and `off`.
+
+Started by `led_init()` (`services/led.c`), whose table is the only place the board's LED and button pins are written down. The LEDs sit at their `led_t` index, so `turn_on_led(RED)` is `hal_gpio_set(RED)`; the user button comes after them. The pin functions do nothing (read false) unless the driver is running, and for an index outside the table or a pin of the wrong kind (`hal_gpio_set` on an input).
 
 ## Adding a driver
 1. In the HAL header: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.
-2. In each board's `hal_*.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply.
+2. In each board's `hal_*.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply. On h7, use the `ll_` helpers for pins and interrupts, and add any new register addresses to `include/stm32h743xx.h` or `include/cortexm7.h` with an offset check, not to the driver.
 3. The user calls `driver_init` and `driver_start` once at startup and checks both results.
 4. Add the file to `src/bsp/<board>/lib_bsp_<board>.py` for every board.
 5. Add its fake to `test/test_driver.c` only if it adds rules to the lifecycle. The lifecycle itself is tested there, on the PC, with a fake driver.

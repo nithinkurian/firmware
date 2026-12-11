@@ -1,7 +1,7 @@
 /*
  * hal_usart.h for the board: console output on USART3 (ST-LINK virtual COM port), interrupt driven:
  *
- *   usart_write() --copy whole buffer--> tx_ring --USART3_IRQHandler, 1 byte per TXE--> TDR
+ *   usart_write_op() --copy whole buffer--> tx_ring --USART3_IRQHandler, 1 byte per TXE--> TDR
  *
  * The functions here are the driver operations of hal_usart_console; driver.c calls them only in
  * the right state (write only while RUNNING), so they don't check it again.
@@ -10,7 +10,8 @@
  * different tasks never mix, and tasks don't spend ~87 us per byte waiting for the UART.
  * When interrupts can't run (handler mode, PRIMASK or BASEPRI set: fault handlers, PendSV, critical
  * sections) the ring is drained and the buffer sent by polling instead, so faults still print.
- * The register-level setup (baud rate, frame format, NVIC) is in stm32h743xx_usart_driver.c.
+ * Register access goes through ll/: ll_usart (setup and the per-byte steps), ll_gpio (pins),
+ * ll_nvic (the interrupt).
  *
  * Docs: docs/design/drivers.md; src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
  *       "Where output goes"; RM0433 USART chapter (ISR.TXE, CR1.TXEIE, TDR); UM1974 "USART
@@ -18,10 +19,10 @@
  */
 
 #include "hal_usart.h"
-#include "hal_gpio.h"
 #include "stm32h743xx.h"
-#include "stm32h743xx_gpio_driver.h"
-#include "stm32h743xx_usart_driver.h"
+#include "ll_gpio.h"
+#include "ll_nvic.h"
+#include "ll_usart.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
@@ -29,10 +30,7 @@
 #define TX_RING_SIZE		1024U	//power of two
 #define USART3_IRQ_PRIORITY	NVIC_IRQ_PRIORITY14	//above SysTick/PendSV (15) of the custom RTOS
 
-#define USART_ISR_TXE		(1U << 7)	//TXE (TXFNF with FIFO enabled)
-#define USART_CR1_TXEIE		(1U << 7)	//interrupt while TXE is set
-
-USART_Handle_t usart3_handle;
+static USART_Handle_t usart3_handle;
 
 static uint8_t tx_ring[TX_RING_SIZE];
 static volatile uint32_t tx_head;	//next free slot, written by usart_write_op
@@ -44,22 +42,6 @@ static volatile uint32_t tx_tail;	//next byte to send, written by the IRQ or the
 static uint32_t tx_ring_used(void)
 {
     return (tx_head - tx_tail) & (TX_RING_SIZE - 1U);
-}
-
-//Interrupts off, returning the old PRIMASK. Unlike disable_interrupt() it doesn't touch the
-//critical section count, so it is safe in handlers and inside a critical section.
-static uint32_t irq_save(void)
-{
-    uint32_t primask;
-    __asm volatile ("MRS %0, PRIMASK" : "=r"(primask));
-    __asm volatile ("cpsid i" : : : "memory");
-    return primask;
-}
-
-//Puts back the PRIMASK irq_save() returned: interrupts come back on only if they were on before
-static void irq_restore(uint32_t primask)
-{
-    __asm volatile ("MSR PRIMASK, %0" : : "r"(primask) : "memory");
 }
 
 //True in thread mode with interrupts unmasked, i.e. when USART3_IRQHandler can drain the ring
@@ -75,10 +57,10 @@ static bool tx_interrupt_usable(void)
 //Waits until the transmit register is empty, then writes one byte (no interrupt needed)
 static void send_byte_polled(uint8_t byte)
 {
-    while(!(USART3->ISR & USART_ISR_TXE))
+    while(!ll_usart_tx_empty(USART3))
     {
     }
-    USART3->TDR = byte;
+    ll_usart_write_tdr(USART3, byte);
 }
 
 //USART3 on PD8 (TX) / PD9 (RX), AF7: the ST-LINK virtual COM port on the Nucleo-144.
@@ -107,7 +89,7 @@ static driver_status_t usart_init_op(driver_t *drv, const void *config)
     usart3_handle.usart_config.usart_word_length = USART_8_BIT_DATA;
     usart3_handle.usart_config.usart_stop_bit_count = USART_1_STOP_BIT;
     usart3_handle.usart_config.usart_hw_flow_control = USART_HW_FLOW_CTRL_NONE;
-    usart_init(&usart3_handle);
+    ll_usart_init(&usart3_handle);
 
     GPIO_Handle_t gpio_handle;
     gpio_handle.pGPIOx = GPIOD;
@@ -117,21 +99,21 @@ static driver_status_t usart_init_op(driver_t *drv, const void *config)
     gpio_handle.gpio_pin_config.gpio_pin_pupd_control = GPIO_PIN_PU;
     gpio_handle.gpio_pin_config.gpio_pin_speed = GPIO_OP_SPEED_HIGH;
     gpio_handle.gpio_pin_config.gpio_pin_op_type = GPIO_OP_TYPE_PP;
-    gpio_handle.gpio_pin_config.gpio_pin_alt_fun_mode = GPIO_ALT_FN_7;
+    gpio_handle.gpio_pin_config.gpio_pin_alt_fun_mode = 7;	//USART3
 
     gpio_handle.gpio_pin_config.gpio_pin_number = 8;
-    gpio_init(&gpio_handle);
+    ll_gpio_init(&gpio_handle);
     gpio_handle.gpio_pin_config.gpio_pin_number = 9;
-    gpio_init(&gpio_handle);
+    ll_gpio_init(&gpio_handle);
 
-    usart_irq_priorityconfig(IRQ_NO_USART3, USART3_IRQ_PRIORITY);
+    ll_nvic_set_priority(IRQ_NO_USART3, USART3_IRQ_PRIORITY);
     return DRIVER_OK;
 }
 
 static driver_status_t usart_start_op(driver_t *drv)
 {
     (void)drv;
-    usart_irq_interrupt_config(IRQ_NO_USART3, ENABLE);
+    ll_nvic_enable(IRQ_NO_USART3);
     return DRIVER_OK;
 }
 
@@ -139,16 +121,16 @@ static driver_status_t usart_start_op(driver_t *drv)
 //whenever TDR is empty) would retrigger forever
 void USART3_IRQHandler(void)
 {
-    if((USART3->CR1 & USART_CR1_TXEIE) && (USART3->ISR & USART_ISR_TXE))
+    if(ll_usart_tx_irq_enabled(USART3) && ll_usart_tx_empty(USART3))
     {
         if(tx_tail != tx_head)
         {
-            USART3->TDR = tx_ring[tx_tail];
+            ll_usart_write_tdr(USART3, tx_ring[tx_tail]);
             tx_tail = (tx_tail + 1U) & (TX_RING_SIZE - 1U);
         }
         if(tx_tail == tx_head)
         {
-            USART3->CR1 &= ~USART_CR1_TXEIE;
+            ll_usart_tx_irq(USART3, false);
         }
     }
 }
@@ -158,7 +140,7 @@ void USART3_IRQHandler(void)
 static void transmit_polled(const uint8_t *buffer, uint32_t length)
 {
     uint32_t primask = irq_save();	//keeps a lower priority USART3_IRQHandler from racing on tx_tail
-    USART3->CR1 &= ~USART_CR1_TXEIE;
+    ll_usart_tx_irq(USART3, false);
     while(tx_tail != tx_head)	//queued lines first, to keep the order
     {
         send_byte_polled(tx_ring[tx_tail]);
@@ -196,7 +178,7 @@ static driver_status_t usart_write_op(driver_t *drv, const void *data, uint32_t 
                 tx_ring[tx_head] = buffer[i];
                 tx_head = (tx_head + 1U) & (TX_RING_SIZE - 1U);
             }
-            USART3->CR1 |= USART_CR1_TXEIE;
+            ll_usart_tx_irq(USART3, true);
             irq_restore(primask);
             buffer += chunk;
             length -= chunk;
@@ -234,7 +216,7 @@ static driver_status_t usart_stop_op(driver_t *drv)
 {
     (void)drv;
     transmit_polled(NULL, 0);
-    usart_irq_interrupt_config(IRQ_NO_USART3, DISABLE);
+    ll_nvic_disable(IRQ_NO_USART3);
     return DRIVER_OK;
 }
 
@@ -242,7 +224,7 @@ static driver_status_t usart_stop_op(driver_t *drv)
 static driver_status_t usart_deinit_op(driver_t *drv)
 {
     (void)drv;
-    usart_deinit(USART3);
+    ll_usart_reset(USART3);
     tx_head = 0;
     tx_tail = 0;
     return DRIVER_OK;
