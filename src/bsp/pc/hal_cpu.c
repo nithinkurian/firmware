@@ -2,6 +2,8 @@
  * hal_cpu.h on the PC. There are no interrupts to mask: the pthread backend's critical section is
  * its own mutex (port_enter_critical), so these are empty. The board-only functions (SysTick,
  * exception priorities, task stack frames) aren't needed by the pthread backend and aren't here.
+ *
+ * Docs: src/bsp/include/hal_cpu.h; src/os/pthread/task_scheduler.c (the PC critical section).
  */
 
 #include "hal_cpu.h"

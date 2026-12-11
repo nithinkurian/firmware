@@ -1,9 +1,18 @@
 #ifndef STM32H743XX_USART_DRIVER_H
 #define STM32H743XX_USART_DRIVER_H
 
+/*
+ * Register-level USART driver for the STM32H743. Fill a USART_Handle_t (instance + configuration,
+ * values from the USART_* lists below) and call usart_init(). Used by hal_usart.c for USART3.
+ *
+ * Docs: RM0433 USART chapter; stm32h743xx_usart_driver.c header (what is implemented).
+ */
+
 #include <stdint.h>
 #include "stm32h743xx.h"
 
+//USART kernel clock used for the baud rate divider. hal_clock.c selects HSI (64 MHz) for USART3
+//in every CLOCK= setting, so this stays valid when the bus clocks change.
 #define USART_KER_CLK_PRES HSI_CLK
 
 

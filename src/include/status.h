@@ -14,6 +14,9 @@
  *
  * The counters are written by two tasks (timer callback and rx task) and read by the report,
  * so they sit behind a mutex: this is the demo's mutex user.
+ * Implemented in src/common/status.c.
+ *
+ * Docs: readme.md "Logs and LEDs"; docs/notes/custom_rtos.md "Stacks".
  */
 
 #include "rtos.h"

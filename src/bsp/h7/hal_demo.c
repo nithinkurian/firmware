@@ -1,5 +1,10 @@
 /*
- * Board experiments for the DEMO=<name> builds, see src/common/demo.c.
+ * Board experiments for the DEMO=<name> builds, see src/common/demo.c: deliberate faults
+ * (undefined instruction, invalid state, divide by zero), the MCO2 clock output, and the FPU
+ * register check. Interface: hal_demo.h.
+ *
+ * Docs: readme.md "Demos"; docs/notes/memory_and_startup.md "Faults"; ARMv7-M ARM (UsageFault
+ *       causes); RM0433 RCC (MCO2); Datasheet (PC9 alternate functions).
  */
 
 #include "hal_demo.h"

@@ -1,4 +1,9 @@
-//Thin layer so the application doesn't include a HAL header; see serial.h
+/*
+ * serial.h: a thin layer so the application doesn't include a HAL header. serial_init() is
+ * called once from main() (USART3 on the board, nothing on the PC).
+ *
+ * Docs: src/bsp/include/hal_usart.h; readme.md "UART tool" (reading the port on the PC).
+ */
 #include "serial.h"
 #include "hal_usart.h"
 

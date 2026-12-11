@@ -1,3 +1,20 @@
+/*
+ * CPU fault handlers (HardFault, MemManage, BusFault, UsageFault) and the fault report they print.
+ * Interface: hal_processor_faults.h. Each handler logs the fault status registers and the stacked
+ * registers, then blinks the red LED forever (count = which fault).
+ *
+ * The report is designed to be decoded on the host:
+ *
+ *   ./build.sh decode h7-rtos      (paste the "fault" lines, then Ctrl-D)
+ *
+ * turns PC, LR and the trace addresses into function, file:line and source text, using the ELF
+ * whose GNU build ID matches the "build" line (so firmware.elf vs firmware_semi.elf, or a stale
+ * build, can't be mixed up).
+ *
+ * Docs: docs/notes/memory_and_startup.md "Faults"; readme.md "Demos" (DEMO=fault_* to trigger one);
+ *       PM0253 "Fault handling" (CFSR bit meanings, MMFAR, BFAR, HFSR); ARMv7-M ARM (stack frame).
+ */
+
 #include "hal_cpu.h"
 #include "cortexm7.h"
 #include "led.h"
@@ -6,16 +23,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-
-/*
- * Fault report, designed to be decoded on the host:
- *
- *   ./build.sh decode h7-rtos      (paste the "fault" lines, then Ctrl-D)
- *
- * turns PC, LR and the trace addresses into function, file:line and source text, using the ELF
- * whose GNU build ID matches the "build" line (so firmware.elf vs firmware_semi.elf, or a stale
- * build, can't be mixed up). See docs/notes/memory_and_startup.md.
- */
 
 //Red LED blink count per fault, repeated after a pause; readable without a terminal or debugger
 #define FAULT_HARD		1

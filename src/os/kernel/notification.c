@@ -3,6 +3,9 @@
  * notify_task_wait() waits until a notification is present or the timeout passes, then returns
  * and clears the accumulated bits. Modelled on FreeRTOS xTaskNotify / xTaskNotifyWait.
  * The waiting task waits on its own kernel_task_t, so only a notification (or the timeout) wakes it.
+ * API: rtos.h. Used by main.c: the rx and blink tasks report events to notification_task.
+ *
+ * Docs: queue.c (the wait loop); kernel.h (kernel_task_t holds notify_value).
  */
 
 #include "kernel.h"

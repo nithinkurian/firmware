@@ -10,6 +10,10 @@
  * Times are in ms. Waits take RTOS_WAIT_FOREVER for no timeout; 0 means don't wait.
  * Create functions return NULL when out of memory or objects (and log an error).
  * Everything here is for tasks only, not interrupt handlers.
+ * The target picks the backend (SConstruct: h7-rtos, h7-free, pc); the application never does.
+ *
+ * Docs: src/README.md "Folders" and "3. What the tasks do"; docs/notes/custom_rtos.md;
+ *       docs/rtos/FreeRTOS/FreeRTOS.txt for the FreeRTOS calls these map to.
  */
 
 #include <stdint.h>

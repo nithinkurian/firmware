@@ -1,22 +1,22 @@
+/*
+ * Register-level USART driver for the STM32H743: peripheral clock, frame format and baud rate
+ * setup, polled send, NVIC setup. API and option values: stm32h743xx_usart_driver.h.
+ * hal_usart.c uses usart_init() and the NVIC calls, and does the interrupt-driven transmit itself.
+ * The receive and the _it/_fifo/_dma functions are empty placeholders (see docs/todo.md).
+ *
+ * Docs: RM0433 USART chapter (CR1, CR2, CR3, BRR, ISR, TDR, baud rate formula); PM0253 NVIC.
+ */
+
 #include "stm32h743xx_usart_driver.h"
 #include "cortexm7.h"
 #include <stdio.h>
 
 /*****************************USART APIs******************************/
 
-/********************************************************************
- * @fn          - usart_peri_clk_control
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_peri_clk_control()
+ * Turns the APB clock of one USART/UART on or off (RCC_APB1LENR / RCC_APB2ENR).
+ * p_usartx: USART1..UART8. en_or_di: ENABLE or DISABLE.
  */
 void usart_peri_clk_control(USART_RegDef_t *p_usartx, uint8_t en_or_di)
 {
@@ -96,19 +96,14 @@ void usart_peri_clk_control(USART_RegDef_t *p_usartx, uint8_t en_or_di)
  * Init and deinit
  */
 
-/********************************************************************
- * @fn          -
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_init()
+ * Configures a USART from p_handle->usart_config and enables it: direction (CR1 TE/RE),
+ * word length (CR1 M1:M0), parity (CR1 PCE/PS), stop bits (CR2 STOP), flow control (CR3
+ * RTSE/CTSE) and baud rate (BRR, 16x oversampling: BRR = kernel clock / baud).
+ * CR1.UE is cleared first because most of these bits are only writable while it is 0.
+ * The kernel clock is USART_KER_CLK_PRES (HSI 64 MHz, see hal_clock.c), not the APB clock.
+ * Turns the peripheral clock on itself. Pins and NVIC are set up by the caller (hal_usart.c).
  */
 void usart_init(USART_Handle_t *p_handle)
 {
@@ -179,8 +174,8 @@ void usart_init(USART_Handle_t *p_handle)
         CLEAR_BIT(p_handle->pUSARTx->CR1,11);
     }
 
-    //set stop bits
-    WRITE_REG(p_handle->pUSARTx->CR2,12,p_handle->usart_config.usart_stop_bit_count,2);
+    //set stop bits: STOP[1:0], bits 13:12 (00 = 1, 01 = 0.5, 10 = 2, 11 = 1.5)
+    WRITE_REG(p_handle->pUSARTx->CR2,12,p_handle->usart_config.usart_stop_bit_count,0x3);
 
     if(p_handle->usart_config.usart_hw_flow_control == USART_HW_FLOW_CTRL_NONE)
     {
@@ -221,19 +216,9 @@ void usart_init(USART_Handle_t *p_handle)
 
 }
 
-/********************************************************************
- * @fn          -
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_deinit()
+ * Puts every register of a USART back to its reset value, through its RCC reset bit.
  */
 void usart_deinit(USART_RegDef_t *p_usartx)
 {
@@ -273,6 +258,8 @@ void usart_deinit(USART_RegDef_t *p_usartx)
 
 /*
  * read write
+ * Only usart_send_data is implemented: it writes each byte to TDR and waits for TXE (TDR empty
+ * again). The others are placeholders for receive and for interrupt, FIFO and DMA transfers.
  */
 
 void usart_receive_data(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length)
@@ -345,19 +332,9 @@ void usart_send_data_dma_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t le
  * interrupt
  */
 
-/********************************************************************
- * @fn          -
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_irq_interrupt_config()
+ * Enables or disables an interrupt in the NVIC, see gpio_irq_interrupt_config().
  */
 void usart_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
 {
@@ -372,38 +349,19 @@ void usart_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
     }
 }
 
-/********************************************************************
- * @fn          -
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_irq_priorityconfig()
+ * Sets an interrupt's NVIC priority (0 most urgent to 15), see gpio_irq_priorityconfig().
  */
 void usart_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority)
 {
-    WRITE_REG(NVIC->IP[irq_number/4],((irq_number%4)*8)+(8-NO_PR_BITS_IMPLEMENTED),irq_priority,0xF);
+    NVIC->IP[irq_number] = (uint8_t)((irq_priority & 0xFU) << (8 - NO_PR_BITS_IMPLEMENTED));
 }
 
-/********************************************************************
- * @fn          -
- *
- * @brief       -
- *
- * @param[in]   -
- * @param[in]   -
- *
- *
- * @return      -
- *
- * @note        -
- *
+/*
+ * usart_irq_handling()
+ * Not implemented: the USART3 interrupt is handled directly by USART3_IRQHandler in
+ * hal_usart.c. Kept for a future receive path (docs/todo.md, UART RX shell).
  */
 void usart_irq_handling(uint8_t pin_number)
 {

@@ -1,3 +1,17 @@
+/*
+ * newlib's system calls for a board with no OS underneath. printf, write, malloc and friends end
+ * in these functions. Only two really do something here:
+ *   _write   stdout/stderr bytes -> hal_usart_transmit (USART3).
+ *   _sbrk    grows the heap for malloc from 'end' (after .bss in AXI SRAM, stm32_ls.ld) up to
+ *            MAIN_STACK_BYTES below the top of that SRAM, where the initial MSP stack is.
+ * The rest are stubs that fail politely (no files, no processes).
+ * Linked into firmware.elf only (target_h7.py). firmware_semi.elf links rdimon instead, whose
+ * system calls send the output to the debugger (semihosting).
+ * Started from the STM32CubeIDE file below (licence kept).
+ *
+ * Docs: src/README.md "4. How a log line gets out"; docs/notes/flash_debug_semihosting.md
+ *       "Where output goes"; newlib libc manual "System Calls" (what each stub must return).
+ */
 
 /**
 *****************************************************************************
@@ -62,8 +76,6 @@
 //#undef errno
 extern int errno;
 extern int __io_getchar(void) __attribute__((weak));
-
-register char * stack_ptr asm("sp");
 
 char *__env[1] = { 0 };
 char **environ = __env;
@@ -183,13 +195,20 @@ int _execve(char *name, char **argv, char **env)
 
 
 
+//The top of AXI SRAM holds the initial MSP stack (vectors[0] in stm32_startup.c): main() runs on
+//it, and FreeRTOS keeps using it for handlers. The heap stops this far below the top.
+#define AXI_SRAM_END		0x24080000U
+#define MAIN_STACK_BYTES	(32U * 1024U)
+
 /**
  _sbrk
- Increase program data space. Malloc and related functions depend on this
+ Increase program data space. Malloc and related functions depend on this.
+ The limit is fixed rather than the current SP: once tasks run, SP points into a task stack
+ (DTCM on the custom RTOS, the FreeRTOS heap in .bss), which says nothing about free SRAM.
 **/
 caddr_t _sbrk(int incr)
 {
-	extern char end asm("end");
+	extern char end asm("end");	//first byte after .bss, from stm32_ls.ld
 	static char *heap_end;
 	char *prev_heap_end;
 
@@ -197,7 +216,7 @@ caddr_t _sbrk(int incr)
 		heap_end = &end;
 
 	prev_heap_end = heap_end;
-	if (heap_end + incr > stack_ptr)
+	if (heap_end + incr > (char *)(AXI_SRAM_END - MAIN_STACK_BYTES))
 	{
 		errno = ENOMEM;
 		return (caddr_t) -1;

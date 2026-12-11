@@ -1,3 +1,8 @@
+/*
+ * hal_gpio.h on the PC: no pins. LED changes become debug log lines; inputs read low.
+ *
+ * Docs: src/bsp/include/hal_gpio.h; readme.md "Logs and LEDs".
+ */
 #include "hal_gpio.h"
 #include "log.h"
 

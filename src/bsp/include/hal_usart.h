@@ -4,6 +4,10 @@
 /*
  * The board's console output. h7: USART3 at 115200 8N1 on the ST-LINK virtual COM port
  * (/dev/ttyACM0), interrupt driven; pc: stdout. Bytes are sent unchanged (no \n to \r\n).
+ * Implemented in src/bsp/h7/hal_usart.c and src/bsp/pc/hal_usart.c.
+ *
+ * Docs: src/README.md "4. How a log line gets out"; docs/notes/flash_debug_semihosting.md
+ *       "Where output goes"; RM0433 USART chapter; UM1974 "USART communication" (virtual COM port).
  */
 
 #include <stdint.h>

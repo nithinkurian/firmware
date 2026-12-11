@@ -1,3 +1,9 @@
+# SCons script for the FreeRTOS library (libos.a for h7-free): the upstream kernel files, the
+# heap_4 allocator, the Cortex-M7 r0p1 port, and this project's wrapper (freertos.c) and hooks.
+# Does not use src/os/kernel. Called by SConstruct; built into build/scons/libs/os/free.
+#
+# Docs: README.md in this folder (upstream); https://www.freertos.org/a00111.html (heap_1..5);
+#       docs/scons/scons-user.pdf.
 import os
 from Environments import *
 

@@ -7,6 +7,9 @@
  *
  * LOG= picks the most detailed level that is printed (LOG_LEVEL), COLOUR=0 drops the ANSI colours.
  * An error also turns the red LED on, so it is visible without a terminal.
+ *
+ * Docs: src/README.md "4. How a log line gets out"; readme.md "Logs and LEDs", "UART tool";
+ *       docs/notes/flash_debug_semihosting.md "Where output goes".
  */
 #include "log.h"
 #include "led.h"

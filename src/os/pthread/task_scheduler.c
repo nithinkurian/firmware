@@ -6,6 +6,10 @@
  * wakes every sleeper and each checks its own condition again (kernel.h allows such wake-ups).
  * Slots match the custom RTOS where it matters: slot 1 is the timer manager, user tasks from 2.
  * There is no idle task: the host idles by itself.
+ * Target pc. Lets the application and the kernel objects run and be debugged on the PC.
+ *
+ * Docs: src/README.md "5. How a queue send works" (last paragraph); kernel.h for the port rules;
+ *       docs/gdb/pc_executable_debug.txt; man pthread_cond_timedwait.
  */
 
 #define _GNU_SOURCE	//pthread_setname_np

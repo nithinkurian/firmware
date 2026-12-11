@@ -7,7 +7,13 @@
  *   picks the next task, restores its registers and returns into it.
  *
  * Tasks run in Thread mode on PSP; handlers and the scheduler use MSP.
- * See docs/notes/custom_rtos.md.
+ * Also implements the kernel port (kernel.h) and the task part of rtos.h; the queues, semaphores
+ * and so on are in src/os/kernel. CPU details (PRIMASK, SysTick, first stack frame) are in
+ * src/bsp/h7/hal_cpu.c. Target h7-rtos.
+ *
+ * Docs: src/README.md "5. How a queue send works", "6. How a task switch happens";
+ *       docs/notes/custom_rtos.md (all of it); ARMv7-M ARM "exception entry and return" for the
+ *       hardware frame and EXC_RETURN; PM0253 for PendSV, SysTick, CONTROL and PSP/MSP.
  */
 
 #include "rtos.h"

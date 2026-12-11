@@ -4,6 +4,10 @@
  * The timer manager waits on the timer table until the earliest expiry, runs that timer's callback
  * outside the critical section (callbacks may use the RTOS API, but must not block for long),
  * re-arms auto-reload timers and waits again. Creating a timer wakes it to recompute the expiry.
+ * API: rtos.h. Used by main.c: the 5 s timer that sends to the queue and logs the status lines.
+ *
+ * Docs: kernel.h (kernel_timeout_t, why times are compared as "elapsed" and not as deadlines);
+ *       docs/notes/custom_rtos.md "Timeouts and the tick wrap".
  */
 
 #include "kernel.h"

@@ -1,6 +1,19 @@
 #ifndef STM32H743XX_H
 #define STM32H743XX_H
 
+/*
+ * The STM32H743 device, written by hand from the reference manual (not ST's CMSIS header):
+ * memory and peripheral base addresses, register layout structs (GPIO_RegDef_t, RCC_RegDef_t,
+ * USART_RegDef_t...), peripheral pointers (GPIOA, RCC, USART3...), clock enable/disable and
+ * reset macros, and IRQ numbers. Core (Cortex-M7) registers are in cortexm7.h.
+ * Only what this firmware uses is complete; check a register against RM0433 before relying on
+ * one that nothing uses yet.
+ *
+ * Docs: RM0433 "Memory map and register boundary addresses" (base addresses), each peripheral's
+ *       "register map" table (struct layouts), RCC chapter (ENR/RSTR bits), "NVIC" vector table
+ *       (IRQ numbers).
+ */
+
 #include "cortexm7.h"
 
 /********************Base Address of Flash and SRAM memories*********************/
@@ -435,12 +448,12 @@ typedef struct
 /*
  *  Reset Register Macros for USARTx Peripherals
  */
-#define USART1_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,4,1,1); CLEAR_BITS(RCC->APB1LRSTR,4,1);} while(0)
+#define USART1_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,4,1,1); CLEAR_BITS(RCC->APB2RSTR,4,1);} while(0)
 #define USART2_REG_RESET()          do{ SET_BITS(RCC->APB1LRSTR,17,1,1); CLEAR_BITS(RCC->APB1LRSTR,17,1);} while(0)
 #define USART3_REG_RESET()          do{ SET_BITS(RCC->APB1LRSTR,18,1,1); CLEAR_BITS(RCC->APB1LRSTR,18,1);} while(0)
 #define UART4_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,19,1,1); CLEAR_BITS(RCC->APB1LRSTR,19,1);} while(0)
 #define UART5_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,20,1,1); CLEAR_BITS(RCC->APB1LRSTR,20,1);} while(0)
-#define USART6_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,5,1,1); CLEAR_BITS(RCC->APB1LRSTR,5,1);} while(0)
+#define USART6_REG_RESET()          do{ SET_BITS(RCC->APB2RSTR,5,1,1); CLEAR_BITS(RCC->APB2RSTR,5,1);} while(0)
 #define UART7_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,30,1,1); CLEAR_BITS(RCC->APB1LRSTR,30,1);} while(0)
 #define UART8_REG_RESET()           do{ SET_BITS(RCC->APB1LRSTR,31,1,1); CLEAR_BITS(RCC->APB1LRSTR,31,1);} while(0)
 

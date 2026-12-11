@@ -1,21 +1,22 @@
+/*
+ * Register-level GPIO driver for the STM32H743: port clocks, pin configuration, read/write,
+ * EXTI pin interrupts and the EXTI IRQ handlers. API and option values: stm32h743xx_gpio_driver.h.
+ * Used through hal_gpio.c; nothing outside src/bsp/h7 calls it directly.
+ *
+ * Docs: RM0433 GPIO chapter (register descriptions), EXTI chapter (FTSR1, RTSR1, CPUIMR1,
+ *       CPUPR1), SYSCFG chapter (EXTICR); PM0253 NVIC (ISER, ICER, IPR).
+ */
+
 #include "stm32h743xx_gpio_driver.h"
 #include "log.h"
 
 /*****************************GPIO APIs******************************/
 
-/********************************************************************
- * @fn          - gpio_peri_clk_control
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_peri_clk_control()
+ * Turns the AHB4 clock of one GPIO port on or off (RCC_AHB4ENR).
+ * A port's registers ignore writes while its clock is off, so this comes first.
+ * p_gpiox: GPIOA..GPIOK. en_or_di: ENABLE or DISABLE.
  */
 void gpio_peri_clk_control(GPIO_RegDef_t *p_gpiox, uint8_t en_or_di)
 {
@@ -119,19 +120,13 @@ void gpio_peri_clk_control(GPIO_RegDef_t *p_gpiox, uint8_t en_or_di)
  * Init and deinit
  */
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_init()
+ * Configures one pin from handle->gpio_pin_config: speed, output type, pull, alternate
+ * function, then the mode. For GPIO_MODE_IT_* the pin becomes an input and its EXTI line is
+ * set up: edge (FTSR1/RTSR1), port select (SYSCFG_EXTICR) and unmask (CPUIMR1). The NVIC side
+ * is separate: gpio_irq_interrupt_config() and gpio_irq_priorityconfig().
+ * Turns the port clock on itself.
  */
 void gpio_init(GPIO_Handle_t *handle)
 {
@@ -213,19 +208,10 @@ void gpio_init(GPIO_Handle_t *handle)
 
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_deinit()
+ * Puts every register of a port back to its reset value, through the port's reset bit in
+ * RCC_AHB4RSTR (set then clear).
  */
 void gpio_deinit(GPIO_RegDef_t *p_gpiox)
 {    
@@ -279,19 +265,9 @@ void gpio_deinit(GPIO_RegDef_t *p_gpiox)
  * read write
  */
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_pin_read()
+ * Input level of one pin from IDR: 1 = high, 0 = low.
  */
 uint8_t gpio_pin_read(GPIO_RegDef_t *p_gpiox,uint8_t pin_number)
 {
@@ -300,19 +276,9 @@ uint8_t gpio_pin_read(GPIO_RegDef_t *p_gpiox,uint8_t pin_number)
     return value;
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_port_read()
+ * All 16 input levels of a port (IDR), bit n = pin n.
  */
 uint16_t gpio_port_read(GPIO_RegDef_t *p_gpiox)
 {
@@ -321,19 +287,11 @@ uint16_t gpio_port_read(GPIO_RegDef_t *p_gpiox)
     return value;
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_pin_write()
+ * Drives one output pin high (GPIO_PIN_SET) or low (GPIO_PIN_RESET) through BSRR.
+ * BSRR sets or clears just that pin in one write, so it is safe against an interrupt changing
+ * another pin of the same port (a read-modify-write of ODR is not).
  */
 void gpio_pin_write(GPIO_RegDef_t *p_gpiox,uint8_t pin_number,uint8_t pin_value)
 {
@@ -349,38 +307,19 @@ void gpio_pin_write(GPIO_RegDef_t *p_gpiox,uint8_t pin_number,uint8_t pin_value)
     }
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_port_write()
+ * Writes all 16 outputs of a port at once (ODR).
  */
 void gpio_port_write(GPIO_RegDef_t *p_gpiox,uint16_t port_value)
 {
     p_gpiox->ODR = port_value;
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_pin_toggle()
+ * Inverts one output pin. Read-modify-write of ODR: not atomic, so don't use it on a port
+ * whose other pins an interrupt also changes.
  */
 void gpio_pin_toggle(GPIO_RegDef_t *p_gpiox,uint8_t pin_number)
 {
@@ -391,19 +330,10 @@ void gpio_pin_toggle(GPIO_RegDef_t *p_gpiox,uint8_t pin_number)
  * interrupt
  */
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_irq_interrupt_config()
+ * Enables or disables an interrupt in the NVIC (ISER/ICER). irq_number is the position in
+ * the vector table after the 16 system exceptions (IRQ_NO_* in stm32h743xx.h), not a pin.
  */
 void gpio_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
 {
@@ -419,45 +349,30 @@ void gpio_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di)
     }
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_irq_priorityconfig()
+ * Sets an interrupt's NVIC priority. The STM32H7 implements the top 4 bits of each 8-bit
+ * priority field (NO_PR_BITS_IMPLEMENTED), so irq_priority is 0 (most urgent) to 15.
  */
 void gpio_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority)
 {    
     //Set priority
-    WRITE_REG(NVIC->IP[irq_number/4],((irq_number%4)*8)+(8-NO_PR_BITS_IMPLEMENTED),irq_priority,0xF);
+    //One byte per IRQ (NVIC_IPRn viewed as bytes); only its top NO_PR_BITS_IMPLEMENTED bits exist
+    NVIC->IP[irq_number] = (uint8_t)((irq_priority & 0xFU) << (8 - NO_PR_BITS_IMPLEMENTED));
 }
 
-/********************************************************************
- * @fn          - 
- * 
- * @brief       -
- * 
- * @param[in]   -
- * @param[in]   -
- * 
- * 
- * @return      -
- * 
- * @note        -
- * 
+/*
+ * gpio_irq_handling()
+ * Clears the EXTI pending flag of one line, so the interrupt doesn't fire again at once.
+ * Call it from the EXTIx_IRQHandler; pin_number is the EXTI line (= pin number).
  */
 void gpio_irq_handling(uint8_t pin_number)
 {
-    if(EXTI->CPUPR1 & (1 << pin_number))
+    //Write-1-to-clear: a plain write. SET_BIT (|=) would write back every pending bit it read
+    //and clear the other lines' interrupts too.
+    if(EXTI->CPUPR1 & (1U << pin_number))
     {
-        SET_BIT(EXTI->CPUPR1,pin_number);
+        EXTI->CPUPR1 = 1U << pin_number;
     }
 }
 

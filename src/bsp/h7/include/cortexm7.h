@@ -1,6 +1,16 @@
 #ifndef CORTEX_M7_H
 #define CORTEX_M7_H
 
+/*
+ * Cortex-M7 core registers, written by hand (not CMSIS): SysTick, SCB (fault status, system
+ * handler priorities SHPR, CCR, SHCSR) and NVIC. Same on every Cortex-M7 chip; the STM32-specific
+ * part (IRQ numbers, NVIC_IRQ_PRIORITYn, NO_PR_BITS_IMPLEMENTED) is in stm32h743xx.h.
+ * CPACR (FPU access) is outside this struct and written by address in SystemInit.
+ *
+ * Docs: PM0253 "Core peripherals" (SCB, SysTick, NVIC registers and bit fields);
+ *       ARMv7-M ARM "System Control Space".
+ */
+
 #include <stdint.h>
 #include "common.h"
 

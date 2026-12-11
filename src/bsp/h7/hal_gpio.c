@@ -2,6 +2,9 @@
  * GPIO HAL for the board: maps the HAL's port numbers (PORT_A..PORT_K in hal_gpio.h) to the
  * register blocks, and sets up the pins this firmware uses. The register work is done by the
  * driver in stm32h743xx_gpio_driver.c.
+ *
+ * Docs: RM0433 GPIO chapter (MODER, OTYPER, PUPDR, BSRR), EXTI and SYSCFG chapters (button
+ *       interrupt); UM1974 "LEDs", "Push-buttons"; MB1137 schematic.
  */
 
 #include "hal_gpio.h"

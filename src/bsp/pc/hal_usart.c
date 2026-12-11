@@ -1,3 +1,9 @@
+/*
+ * hal_usart.h on the PC: the console is stdout. ./build.sh uart can read it too (--port -), which
+ * is how test/smoke_pc.sh checks the PC build.
+ *
+ * Docs: src/bsp/include/hal_usart.h; readme.md "UART tool".
+ */
 #include "hal_usart.h"
 #include <unistd.h>
 

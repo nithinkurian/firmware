@@ -3,7 +3,11 @@
  *
  * At reset the core loads MSP from vectors[0] and PC from vectors[1] (Reset_Handler),
  * with the vector table at the start of flash (0x08000000, placed by stm32_ls.ld).
- * See docs/notes/memory_and_startup.md.
+ * Reset_Handler: SystemInit, copy .data, clear .bss, newlib init, main().
+ *
+ * Docs: src/README.md "1. From reset to main()"; docs/notes/memory_and_startup.md "Vector table",
+ *       "Reset_Handler"; RM0433 "Interrupts and events" (the vector table, IRQ numbers);
+ *       PM0253 "Exception model" (the first 16 entries).
  */
 #include<stdint.h>
 #include "stm32h743xx.h"

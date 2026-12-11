@@ -1,14 +1,5 @@
-
-#include "hal_gpio.h"
-#include "stm32h743xx.h"
-#include "stm32h743xx_gpio_driver.h"
-#include "stm32h743xx_usart_driver.h"
-#include <stdbool.h>
-#include <stddef.h>
-#include <string.h>
-
 /*
- * Console output on USART3 (ST-LINK virtual COM port), interrupt driven:
+ * hal_usart.h for the board: console output on USART3 (ST-LINK virtual COM port), interrupt driven:
  *
  *   hal_usart_transmit() --copy whole buffer--> tx_ring --USART3_IRQHandler, 1 byte per TXE--> TDR
  *
@@ -16,7 +7,21 @@
  * different tasks never mix, and tasks don't spend ~87 us per byte waiting for the UART.
  * When interrupts can't run (handler mode, PRIMASK or BASEPRI set: fault handlers, PendSV, critical
  * sections) the ring is drained and the buffer sent by polling instead, so faults still print.
+ * The register-level setup (baud rate, frame format, NVIC) is in stm32h743xx_usart_driver.c.
+ *
+ * Docs: src/README.md "4. How a log line gets out"; docs/notes/flash_debug_semihosting.md
+ *       "Where output goes"; RM0433 USART chapter (ISR.TXE, CR1.TXEIE, TDR); UM1974 "USART
+ *       communication" (USART3 on PD8/PD9 to the ST-LINK); PM0253 (PRIMASK, BASEPRI, IPSR).
  */
+
+#include "hal_usart.h"
+#include "hal_gpio.h"
+#include "stm32h743xx.h"
+#include "stm32h743xx_gpio_driver.h"
+#include "stm32h743xx_usart_driver.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
 
 #define TX_RING_SIZE		1024U	//power of two
 #define USART3_IRQ_PRIORITY	NVIC_IRQ_PRIORITY14	//above SysTick/PendSV (15) of the custom RTOS

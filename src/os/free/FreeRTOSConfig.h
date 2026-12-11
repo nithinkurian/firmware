@@ -27,6 +27,15 @@
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 
+/*
+ * This project's FreeRTOS settings for the h7-free target (the copyright above is from the
+ * upstream template this started from). Kept in step with rtos.h: 8 priorities, timer task at
+ * the top (checked by _Static_assert in freertos.c), 1 ms tick, stack overflow checking on.
+ *
+ * Docs: https://www.freertos.org/a00110.html (every config option); freertos_hook.c for the hooks
+ *       enabled here; PM0253 for the interrupt priority bits behind configMAX_SYSCALL_INTERRUPT_PRIORITY.
+ */
+
 /*-----------------------------------------------------------
  * Application specific definitions.
  *

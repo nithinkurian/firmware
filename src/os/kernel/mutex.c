@@ -3,6 +3,10 @@
  * owns it gets false instead of deadlocking on itself (not recursive).
  * No priority inheritance: a low priority owner can be preempted by medium priority tasks
  * while a high priority task waits (priority inversion). FreeRTOS mutexes do inherit.
+ * API: rtos.h. Used by status.c to protect the message counters.
+ *
+ * Docs: queue.c (the wait loop); docs/notes/custom_rtos.md "Known limitations" (priority inheritance
+ *       is listed as an exercise).
  */
 
 #include "kernel.h"

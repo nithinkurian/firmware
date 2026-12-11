@@ -127,6 +127,22 @@ More detail: `docs/notes/custom_rtos.md`.
 | `kernel : ...` and a stop | `kernel_fatal()`: a kernel object was misused (NULL handle, blocking with interrupts off) |
 | Yellow heartbeat stops | The scheduler or the blink task is stuck |
 
+## Reference documents
+
+Every source file starts with a header comment that says what the file is for and ends with a `Docs:` line. The project notes are named by path. The manuals are named by these short names, and their PDFs are in `docs/boards/stm32h743zi-nucleo/`:
+
+| Short name | What it is | File |
+|---|---|---|
+| RM0433 | STM32H743 reference manual: every peripheral register (RCC, GPIO, USART, FLASH, PWR, EXTI) | `stm32h743zi/reference_manual_stm32h7.pdf` |
+| Datasheet | STM32H743ZI pins, alternate functions, electrical limits | `stm32h743zi/datasheet_stm32h743zi.pdf` |
+| PM0253 | Cortex-M7 programming manual: core registers, exceptions, SCB, SysTick, NVIC, FPU | `cortex-m7/programming_manual_cortex-m7_stm32h7_f7.pdf` |
+| ARMv7-M ARM | Architecture reference: exception entry and return, EXC_RETURN, stack frames, fault status | `Arm/reference_manual_armv7m_architecture.pdf` |
+| AAPCS | Procedure call standard: which registers a function may clobber, 8-byte stack alignment | `Arm/procedure_call_standard_arm.pdf` |
+| UM1974 | Nucleo-144 user manual: LEDs, button, ST-LINK virtual COM port, solder bridges | `stm32h743zi-nucleo/user_manual_stm32_nucleo_144_boards.pdf` |
+| MB1137 schematic | Nucleo-144 board schematic | `stm32h743zi-nucleo/MB1137 schematic.pdf` |
+
+Also useful: `docs/rtos/FreeRTOS/FreeRTOS.txt`, `docs/gdb/` (GDB and OpenOCD commands), `docs/scons/` (SCons manuals), `docs/compiler/arm_compiler_tool_chain.txt`.
+
 ## Terms used in the comments
 
 | Term | Meaning |

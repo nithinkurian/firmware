@@ -15,6 +15,10 @@
  *
  * The register sequence follows RM0433 (sections 6 PWR, 4 FLASH, 8 RCC); pll400 has not been
  * run on hardware yet.
+ *
+ * Docs: RM0433 PWR (voltage scaling), FLASH (wait states vs. frequency table), RCC (PLL, clock
+ *       tree diagram); Datasheet (frequency limits per voltage scale); readme.md "Demos"
+ *       (DEMO=mco2 to measure the clock on a pin).
  */
 
 #include "hal_clock.h"

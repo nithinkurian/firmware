@@ -1,3 +1,8 @@
+# SCons script for the PC "board" library (libbsp.a for the pc target): the same HAL as
+# src/bsp/h7, implemented with stdout, logging and sleeps. Called by SConstruct; built into
+# build/scons/libs/bsp/pc.
+#
+# Docs: readme.md "Code map"; docs/scons/scons-user.pdf.
 import os
 from Environments import *
 

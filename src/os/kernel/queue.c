@@ -2,6 +2,10 @@
  * Fixed-size item queue on a ring buffer, also used for semaphores (semaphore.c).
  * A task that finds the queue full (send) or empty (receive) waits on the queue; every send and
  * receive wakes the waiters, which then check again.
+ * API: rtos.h. Built into the custom RTOS (h7-rtos) and pthread (pc) backends, not FreeRTOS.
+ *
+ * Docs: src/README.md "5. How a queue send works"; kernel.h for the port rules;
+ *       docs/notes/custom_rtos.md "Layers".
  */
 
 #include "kernel.h"

@@ -17,6 +17,9 @@
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
+ *
+ * Docs: src/README.md "2. main()" and "3. What the tasks do"; readme.md "Logs and LEDs" (what the
+ *       output and LEDs should look like); src/os/include/rtos.h (every RTOS call used here).
  */
 
 #include <stdint.h>

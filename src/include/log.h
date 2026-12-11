@@ -12,6 +12,9 @@
  *
  * Build options (scons): LOG=err|wrn|inf|dbg sets the level (default inf), COLOUR=0 drops the
  * ANSI colours. Both are applied in log.c, so changing them only rebuilds the common library.
+ * Usable from tasks, from main() before the scheduler, and from fault handlers.
+ *
+ * Docs: src/README.md "4. How a log line gets out"; readme.md "Logs and LEDs", "UART tool".
  */
 
 #define LOG_LEVEL_ERR	1

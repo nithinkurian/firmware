@@ -1,5 +1,9 @@
 /*
- * Delays: a wait on no object, so only the timeout ends it.
+ * Delays (rtos_delay_ms, rtos_delay_tick, rtos_delay_until_ms): a wait on no object, so only the
+ * timeout ends it. The task sleeps; other tasks run (unlike busy_delay_ms in hal_cpu.h, which spins).
+ * API: rtos.h.
+ *
+ * Docs: kernel.h (kernel_timeout_t); docs/notes/custom_rtos.md "Timeouts and the tick wrap".
  */
 
 #include "kernel.h"

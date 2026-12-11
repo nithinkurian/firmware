@@ -1,5 +1,10 @@
 /*
- * Message counters and the stack report, see status.h for what the output means.
+ * Message counters and the stack report of the demo application: status.h has the API and
+ * what each number in the output means. Counters behind a mutex; the stack numbers come from
+ * get_task_stack_usage() of the backend.
+ *
+ * Docs: src/README.md "3. What the tasks do"; docs/notes/custom_rtos.md "Stacks" (how the
+ *       high-water mark is measured).
  */
 
 #include "status.h"

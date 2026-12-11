@@ -1,6 +1,15 @@
 #ifndef HALCPU_H
 #define HALCPU_H
 
+/*
+ * CPU services below the RTOS: critical sections, busy waits, the final stop, and the pieces the
+ * custom RTOS scheduler needs from the core. Implemented in src/bsp/h7/hal_cpu.c (Cortex-M7) and
+ * src/bsp/pc/hal_cpu.c (stubs).
+ *
+ * Docs: docs/notes/custom_rtos.md "Critical sections", "Context switch"; PM0253 (PRIMASK, SysTick,
+ *       SHPR exception priorities).
+ */
+
 #include <stdint.h>
 
 //Critical sections. Nest; interrupts come back on when the outermost one ends.

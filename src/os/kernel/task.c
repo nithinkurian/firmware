@@ -1,5 +1,9 @@
 /*
- * Small task helpers that are the same for every backend that uses the kernel objects.
+ * Small task helpers that are the same for every backend that uses the kernel objects:
+ * get_task_name() (rtos.h) and kernel_fatal() (kernel.h). Task creation and scheduling are per
+ * backend, in src/os/rtos/task_scheduler.c and src/os/pthread/task_scheduler.c.
+ *
+ * Docs: docs/notes/custom_rtos.md "Tasks and TCBs".
  */
 
 #include "kernel.h"

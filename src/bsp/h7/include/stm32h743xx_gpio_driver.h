@@ -1,6 +1,18 @@
 #ifndef STM32H743XX_GPIO_DRIVER_H
 #define STM32H743XX_GPIO_DRIVER_H
 
+/*
+ * Register-level GPIO driver for the STM32H743, written from the reference manual (no ST HAL).
+ * Fill a GPIO_Handle_t (port + pin configuration) and call gpio_init(); the GPIO_* values below
+ * are the field values to choose from. Used by hal_gpio.c (LEDs, button) and hal_usart.c (UART pins).
+ * Pin modes GPIO_MODE_IT_* are not register values: gpio_init() turns them into an input plus an
+ * EXTI line (falling/rising/both edges).
+ *
+ * Docs: RM0433 GPIO chapter (MODER, OTYPER, OSPEEDR, PUPDR, AFRL/AFRH, IDR, ODR, BSRR), EXTI and
+ *       SYSCFG chapters (EXTICR: which port drives an EXTI line); Datasheet "Alternate functions"
+ *       table (which AF number is which peripheral on each pin).
+ */
+
 #include <stdint.h>
 #include "stm32h743xx.h"
 

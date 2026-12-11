@@ -1,3 +1,14 @@
+/*
+ * Functions FreeRTOS calls back into the application, enabled in FreeRTOSConfig.h:
+ *   vApplicationMallocFailedHook     configUSE_MALLOC_FAILED_HOOK: pvPortMalloc (heap_4) ran out
+ *   vApplicationStackOverflowHook    configCHECK_FOR_STACK_OVERFLOW 2: a task's stack end pattern
+ *                                    was overwritten (checked on every switch-out)
+ *   vApplicationGet*TaskMemory       configSUPPORT_STATIC_ALLOCATION: static memory for the idle
+ *                                    and timer tasks, so they don't come from the heap
+ * Both error hooks log and stop like kernel_fatal() does on the other backends (red LED on).
+ *
+ * Docs: https://www.freertos.org/a00016.html (hook functions), https://www.freertos.org/Stacks-and-stack-overflow-checking.html
+ */
 
 #include "log.h"
 #include "hal_cpu.h"

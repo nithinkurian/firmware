@@ -1,6 +1,9 @@
 /*
  * Counting semaphores: give increments the count up to max_count without waiting, take waits
  * while the count is 0. A binary semaphore is a counting semaphore with max_count 1.
+ * API: rtos.h. Used by main.c (blink_semaphore: one long LED blink per give).
+ *
+ * Docs: queue.c (the wait loop shared by every blocking call); kernel.h for the port rules.
  */
 
 #include "kernel.h"

@@ -1,7 +1,10 @@
 /*
  * Cortex-M7 CPU services used by the custom RTOS: critical sections (PRIMASK),
  * SysTick, PendSV, exception priorities and the initial stack frame of a task.
- * See docs/notes/custom_rtos.md for how these fit together.
+ * Interface: hal_cpu.h. The scheduler that uses them: src/os/rtos/task_scheduler.c.
+ *
+ * Docs: docs/notes/custom_rtos.md (how these fit together, the fake first frame);
+ *       PM0253 (PRIMASK, SysTick registers, SCB SHPR/ICSR); ARMv7-M ARM (exception stack frame).
  */
 
 #include "hal_cpu.h"

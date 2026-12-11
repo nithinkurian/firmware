@@ -1,3 +1,9 @@
+/*
+ * hal_board.h on the PC: fixed answers for the boot banner (board "pc", no build ID, reset cause
+ * "process start").
+ *
+ * Docs: src/bsp/include/hal_board.h.
+ */
 #include "hal_board.h"
 
 //Shown in the boot banner

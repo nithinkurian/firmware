@@ -1,7 +1,15 @@
 #ifndef PRINT_COLOUR_H
 #define PRINT_COLOUR_H
 
-//ANSI SGR escape codes; RESET_COLOUR ends a coloured span
+/*
+ * ANSI SGR escape codes for coloured terminal output, used by log.c (error red, warning yellow,
+ * debug gray). A terminal (gtkterm, screen, ./build.sh uart) shows them as colours; COLOUR=0
+ * leaves them out of the log, for tools that would show the raw codes.
+ *
+ * Docs: https://en.wikipedia.org/wiki/ANSI_escape_code#SGR
+ */
+
+//RESET_COLOUR ends a coloured span
 #define RESET_COLOUR      "\x1b[0m"
 #define BLACK_COLOUR      "\x1b[0;30m"
 #define RED_COLOUR        "\x1b[0;31m"
