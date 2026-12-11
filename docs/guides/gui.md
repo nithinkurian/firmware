@@ -30,6 +30,7 @@ Every command gets a tab named after it, with a dot showing whether it is runnin
 - **Save** downloads the output as plain text
 - **Close** removes a finished tab, like its ×
 - **Input** (running UART and Run on PC tabs): a text box, a line ending (LF `\n`, CR `\r`, CR LF `\r\n` or none) and Send (or Enter). Exactly the text plus the chosen ending goes to the command's stdin, nothing else; `uart.py` sends it to the board, and the PC firmware reads it itself. The tab shows what went out as `» sent "help\n"`, and the console shell answers with `I shell : > help` and its output (commands: see [Logs](logs.md#shell-commands)). The line ending choice is remembered in the browser.
+- **Shell buttons** (under the input box): one click sends a console shell command with the chosen line ending (`\n` when it is "none", since the shell needs a line end): `help`, `tasks`, `status`, `errors`, `errors clear`, an LED (pick the colour, then on or off), `fault` (pick div0, undef or invstate) and `reset`. `fault` and `reset` need a second click within 3 s (the first one changes the label to "click again"); a page button rather than a browser dialog, which embedded browsers may block. The list is in `scripts/gui/static/index.html`; keep it in step with `src/app/shell.c`.
 
 **Clear finished** (top right) closes every tab whose command has ended. Commands keep running when the page is reloaded or closed, and their tabs come back with the output so far (the last 20000 lines per command).
 

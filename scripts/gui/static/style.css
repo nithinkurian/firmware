@@ -62,6 +62,7 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 #job-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #job-view[hidden] { display: none; }
 .toolbar { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; padding-bottom: 0.4em; }
+.toolbar[hidden] { display: none; }
 .toolbar label { color: var(--muted); font-size: 0.85em; }
 .spacer { flex: 1; }
 #job-command { color: var(--muted); }
@@ -71,6 +72,10 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 #job-state.stopped { color: var(--warn); }
 #filter { width: 12em; }
 #send-text { flex: 1; min-width: 12em; font-family: monospace; }
+#command-bar .group { display: inline-flex; gap: 0.3em; padding-left: 0.6em; border-left: 1px solid var(--line); }
+#command-bar .group-label { color: var(--muted); font-size: 0.85em; }
+#command-bar button { padding-left: 0.6em; padding-right: 0.6em; }
+#command-bar button.armed { border-color: var(--warn); color: var(--warn); }
 
 #output {
 	flex: 1; margin: 0; overflow: auto; padding: 0.6em; background: #111318; border: 1px solid var(--line);

@@ -131,6 +131,32 @@
 			</label>
 			<button id="send">Send</button>
 		</div>
+		<div class="toolbar" id="command-bar" hidden title="console shell commands (src/app/shell.c), sent with the line ending above">
+			<span class="group-label">shell</span>
+			<button class="secondary" data-command="help">help</button>
+			<button class="secondary" data-command="tasks">tasks</button>
+			<button class="secondary" data-command="status">status</button>
+			<button class="secondary" data-command="errors">errors</button>
+			<button class="secondary" data-command="errors clear">errors clear</button>
+			<span class="group">
+				<select id="led-colour" title="LED">
+					<option>yellow</option>
+					<option>blue</option>
+					<option selected>red</option>
+				</select>
+				<button class="secondary" data-led="on">on</button>
+				<button class="secondary" data-led="off">off</button>
+			</span>
+			<span class="group">
+				<select id="fault-kind" title="UsageFault to cause: the board prints a dump and stops">
+					<option value="div0">div0</option>
+					<option value="undef">undef</option>
+					<option value="invstate">invstate</option>
+				</select>
+				<button class="secondary" id="fault" title="click twice: the board prints a fault dump and stops">fault</button>
+			</span>
+			<button class="secondary" data-command="reset" data-confirm title="click twice: the board restarts">reset</button>
+		</div>
 		<pre id="output"></pre>
 	</div>
 	<p id="empty" class="hint">No commands yet. Pick a target and press a button.</p>

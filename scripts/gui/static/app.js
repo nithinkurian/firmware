@@ -183,6 +183,7 @@ function renderTabs() {
 		$('rerun').disabled = s.state === 'running';
 		$('close').disabled = s.state === 'running';
 		$('input-bar').hidden = !(s.input && s.state === 'running');
+		$('command-bar').hidden = $('input-bar').hidden;
 	}
 }
 
@@ -386,7 +387,57 @@ async function sendInput() {
 	}
 }
 
+//A shell command button: the command plus the chosen line ending, like typing it and pressing
+//Enter. The shell only runs a line once \r or \n ends it, so "none" sends \n here.
+async function sendCommand(command) {
+	if (selected === null) return;
+	showError('');
+	try {
+		await api(`/api/jobs/${selected}/input`, {text: command + ($('line-ending').value || '\n')});
+	} catch (error) {
+		showError(error.message);
+	}
+}
+
+//Buttons that stop or restart the board need a second click within CONFIRM_MS: the first one only
+//changes the label. Done in the page because confirm() dialogs are blocked in some embedded browsers.
+const CONFIRM_MS = 3000;
+function confirmed(button) {
+	if (button.dataset.armed) {
+		clearTimeout(Number(button.dataset.armed));
+		delete button.dataset.armed;
+		button.textContent = button.dataset.label;
+		button.classList.remove('armed');
+		return true;
+	}
+	button.dataset.label = button.textContent;
+	button.textContent = `${button.dataset.label}: click again`;
+	button.classList.add('armed');
+	button.dataset.armed = String(setTimeout(() => {
+		delete button.dataset.armed;
+		button.textContent = button.dataset.label;
+		button.classList.remove('armed');
+	}, CONFIRM_MS));
+	return false;
+}
+
+function wireCommandBar() {
+	for (const button of document.querySelectorAll('[data-command]')) {
+		button.onclick = () => {
+			if ('confirm' in button.dataset && !confirmed(button)) return;
+			sendCommand(button.dataset.command);
+		};
+	}
+	for (const button of document.querySelectorAll('[data-led]')) {
+		button.onclick = () => sendCommand(`led ${$('led-colour').value} ${button.dataset.led}`);
+	}
+	$('fault').onclick = () => {
+		if (confirmed($('fault'))) sendCommand(`fault ${$('fault-kind').value}`);
+	};
+}
+
 function wireToolbar() {
+	wireCommandBar();
 	$('send').onclick = sendInput;
 	$('send-text').onkeydown = (event) => {
 		if (event.key === 'Enter') sendInput();
