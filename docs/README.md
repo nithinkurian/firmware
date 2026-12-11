@@ -12,6 +12,7 @@
 - [Memory map and startup](design/memory_and_startup.md): linker regions, vector table, Reset_Handler, fault dumps
 - [Custom RTOS internals](design/custom_rtos.md): scheduler, context switch, kernel objects
 - [Drivers](design/drivers.md): the lifecycle every driver follows (init, start, read/write/ioctl, stop, deinit), states and status codes; the UART, semihosting, SWO and GPIO drivers; the log output choice
+- [DMA](design/dma.md): what DMA is, streams and DMAMUX on the H7, which memory it can reach, the UART transmit by DMA, and inspecting it in GDB
 
 ## Board
 - [STM32H743ZI Nucleo-144](board/stm32h743zi_nucleo.md): pins the firmware uses, clocks, EXTI

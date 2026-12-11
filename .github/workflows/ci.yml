@@ -84,6 +84,7 @@ jobs:
         run: |
           ./build.sh OPT=2
           ./build.sh CLOCK=hsi
+          ./build.sh UART_DMA=0
           ./build.sh DEMO=fpu_tasks
           ./build.sh LOG_OUT=swo
           ./build.sh LOG_OUT=semi

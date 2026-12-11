@@ -4,6 +4,7 @@
 #               driver.h lifecycle
 #   hal_*.c     this board's HAL services (src/bsp/include/hal_*.h): plain functions, no lifecycle
 #   gpio_pins.c pin setup shared by the drivers and hal_demo.c: no state, not part of the HAL
+#   dma_stream.c DMA1/DMA2 stream setup for the drivers (drv/hal_usart.c): not part of the HAL
 #   include/    register definitions: the STM32H743 (stm32h743xx.h) and the Cortex-M7 core
 #   startup/    vector table and Reset_Handler; syscalls.c and the linker script stm32_ls.ld are
 #               not in this library: target_h7.py uses them directly
@@ -20,6 +21,7 @@ source.append('hal_clock.c')
 source.append('hal_processor_faults.c')
 source.append('hal_demo.c')
 source.append('gpio_pins.c')
+source.append('dma_stream.c')
 source.append('drv/hal_gpio.c')
 source.append('drv/hal_usart.c')
 source.append('drv/hal_semihosting.c')

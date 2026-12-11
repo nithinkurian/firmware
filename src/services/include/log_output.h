@@ -58,5 +58,9 @@ bool log_output_clear_errors(void);
 //The bit rate the driver was set to (uart: BAUD=, swo: SWO_FREQ), for the boot banner; 0 for semi
 //or before log_output_init()
 uint32_t log_output_baud(void);
+//Which directions of the log output use DMA now, for the boot banner: "tx and rx" (uart with
+//UART_DMA=1 on the board), "tx" or "rx" (the other went back to its interrupt after a DMA
+//error), or "" (UART_DMA=0, semi, swo, the pc)
+const char *log_output_dma(void);
 
 #endif // LOG_OUTPUT_H

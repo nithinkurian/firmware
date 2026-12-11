@@ -33,6 +33,9 @@ static void *volatile receive_arg;
 #ifndef CONSOLE_BAUD
 #define CONSOLE_BAUD	HAL_USART_DEFAULT_BAUD	//SConstruct sets it from BAUD=
 #endif
+#ifndef CONSOLE_DMA
+#define CONSOLE_DMA	1	//SConstruct sets it from UART_DMA=; 0: the TX and RX FIFO interrupts
+#endif
 //The console config is fixed at boot, before the app's tasks exist, so on_receive goes through
 //here to whatever log_output_on_receive() registers later
 static void console_received(void *unused)
@@ -45,7 +48,8 @@ static void console_received(void *unused)
 	}
 }
 //The rest of the config stays 0: the board's default pins and buffers, priority, no timeouts
-static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD, .on_receive = console_received };
+static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD, .on_receive = console_received,
+	.tx_dma = (CONSOLE_DMA != 0), .rx_dma = (CONSOLE_DMA != 0) };
 #define LOG_CONFIG	(&console_config)
 #endif
 
@@ -134,4 +138,28 @@ uint32_t log_output_baud(void)
 		return 0;
 	}
 	return baud;
+}
+
+const char *log_output_dma(void)
+{
+#if LOG_CAN_READ
+	uint32_t dma = 0;
+	if(driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_DMA, &dma) != DRIVER_OK)
+	{
+		return "";
+	}
+	switch(dma & (HAL_USART_DMA_TX | HAL_USART_DMA_RX))
+	{
+		case HAL_USART_DMA_TX | HAL_USART_DMA_RX:
+			return "tx and rx";
+		case HAL_USART_DMA_TX:
+			return "tx";
+		case HAL_USART_DMA_RX:
+			return "rx";
+		default:
+			return "";
+	}
+#else
+	return "";
+#endif
 }

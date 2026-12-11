@@ -120,8 +120,10 @@ int main(void)
 	uint32_t baud = log_output_baud();	//0 for semihosting, which has no bit rate
 	if(baud != 0U)
 	{
-		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s at %"PRIu32" baud", hal_reset_cause(),
-				hal_clock_name(), log_output_name(), baud);
+		const char *dma = log_output_dma();
+		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s at %"PRIu32" baud%s%s%s", hal_reset_cause(),
+				hal_clock_name(), log_output_name(), baud, (dma[0] != '\0') ? ", " : "", dma,
+				(dma[0] != '\0') ? " by DMA" : "");
 	}
 	else
 	{

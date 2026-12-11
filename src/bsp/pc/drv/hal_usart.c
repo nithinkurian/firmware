@@ -197,6 +197,13 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
             *(uint32_t *)arg = rx_used(u);
             pthread_mutex_unlock(&u->lock);
             return DRIVER_OK;
+        case HAL_USART_IOCTL_DMA:
+            if(arg == NULL)
+            {
+                return DRIVER_ERR_PARAM;
+            }
+            *(uint32_t *)arg = 0;	//stdin and stdout: no DMA
+            return DRIVER_OK;
         default:
             return DRIVER_ERR_PARAM;
     }

@@ -62,9 +62,17 @@ if baud in baud_untested:
 	print('warning: BAUD=' + baud + ' is above the 2 Mbit/s the ST-LINK/V2-1 virtual COM port is known '
 		'to carry; the console may show nothing or garbage')
 
+#UART_DMA=1|0: the console UART transmits and receives by DMA (1) or with its FIFO interrupts (0),
+#see docs/design/dma.md; board only, the PC ignores it
+uart_dma_values = ['1', '0']
+uart_dma = ARGUMENTS.get('UART_DMA', '1')
+if uart_dma not in uart_dma_values:
+	print('Unknown UART_DMA=' + uart_dma + ', choose one of: ' + ', '.join(uart_dma_values))
+	Exit(2)
+
 #Defines for the app and services libraries only (main.c, demo.c, log.c...)
 app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1'),
-		log_outputs[log_out], 'CONSOLE_BAUD=' + baud + 'U']
+		log_outputs[log_out], 'CONSOLE_BAUD=' + baud + 'U', 'CONSOLE_DMA=' + uart_dma]
 if demos[demo]:
 	app_defines.append(demos[demo])
 	app_defines.append('DEMO_NAME=\\"' + demo + '\\"')
@@ -87,7 +95,7 @@ Export('bsp_defines')
 
 #Written next to each image as build_info.txt: run.sh checks that 'semi' and 'swo' get an image
 #built for them, the swo console needs the clock, uart --decode <target> takes the baud rate
-build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock, 'BAUD=' + baud]
+build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock, 'BAUD=' + baud, 'UART_DMA=' + uart_dma]
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')

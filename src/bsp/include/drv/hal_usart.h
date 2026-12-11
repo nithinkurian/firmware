@@ -4,7 +4,7 @@
 /*
  * The USART/UART ports, as drivers (driver.h): one driver_t per instance, each with its own
  * transmit and receive buffers, so several can run at once. h7: interrupt driven with the 16-byte hardware
- * FIFOs (about 8 bytes per TX interrupt), 8N1, the frame and the bytes unchanged (no \n to \r\n);
+ * FIFOs (about 8 bytes per TX interrupt), or by DMA (tx_dma, rx_dma), 8N1, the frame and the bytes unchanged (no \n to \r\n);
  * pc: every instance writes to stdout and reads stdin.
  * Implemented in src/bsp/h7/drv/hal_usart.c and src/bsp/pc/drv/hal_usart.c.
  *
@@ -89,6 +89,16 @@ typedef struct
 	void (*on_receive)(void *arg);
 	void *on_receive_arg;
 	bool oversampling_8;			//true: oversampling by 8, for baud rates above 4 Mbit/s
+	//true: transmit by DMA (h7: only USART3, DMA1 stream 0), so the CPU doesn't copy each byte
+	//into the TX FIFO; the transmit ring must then be outside the DTCM and ITCM, which the DMA
+	//can't reach (DRIVER_ERR_PARAM otherwise). Handlers and critical sections still send by
+	//polling. The pc ignores it. Docs: docs/design/dma.md
+	bool tx_dma;
+	//true: receive by DMA (h7: only USART3, DMA1 stream 1, circular into the receive ring, which
+	//must exist, be outside the DTCM and ITCM, and be at most 32 KB). When the ring is full the
+	//oldest unread bytes are overwritten (counted in rx_dropped), not the newest dropped.
+	//The pc ignores it.
+	bool rx_dma;
 } hal_usart_config_t;
 
 //Counters since init or HAL_USART_IOCTL_CLEAR_ERRORS. A byte with a framing, noise or parity
@@ -100,7 +110,8 @@ typedef struct
 	uint32_t framing;		//FE: no stop bit where expected (wrong baud rate, line break)
 	uint32_t noise;			//NE: the samples of a bit disagreed
 	uint32_t parity;		//PE: never with 8N1, counted for completeness
-	uint32_t rx_dropped;	//bytes received with no room in the receive ring (read too slow) or no ring
+	uint32_t rx_dropped;	//bytes received with no room in the receive ring (read too slow) or no ring;
+							//rx_dma: unread bytes overwritten by newer ones
 } hal_usart_errors_t;
 
 //driver_ioctl() requests, besides DRIVER_IOCTL_FLUSH (sends everything still queued by polling,
@@ -111,7 +122,12 @@ enum
 	HAL_USART_IOCTL_GET_ERRORS,		//arg hal_usart_errors_t *: the counters, read with interrupts off
 	HAL_USART_IOCTL_CLEAR_ERRORS,	//arg unused: all counters back to 0
 	HAL_USART_IOCTL_RX_AVAILABLE,	//arg uint32_t *: bytes received and not read yet
+	HAL_USART_IOCTL_DMA,			//arg uint32_t *: HAL_USART_DMA_TX and/or _RX, the directions that use
+									//DMA now (set in the config, and no DMA transfer error since,
+									//which turns it off); pc: 0
 };
+#define HAL_USART_DMA_TX	(1U << 0)
+#define HAL_USART_DMA_RX	(1U << 1)
 
 extern driver_t hal_usart1;
 extern driver_t hal_usart2;

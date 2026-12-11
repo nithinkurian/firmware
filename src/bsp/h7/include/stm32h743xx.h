@@ -65,6 +65,9 @@
 /*
  *  Base Address of Peripheral in AHB1 Bus 0x40020000U
  */
+#define DMA1_BASEADDR               (AHB1_PERIPH_BASEADDR + 0x0000U)
+#define DMA2_BASEADDR               (AHB1_PERIPH_BASEADDR + 0x0400U)
+#define DMAMUX1_BASEADDR            (AHB1_PERIPH_BASEADDR + 0x0800U)
 #define ADC1_ADC2_BASEADDR          (AHB1_PERIPH_BASEADDR + 0x2000U)
 #define USB1_OTG_HS_BASEADDR        (AHB1_PERIPH_BASEADDR +0x20000U)
 #define USB2_OTG_FS_BASEADDR        (AHB1_PERIPH_BASEADDR +0x60000U)
@@ -332,6 +335,40 @@ typedef struct
 } USART_RegDef_t;
 
 /*
+ *  DMA1/DMA2: 8 streams each. A stream copies NDTR items between a peripheral register (PAR)
+ *  and memory (M0AR), one item per request from the peripheral. LISR/HISR hold the flags of
+ *  streams 0-3/4-7, LIFCR/HIFCR clear them (dma_stream.h has the bit positions).
+ */
+typedef struct
+{
+    __vol uint32_t CR;            /* Address offset: 0x00 + 0x18 * x  configuration, EN */
+    __vol uint32_t NDTR;          /* Address offset: 0x04 + 0x18 * x  items left to transfer */
+    __vol uint32_t PAR;           /* Address offset: 0x08 + 0x18 * x  peripheral address */
+    __vol uint32_t M0AR;          /* Address offset: 0x0C + 0x18 * x  memory address */
+    __vol uint32_t M1AR;          /* Address offset: 0x10 + 0x18 * x  second buffer (double-buffer mode) */
+    __vol uint32_t FCR;           /* Address offset: 0x14 + 0x18 * x  FIFO / direct mode */
+} DMA_Stream_RegDef_t;
+
+typedef struct
+{
+    __vol uint32_t LISR;          /* Address offset: 0x00  flags of streams 0-3 */
+    __vol uint32_t HISR;          /* Address offset: 0x04  flags of streams 4-7 */
+    __vol uint32_t LIFCR;         /* Address offset: 0x08  write 1 to clear a LISR flag */
+    __vol uint32_t HIFCR;         /* Address offset: 0x0C  write 1 to clear a HISR flag */
+    DMA_Stream_RegDef_t S[8];     /* Address offset: 0x10 */
+} DMA_RegDef_t;
+
+/*
+ *  DMAMUX1: which peripheral request drives which stream. Channels 0-7 feed DMA1 streams 0-7,
+ *  channels 8-15 DMA2 streams 0-7; CCR[x] bits 6:0 are the request number (RM0433 "DMAMUX1
+ *  mapping", e.g. 46 = usart3_tx_dma).
+ */
+typedef struct
+{
+    __vol uint32_t CCR[16];       /* Address offset: 0x00 + 0x04 * x */
+} DMAMUX_RegDef_t;
+
+/*
  *  PWR: power supply and core voltage scaling (only the registers up to D3CR)
  */
 typedef struct
@@ -391,6 +428,8 @@ _Static_assert(offsetof(EXTI_RegDef_t, CPUPR1) == 0x88, "EXTI layout");
 _Static_assert(offsetof(SYSCFG_RegDef_t, UR17) == 0x344, "SYSCFG layout");
 _Static_assert(offsetof(USART_RegDef_t, PRESCALE) == 0x2C, "USART layout");
 _Static_assert(offsetof(PWR_RegDef_t, D3CR) == 0x18, "PWR layout");
+_Static_assert(offsetof(DMA_RegDef_t, S[0].CR) == 0x10, "DMA layout");
+_Static_assert(offsetof(DMA_RegDef_t, S[7].FCR) == 0x10 + 0x18 * 7 + 0x14, "DMA layout");
 _Static_assert(offsetof(SWO_RegDef_t, CODR) == 0x010, "SWO layout");
 _Static_assert(offsetof(SWO_RegDef_t, SPPR) == 0x0F0, "SWO layout");
 _Static_assert(offsetof(SWO_RegDef_t, LAR) == 0xFB0, "SWO layout");
@@ -422,6 +461,10 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 #define AXI_TARG7_FN_MOD            (*(__vol uint32_t *)(AXI_GPV_BASEADDR + 0x8108U))
 #define EXTI                        ((EXTI_RegDef_t*)EXTI_BASEADDR)
 #define SYSCFG                      ((SYSCFG_RegDef_t*)SYSCFG_BASEADDR)
+
+#define DMA1                        ((DMA_RegDef_t*)DMA1_BASEADDR)
+#define DMA2                        ((DMA_RegDef_t*)DMA2_BASEADDR)
+#define DMAMUX1                     ((DMAMUX_RegDef_t*)DMAMUX1_BASEADDR)
 
 #define USART1                      ((USART_RegDef_t*)USART1_BASEADDR)
 #define USART2                      ((USART_RegDef_t*)USART2_BASEADDR)
@@ -465,6 +508,7 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 #define IRQ_NO_EXTI2                8
 #define IRQ_NO_EXTI3                9
 #define IRQ_NO_EXTI4                10
+#define IRQ_NO_DMA1_STR0            11      //DMA1 streams 0-6 are 11-17; stream 7 is 47
 #define IRQ_NO_EXTI9_5              23
 #define IRQ_NO_USART1               37
 #define IRQ_NO_USART2               38

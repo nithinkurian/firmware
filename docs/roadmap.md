@@ -54,5 +54,5 @@ the repository heavy to clone.
 - RTOSes: μC/OS-III, ThreadX, Zephyr, Mynewt ([comparison](https://en.wikipedia.org/wiki/Comparison_of_real-time_operating_systems)).
 - Build and debug: RTOS simulator, target DLL, event-driven PC testing, Emacs + GDB, trace support, debugging from an IDE, named pipe for HAL simulation.
 - Firmware: bootloader over UART, USB, SPI and I2C; a serial protocol to the PC; C++.
-- Peripherals: GPIO and UART are started (drivers in `src/bsp/h7/drv/`). Planned: timer, I2C, SPI, USB, DMA, flash, RTC, Ethernet, CRC, hardware semaphore, TCM, watchdog, cache.
+- Peripherals: GPIO and UART are started (drivers in `src/bsp/h7/drv/`), and the console UART transmits and receives by DMA (`docs/design/dma.md`). Planned: timer, I2C, SPI, USB, flash, RTC, Ethernet, CRC, hardware semaphore, TCM, watchdog, cache.
 - PC tools: symbol viewer, parameter viewer, Wireshark plugin to sniff the link, a GUI over a named pipe to visualize, a binary flasher over the bootloader.

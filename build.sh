@@ -68,6 +68,7 @@ Build options (passed to scons):
   BAUD=<rate>           - console UART baud rate, 9600 .. 4000000 (default 115200, list in SConstruct);
                           above 2000000 (the ST-LINK bridge's known limit) builds with a warning;
                           run.sh uart --decode <target> listens at the rate that target was built with
+  UART_DMA=1|0          - console UART sends and receives by DMA (default 1) or with its FIFO interrupts
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB; SWO_FREQ, SWO_OPENOCD_CMD (swo console, see run.sh)

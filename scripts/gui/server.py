@@ -82,7 +82,7 @@ INPUT_ACTIONS = {'uart', 'run'}
 MAX_INPUT = 4096	#bytes per input request
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
 BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'BAUD': 'baud_rates',
-	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None}
+	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None, 'UART_DMA': 'uart_dma_values'}
 
 
 def literal_assignments(path, names):
@@ -104,7 +104,7 @@ def read_config():
 	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
 	values = literal_assignments(REPO_ROOT / 'SConstruct',
 		{'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks', 'baud_rates', 'baud_default',
-		'baud_untested'})
+		'baud_untested', 'uart_dma_values'})
 	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
 	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
 	options = {
@@ -116,6 +116,7 @@ def read_config():
 		'OPT': {'values': list(values['opt_levels']), 'default': '0'},
 		'DEMO': {'values': list(values['demos']), 'default': 'none'},
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},
+		'UART_DMA': {'values': list(values['uart_dma_values']), 'default': '1'},
 	}
 	actions = {name: {'target': t, 'board': b, 'long': l} for name, (t, b, l) in ACTIONS.items()}
 	return {'targets': targets, 'options': options, 'actions': actions, 'test_suites': test_suites()}
