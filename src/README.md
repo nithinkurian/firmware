@@ -44,7 +44,7 @@ On the PC, the host OS loads the program and calls `main()` directly.
 
 ## 2. main() (`common/main.c`)
 
-1. `hal_clock_init()`: HSI 64 MHz, or the PLL at 400 MHz with `CLOCK=pll400` (`bsp/h7/hal_clock.c`).
+1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
 2. `initialise_monitor_handles()`: semihosting setup in `firmware_semi.elf` only.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
 4. `led_init()` and `led_lamp_test()`: all LEDs on for 300 ms (`common/led.c`).

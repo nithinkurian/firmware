@@ -55,7 +55,7 @@ Build options (passed to scons):
   LOG=err|wrn|inf|dbg   - log level (default dbg, which also logs LED changes on the PC; inf for quieter output)
   COLOUR=0              - no ANSI colours in log lines
   OPT=0|g|1|2|s         - optimisation level for everything (default 0)
-  CLOCK=hsi|pll400      - board system clock: HSI 64 MHz (default) or PLL1 400 MHz
+  CLOCK=pll400|hsi      - board system clock: PLL1 400 MHz (default) or HSI 64 MHz
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB

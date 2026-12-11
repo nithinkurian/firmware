@@ -32,5 +32,6 @@
 #define BOLD_PURPLE       "\x1b[1;35m"
 #define BOLD_TEAL         "\x1b[1;36m"
 #define BOLD_WHITE        "\x1b[1;97m"
+#define WHITE_ON_BLUE     "\x1b[0;1;97;44m"	//bold white text on a blue background
 
 #endif // PRINT_COLOUR_H

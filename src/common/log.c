@@ -17,6 +17,7 @@
 #include "print_colour.h"
 #include <inttypes.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -42,6 +43,8 @@ static const char level_letter[] = {'?', 'E', 'W', 'I', 'D'};
 //  message         bold red for errors, yellow for warnings, normal for info, gray for debug, so
 //                  debug lines stay in the background and problems stand out
 //Red, yellow and green mean the level, so tags get other colours.
+//Boot lines (the banner: board, RTOS, build, reset cause, clock) are white on blue, tag and
+//message, so a restart is easy to spot when scrolling back.
 static const char * const letter_colour[]  = {"", BOLD_RED, BOLD_YELLOW,   BOLD_GREEN,   DARK_GRAY_COLOUR};
 static const char * const message_colour[] = {"", BOLD_RED, YELLOW_COLOUR, RESET_COLOUR, DARK_GRAY_COLOUR};
 static const char * const tag_palette[] = {
@@ -49,11 +52,22 @@ static const char * const tag_palette[] = {
 };
 #define TIME_COLOUR	DARK_GRAY_COLOUR
 #define LINE_END	RESET_COLOUR "\r\n"
+#define BOOT_TAG	"boot"
+#define BOOT_COLOUR	WHITE_ON_BLUE
+
+static bool is_boot_line(int level, const char *tag)
+{
+	return level == LOG_LEVEL_INF && strcmp(tag, BOOT_TAG) == 0;
+}
 
 //The same tag always gets the same colour. A hash instead of a table, so a new tag needs no
 //change here; the multiplier gives the tags of the demo application different colours.
-static const char *tag_colour(const char *tag)
+static const char *tag_colour(int level, const char *tag)
 {
+	if(is_boot_line(level, tag))
+	{
+		return BOOT_COLOUR;
+	}
 	uint32_t hash = 0;
 	for(const char *c = tag; *c != '\0'; c++)
 	{
@@ -61,14 +75,26 @@ static const char *tag_colour(const char *tag)
 	}
 	return tag_palette[hash % (sizeof(tag_palette) / sizeof(tag_palette[0]))];
 }
+
+static const char *text_colour(int level, const char *tag)
+{
+	return is_boot_line(level, tag) ? BOOT_COLOUR : message_colour[level];
+}
 #else
 static const char * const letter_colour[]  = {"", "", "", "", ""};
-static const char * const message_colour[] = {"", "", "", "", ""};
 #define TIME_COLOUR	""
 #define LINE_END	"\r\n"
 
-static const char *tag_colour(const char *tag)
+static const char *tag_colour(int level, const char *tag)
 {
+	(void)level;
+	(void)tag;
+	return "";
+}
+
+static const char *text_colour(int level, const char *tag)
+{
+	(void)level;
 	(void)tag;
 	return "";
 }
@@ -93,7 +119,7 @@ void log_write(int level, const char *tag, const char *format, ...)
 	uint32_t seconds = ms / 1000U;
 	int length = snprintf(line, room, TIME_COLOUR "%02"PRIu32":%02"PRIu32":%02"PRIu32".%03"PRIu32" %s%c %s%-6s" TIME_COLOUR " : %s",
 			seconds / 3600U, (seconds / 60U) % 60U, seconds % 60U, ms % 1000U,
-			letter_colour[level], level_letter[level], tag_colour(tag), tag, message_colour[level]);
+			letter_colour[level], level_letter[level], tag_colour(level, tag), tag, text_colour(level, tag));
 	if(length < 0)	//encoding error; can't happen with these formats
 	{
 		return;

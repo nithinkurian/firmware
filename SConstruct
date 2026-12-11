@@ -51,9 +51,9 @@ except (OSError, subprocess.CalledProcessError):
 common_defines.append('GIT_REV=\\"' + git_rev + '\\"')
 Export('common_defines')
 
-#CLOCK=hsi|pll400 selects the board's system clock (src/bsp/h7/hal_clock.c), board libraries only
+#CLOCK=pll400|hsi selects the board's system clock (src/bsp/h7/hal_clock.c), board libraries only
 clocks = {'hsi': 'CLOCK_HSI', 'pll400': 'CLOCK_PLL400'}
-clock = ARGUMENTS.get('CLOCK', 'hsi')
+clock = ARGUMENTS.get('CLOCK', 'pll400')
 if clock not in clocks:
 	print('Unknown CLOCK=' + clock + ', choose one of: ' + ', '.join(clocks))
 	Exit(2)

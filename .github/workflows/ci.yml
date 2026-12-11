@@ -60,8 +60,8 @@ jobs:
           path: build/scons
 
       #After the upload: these builds overwrite build/scons
-      - name: Build options (optimised, PLL clock, a demo)
+      - name: Build options (optimised, HSI clock, a demo)
         run: |
           ./build.sh OPT=2
-          ./build.sh CLOCK=pll400
+          ./build.sh CLOCK=hsi
           ./build.sh DEMO=fpu_tasks

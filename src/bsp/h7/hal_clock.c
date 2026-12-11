@@ -1,5 +1,5 @@
 /*
- * System clock, selected at build time with CLOCK=hsi (default) or CLOCK=pll400.
+ * System clock, selected at build time with CLOCK=pll400 (default) or CLOCK=hsi.
  *
  *   hsi     SYSCLK = HSI 64 MHz, all buses 64 MHz, reset voltage scale (VOS3) and flash wait states
  *   pll400  SYSCLK = PLL1 P = 400 MHz from HSI, the most both silicon revisions (Y and V) allow in VOS1

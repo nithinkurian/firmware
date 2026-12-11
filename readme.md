@@ -27,7 +27,7 @@ Build options (not remembered, give them on every build):
 | `LOG=` | `err`, `wrn`, `inf`, `dbg` | `dbg` |
 | `COLOUR=` | `0` turns ANSI colours off | `1` |
 | `OPT=` | `0`, `g`, `1`, `2`, `s` (`-O<level>` for every library) | `0` |
-| `CLOCK=` | `hsi` (64 MHz), `pll400` (400 MHz from PLL1, not yet run on hardware) | `hsi` |
+| `CLOCK=` | `pll400` (400 MHz from PLL1, not yet run on hardware), `hsi` (64 MHz, the reset clock) | `pll400` |
 
 Outputs go to `build/scons/<target>/`: `firmware.elf` and `firmware_semi.elf`, plus `.map` and `.list` files and the generated `flash*.gdb` and `debug*.gdb` scripts. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
 
@@ -80,7 +80,7 @@ On the PC target the board demos log "not supported" and are skipped; `fpu_tasks
 Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s two status lines follow: the message counters, and the stack use of each task.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
-00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: HSI 64 MHz
+00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI)
 00:00:00.001 I boot   : starting the scheduler, a message every 5000 ms
 00:00:05.009 I status : messages sent=1 received=0
 00:00:05.009 I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
@@ -89,7 +89,7 @@ Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the s
 `rx 1004/2048 (49%)` means the rx task has needed at most 1004 bytes of its 2048-byte stack so far. Every stack is filled with a known pattern when the task is created, and the report counts how much of the pattern has been overwritten. A task above 75% gets a warning line naming it, and its stack should be made bigger. The PC build prints `stack : not measured on pthread` (host threads have no painted stack). The numbers above are an illustration; read the real ones from the board.
 That is the info level: what happened, a few lines every 5 s. Debug adds the detail behind it: tasks starting, the timer sending, every notification and blink, EXTI interrupts, and LED changes on the PC. Debug lines are shown by default; `./build.sh LOG=inf` hides them.
 
-Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. `COLOUR=0` turns colours off.
+Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. The boot lines are white on blue, so a restart stands out when scrolling back. `COLOUR=0` turns colours off.
 
 ## UART tool
 `./build.sh uart` (`scripts/uart.py`, plain Python, no pyserial) finds the ST-LINK port, shows the output with colours and writes a clean copy with PC timestamps to `build/logs/`. Close gtkterm first: two programs on one port each get part of the bytes.
@@ -201,7 +201,7 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 GitHub Actions (`.github/workflows/ci.yml`):
 - Lint: shellcheck, UART tool tests, kernel timeout tests.
 - Build: all targets, then the PC smoke test.
-- Option builds: `OPT=2`, `CLOCK=pll400`, `DEMO=fpu_tasks`.
+- Option builds: `OPT=2`, `CLOCK=hsi`, `DEMO=fpu_tasks`.
 
 # Links
 [Mark Down Cheatsheet](https://www.markdownguide.org/cheat-sheet/)
