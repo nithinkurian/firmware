@@ -97,6 +97,35 @@ const char *log_output_name(void)
 	return LOG_NAME;
 }
 
+bool log_output_errors(log_output_errors_t *errors)
+{
+#if LOG_CAN_READ
+	hal_usart_errors_t counters;
+	if(driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_GET_ERRORS, &counters) != DRIVER_OK)
+	{
+		return false;
+	}
+	errors->overrun = counters.overrun;
+	errors->framing = counters.framing;
+	errors->noise = counters.noise;
+	errors->parity = counters.parity;
+	errors->dropped = counters.rx_dropped;
+	return true;
+#else
+	(void)errors;
+	return false;
+#endif
+}
+
+bool log_output_clear_errors(void)
+{
+#if LOG_CAN_READ
+	return driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_CLEAR_ERRORS, NULL) == DRIVER_OK;
+#else
+	return false;
+#endif
+}
+
 uint32_t log_output_baud(void)
 {
 	uint32_t baud = 0;

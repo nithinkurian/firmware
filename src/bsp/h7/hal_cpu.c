@@ -70,6 +70,26 @@ void cpu_halt(void)
 	}
 }
 
+//AIRCR (PM0253): writes need VECTKEY in the top half or they are ignored; PRIGROUP is kept.
+//SYSRESETREQ resets the whole chip, not just the core, and RCC_RSR then has SFTRSTF set.
+#define AIRCR_VECTKEY		(0x05FAU << 16)
+#define AIRCR_PRIGROUP_MASK	(0x7U << 8)
+#define AIRCR_SYSRESETREQ	(1U << 2)
+
+//The DSBs make sure every earlier write (the last UART bytes are already out after the flush) is
+//done before the request, and that the request itself goes out before the loop
+void cpu_reset(void)
+{
+	__asm volatile ("cpsid i" : : : "memory");
+	log_output_flush();
+	__asm volatile ("dsb" : : : "memory");
+	SCB->AIRCR = AIRCR_VECTKEY | (SCB->AIRCR & AIRCR_PRIGROUP_MASK) | AIRCR_SYSRESETREQ;
+	__asm volatile ("dsb" : : : "memory");
+	while(1)
+	{
+	}
+}
+
 //SHPR[n] holds the priority of system handler n+4: SHPR[10] = PendSV (14), SHPR[11] = SysTick (15).
 //Both at the lowest level: they never preempt each other or any peripheral IRQ, so a context
 //switch only happens once all other interrupt work is done.

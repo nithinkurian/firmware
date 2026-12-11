@@ -9,6 +9,7 @@
 #include "hal_cpu.h"
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 //No interrupts on the host: nothing to mask
 void disable_interrupt()
@@ -36,5 +37,19 @@ void busy_delay_ms(uint32_t ms)
 //Log lines are written straight to stdout with write(), nothing is buffered, so nothing is lost.
 void cpu_halt(void)
 {
+	exit(1);
+}
+
+#define HAL_RESET_ENV	"FIRMWARE_RESET"	//read by hal_reset_cause() in hal_board.c
+
+//exec replaces the whole process, every thread included, with a fresh copy of the same program;
+//open files (stdin, stdout) stay. HAL_RESET_ENV tells hal_reset_cause() in the new copy why it
+//started. Only if exec fails does this return to exit(1).
+void cpu_reset(void)
+{
+	static char program[] = "firmware";
+	char *const argv[] = { program, NULL };
+	setenv(HAL_RESET_ENV, "1", 1);
+	execv("/proc/self/exe", argv);
 	exit(1);
 }

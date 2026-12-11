@@ -5,7 +5,7 @@ r"""Serial console for the board: show, log, check and decode the firmware outpu
   ./build.sh uart --expect 'boot .*build=' --expect 'rx +: got'
                                                     exit 0 once every pattern was seen (in order)
   ./build.sh uart --decode h7-rtos                  decode fault dumps as soon as they arrive
-  ./build.sh uart --send 'hello\n' --expect 'console +: got "hello"'
+  ./build.sh uart --send 'tasks\n' --expect 'shell +: console +2 +running'
                                                     send bytes to the board, then check the reply
   ./build.sh semi h7-rtos [options]                 the same for semihosting or SWO output (run.sh
   ./build.sh swo h7-rtos [options]                  pipes OpenOCD, or OpenOCD + swo.py, into --port -)

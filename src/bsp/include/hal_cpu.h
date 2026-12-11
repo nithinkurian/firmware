@@ -26,6 +26,10 @@ void busy_delay_ms(uint32_t ms);
 //Stops for good after a fatal error, once the pending log output is out:
 //on the board interrupts off and spin (red LED stays on), on the PC exit(1)
 void cpu_halt(void) __attribute__((noreturn));
+//Starts over as from power-on, once the pending log output is out: on the board a system reset
+//(the next boot says "software reset"), on the PC the program executes itself again, keeping
+//stdin and stdout, so a GUI tab or a pipe carries on
+void cpu_reset(void) __attribute__((noreturn));
 
 //Used only by the custom RTOS scheduler (src/os/rtos), board only
 //SysTick interrupt tick_hz times a second from SystemCoreClock

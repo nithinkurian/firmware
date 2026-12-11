@@ -22,4 +22,9 @@ Checking a fault demo end to end:
 ./build.sh uart --decode h7-rtos --allow-errors --expect 'UsageFault'
 ```
 
+The same three faults need no rebuild: with the normal firmware, type `fault div0` (or `undef`, `invstate`) in the UART console (see [Shell commands](logs.md#shell-commands)). They then fire in the console task, so the frame is on PSP like `fault_div0_task`:
+```sh
+./build.sh uart --decode h7-rtos --allow-errors --send 'fault div0\n' --expect 'UsageFault'
+```
+
 On the PC target the board demos log "not supported" and are skipped; `fpu_tasks` runs with a plain float.

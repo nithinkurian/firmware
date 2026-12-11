@@ -100,6 +100,22 @@ taskhandle_t get_timer_task(void)
 	return &user_tasks[TIMER_SLOT];
 }
 
+//Slots from TIMER_SLOT on (no idle task). The TCBs don't change once the threads run, so no lock.
+//Only the caller's own state is known: the host decides about the other threads.
+uint32_t get_task_list(task_info_t *list, uint32_t max)
+{
+	uint32_t count = next_task_index - TIMER_SLOT;
+	for(uint32_t i = 0; (i < count) && (i < max); i++)
+	{
+		TCB_t *tcb = &user_tasks[TIMER_SLOT + i];
+		list[i].handle = tcb;
+		list[i].name = tcb->k.name;
+		list[i].priority = tcb->k.priority;
+		list[i].state = (tcb == self) ? TASK_STATE_RUNNING : TASK_STATE_UNKNOWN;
+	}
+	return count;
+}
+
 //Entry point of every thread: records which task this thread is, then runs the task function
 static void *thread_function(void *arg)
 {

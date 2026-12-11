@@ -34,12 +34,14 @@ Nothing catches a hang today. The boot banner already reports `reset cause: inde
   breakpoint resets the board.
 
 ## UART receive and a command shell
-Receive is done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver
-timeout), `driver_read`, and a `console` task in `app/main.c` that logs each typed line;
-`scripts/uart.py` sends typed lines and `--send TEXT`. Next:
-- Turn the console task into a shell that runs commands: `help`, `tasks` (state, stack high-water mark),
-  `led <colour> on|off`, `fault div0|undef|invstate`, `reset` (NVIC_SystemReset).
-- That makes most of the `DEMO=` builds runtime commands instead of rebuilds.
+Done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver timeout),
+`driver_read`, an `on_receive` callback that wakes the `console` task with a task notification, and
+a shell in `app/shell.c` (`help`, `tasks`, `led`, `fault`, `errors`, `status`, `reset`; see
+[Logs](guides/logs.md#shell-commands)). `scripts/uart.py` and the GUI send typed lines. Ideas:
+- More commands: `demo fpu` (start the FPU tasks at run time), `log <level>` (change the level
+  without a rebuild), `mco2`, `heap` (FreeRTOS free heap).
+- Line editing on the board side (backspace, history) would need echo from the firmware, which the
+  tools don't expect today: they send whole lines.
 
 ## Git LFS or a download script for tools/
 `tools/` holds the ARM toolchain, SCons, OpenOCD bits and the logic analyzer AppImage, which makes

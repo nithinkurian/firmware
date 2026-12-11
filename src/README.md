@@ -75,7 +75,7 @@ timer task ──"Welcome to queue"──> data queue ──> rx task ──DATA
                                                      blink task <── blink semaphore
 ```
 
-With `LOG_OUT=uart` a fourth task, `console`, reads what is typed on the PC (`./build.sh uart`, or stdin of the PC build) and logs each line. Between reads it sleeps on a task notification that the UART receive interrupt sends (`on_receive` in the driver config, `notify_task_setbit_from_isr`), so it uses no CPU while nothing is typed: `I console: got "hello" (5 bytes)`.
+With `LOG_OUT=uart` a fourth task, `console`, reads what is typed on the PC (`./build.sh uart`, or stdin of the PC build) and runs each line as a shell command (`app/shell.c`: `help`, `tasks`, `led`, `fault`, `errors`, `status`, `reset`; the answers are log lines tagged `shell`). Between reads it sleeps on a task notification that the UART receive interrupt sends (`on_receive` in the driver config, `notify_task_setbit_from_isr`), so it uses no CPU while nothing is typed.
 
 The timer callback also logs the status lines (`app/status.c`; the numbers are an illustration):
 

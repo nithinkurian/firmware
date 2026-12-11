@@ -16,7 +16,8 @@
  *       notification_task when the LED goes on and off
  *   console_task        ("console", LOG_OUT=uart only)
  *       sleeps until the UART receive interrupt notifies it (CONSOLE_INPUT), then collects what was
- *       typed on the PC (./build.sh uart, the GUI; on the PC build, stdin) into lines and logs each
+ *       typed on the PC (./build.sh uart, the GUI; on the PC build, stdin) into lines and runs each
+ *       as a shell command (shell.c: help, tasks, led, fault, errors, status, reset)
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
@@ -36,6 +37,7 @@
 #include "log_output.h"
 #include "log.h"
 #include "status.h"
+#include "shell.h"
 #include "demo.h"
 #include "rtos.h"
 
@@ -287,15 +289,15 @@ static void console_received(void *console_task_handle)
 }
 
 //Lines typed on the PC: bytes up to '\r' or '\n' (either ends a line, so any terminal setting
-//works), logged as one line each. Reads never wait: the task reads until nothing is left, then
+//works), each run as a shell command (shell.c). Reads never wait: the task reads until nothing is left, then
 //sleeps until console_received notifies it, so it costs nothing while nobody types. Bytes that
 //arrive between the last read and the wait leave the bit set, so the wait returns at once; the
 //CONSOLE_IDLE_MS timeout only covers a lost notification. Control characters show as '?'.
 static void console_task(void* parameters)
 {
-	char line[MESSAGE_MAX];
+	char line[MESSAGE_MAX + 1];	//+1 for the '\0' shell_run needs
 	size_t length = 0;
-	LOG_DBG("console", "started, type a line and press Enter");
+	LOG_DBG("console", "started, type help and press Enter");
 	while(1)
 	{
 		char chunk[16];
@@ -313,11 +315,12 @@ static void console_task(void* parameters)
 			{
 				if(length > 0U)
 				{
-					LOG_INF("console", "got \"%.*s\" (%u bytes)", (int)length, line, (unsigned)length);
+					line[length] = '\0';
+					shell_run(line);
 					length = 0;
 				}
 			}
-			else if(length < sizeof(line))	//a longer line is cut at MESSAGE_MAX
+			else if(length < MESSAGE_MAX)	//a longer line is cut at MESSAGE_MAX
 			{
 				line[length++] = ((c < ' ') || (c > '~')) ? '?' : c;
 			}

@@ -42,6 +42,19 @@ void log_output_on_receive(void (*callback)(void *arg), void *arg);
 void log_output_flush(void);
 //"uart", "semi" or "swo", for the boot banner
 const char *log_output_name(void);
+//Receive error counters of the log output (uart only), see hal_usart_errors_t in hal_usart.h
+typedef struct
+{
+	uint32_t overrun;
+	uint32_t framing;
+	uint32_t noise;
+	uint32_t parity;
+	uint32_t dropped;	//rx_dropped: no room in the receive ring
+} log_output_errors_t;
+//Copies the counters into *errors; false for semi and swo, which have none
+bool log_output_errors(log_output_errors_t *errors);
+//All counters back to 0; false for semi and swo
+bool log_output_clear_errors(void);
 //The bit rate the driver was set to (uart: BAUD=, swo: SWO_FREQ), for the boot banner; 0 for semi
 //or before log_output_init()
 uint32_t log_output_baud(void);

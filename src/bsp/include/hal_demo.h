@@ -2,8 +2,8 @@
 #define HAL_DEMO_H
 
 /*
- * Board experiments for the DEMO=<name> builds (src/app/demo.c picks one). Normal builds don't
- * call them. Implemented in src/bsp/h7/hal_demo.c; src/bsp/pc/hal_demo.c returns false for the
+ * Board experiments for the DEMO=<name> builds (src/app/demo.c picks one); the shell's fault
+ * command (src/app/shell.c) calls the three fault ones at run time. Implemented in src/bsp/h7/hal_demo.c; src/bsp/pc/hal_demo.c returns false for the
  * board-only ones.
  *
  * Docs: docs/guides/demos.md (the list and what to expect); docs/design/memory_and_startup.md "Faults".

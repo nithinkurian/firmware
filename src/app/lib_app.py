@@ -1,5 +1,5 @@
-# SCons script for the application library (libapp.a): main(), the demo tasks and the status
-# report. The same sources for every board; lib_type ('h7' or 'pc', from SConstruct) picks the
+# SCons script for the application library (libapp.a): main(), the demo tasks, the status
+# report and the console shell. The same sources for every board; lib_type ('h7' or 'pc', from SConstruct) picks the
 # compiler. Built into build/scons/libs/app/<lib_type>.
 #
 # Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf.
@@ -9,6 +9,7 @@ sources = []
 sources.append('main.c')
 sources.append('demo.c')
 sources.append('status.c')
+sources.append('shell.c')
 
 #From SConstruct: LOG=, COLOUR= and DEMO= choices (LOG_LEVEL, LOG_COLOUR, DEMO_*, DEMO_NAME) and GIT_REV
 Import('lib_type', 'app_defines')

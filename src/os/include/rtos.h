@@ -55,6 +55,29 @@ const char *get_task_name(taskhandle_t task);
 bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size);
 //The software timer manager task, for stack reports (NULL if the backend has no such task)
 taskhandle_t get_timer_task(void);
+
+//What a task is doing at the moment get_task_list() looks
+typedef enum
+{
+	TASK_STATE_RUNNING,		//the caller of get_task_list() (one core: the only one running)
+	TASK_STATE_READY,		//could run, waits for the CPU
+	TASK_STATE_BLOCKED,		//waits for a queue, semaphore, mutex, notification or delay
+	TASK_STATE_SUSPENDED,	//FreeRTOS only: also a task blocked with no time limit
+	TASK_STATE_UNKNOWN,		//pthread: the host OS schedules the threads and doesn't tell
+} task_state_t;
+
+typedef struct
+{
+	taskhandle_t handle;	//for get_task_name(), get_task_stack_usage()
+	const char *name;
+	uint8_t priority;
+	task_state_t state;
+} task_info_t;
+
+//Every task, the idle and timer tasks included (pthread has no idle task), in the order they were
+//created. Fills at most max entries and returns how many tasks there are, which may be more.
+//Call from a task, once the scheduler runs.
+uint32_t get_task_list(task_info_t *list, uint32_t max);
 //Starts the tasks (and the timer manager task). Never returns on the board; on the PC it returns
 //only when every thread has ended, which the demo's tasks never do.
 void run_scheduler();

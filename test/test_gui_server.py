@@ -218,13 +218,17 @@ class GuiServerTest(unittest.TestCase):
 		self.assertIn('\x1b[', ''.join(lines), 'colours should survive the pseudo-terminal')
 		self.assertTrue(job['input'])
 
-		#Typed input reaches the firmware's stdin exactly as sent, and the console task answers
-		status, reply = self.request('/api/jobs/%d/input' % job['id'], {'text': 'hello gui\n'})
+		#Typed input reaches the firmware's stdin exactly as sent, and the shell answers
+		answer = re.compile(r'shell +: blue on\s*$')
+		def strip(ls):
+			return [re.sub(r'\x1b\[[0-9;]*m', '', l) for l in ls]
+		status, reply = self.request('/api/jobs/%d/input' % job['id'], {'text': 'led blue on\n'})
 		self.assertEqual(status, 200, reply)
-		lines, _ = self.stream(job['id'], until=lambda ls: any('console' in l and 'hello gui' in l for l in ls), timeout=15)
-		self.assertTrue(any('sent "hello gui\\n"' in l for l in lines), '\n'.join(lines))
-		plain = [re.sub(r'\x1b\[[0-9;]*m', '', l) for l in lines]
-		self.assertTrue(any(re.search(r'console +: got "hello gui" \(9 bytes\)', l) for l in plain), '\n'.join(plain))
+		lines, _ = self.stream(job['id'], until=lambda ls: any(answer.search(l) for l in strip(ls)), timeout=15)
+		self.assertTrue(any('sent "led blue on\\n"' in l for l in lines), '\n'.join(lines))
+		plain = strip(lines)
+		self.assertTrue(any(re.search(r'shell +: > led blue on\s*$', l) for l in plain), '\n'.join(plain))
+		self.assertTrue(any(answer.search(l) for l in plain), '\n'.join(plain))
 		for body in ({'text': ''}, {'text': 7}, {}, {'text': 'x' * 5000}):
 			status, _ = self.request('/api/jobs/%d/input' % job['id'], body)
 			self.assertEqual(status, 400, body)

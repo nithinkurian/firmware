@@ -114,6 +114,31 @@ taskhandle_t get_timer_task(void)
 	return &user_tasks[TIMER_SLOT];
 }
 
+//Copied in one critical section, so the states are a consistent snapshot. The caller is
+//current_task; every other READY task waits for the CPU.
+uint32_t get_task_list(task_info_t *list, uint32_t max)
+{
+	port_enter_critical();
+	uint32_t count = next_task_index;
+	for(uint32_t i = 0; (i < count) && (i < max); i++)
+	{
+		const TCB_t *tcb = &user_tasks[i];
+		list[i].handle = (taskhandle_t)tcb;
+		list[i].name = tcb->k.name;
+		list[i].priority = tcb->k.priority;
+		if(i == current_task)
+		{
+			list[i].state = TASK_STATE_RUNNING;
+		}
+		else
+		{
+			list[i].state = (tcb->current_state == TASK_READY_STATE) ? TASK_STATE_READY : TASK_STATE_BLOCKED;
+		}
+	}
+	port_exit_critical();
+	return count;
+}
+
 //Runs when no other task is ready, so it must never block. A WFI here would let the core sleep until the next interrupt (see docs/roadmap.md).
 static void idle_task(void* parameters)
 {

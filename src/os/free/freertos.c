@@ -118,6 +118,42 @@ taskhandle_t get_timer_task(void)
 	return xTimerGetTimerDaemonTaskHandle();
 }
 
+//uxTaskGetSystemState (configUSE_TRACE_FACILITY) fills one TaskStatus_t per task with the scheduler
+//suspended, so the states are a consistent snapshot. It refuses (returns 0) when the array is too
+//small, hence room for a few more than MAX_TRACKED_TASKS (idle and timer come on top). Its order
+//follows the ready and blocked lists; xTaskNumber is the creation order, so sort by that.
+#define MAX_LISTED_TASKS	(MAX_TRACKED_TASKS + 4)
+uint32_t get_task_list(task_info_t *list, uint32_t max)
+{
+	TaskStatus_t status[MAX_LISTED_TASKS];
+	UBaseType_t count = uxTaskGetSystemState(status, MAX_LISTED_TASKS, NULL);
+	for(UBaseType_t i = 1; i < count; i++)
+	{
+		TaskStatus_t moving = status[i];
+		UBaseType_t j = i;
+		for( ; (j > 0) && (status[j - 1].xTaskNumber > moving.xTaskNumber); j--)
+		{
+			status[j] = status[j - 1];
+		}
+		status[j] = moving;
+	}
+	for(UBaseType_t i = 0; (i < count) && (i < max); i++)
+	{
+		list[i].handle = status[i].xHandle;
+		list[i].name = status[i].pcTaskName;
+		list[i].priority = (uint8_t)status[i].uxCurrentPriority;
+		switch(status[i].eCurrentState)
+		{
+			case eRunning:   list[i].state = TASK_STATE_RUNNING; break;
+			case eReady:     list[i].state = TASK_STATE_READY; break;
+			case eBlocked:   list[i].state = TASK_STATE_BLOCKED; break;
+			case eSuspended: list[i].state = TASK_STATE_SUSPENDED; break;
+			default:         list[i].state = TASK_STATE_UNKNOWN; break;
+		}
+	}
+	return (uint32_t)count;
+}
+
 void rtos_delay_tick(uint32_t tick_count)
 {
 	vTaskDelay(tick_count);

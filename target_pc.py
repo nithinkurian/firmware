@@ -2,7 +2,7 @@ import os
 from Environments import *
 
 #SConstruct passes the names in
-Import('board', 'os_name', 'target_name')
+Import('board', 'os_name', 'target_name', 'build_info')
 
 env = get_x86_64_env()
 
@@ -22,3 +22,5 @@ firmware = env.Program('firmware.elf', [], LIBS=LIBS, LIBPATH=LIBPATH)
 for lib, path in zip(LIBS, LIBPATH):
 	env.Depends(firmware, path + '/lib' + lib + '.a')
 env.SideEffect('firmware.map', firmware)
+#The options the program was built with, as for the board; test/smoke_pc.sh reads LOG_OUT
+env.Textfile('build_info.txt', [env.Value('\n'.join(build_info) + '\n')])

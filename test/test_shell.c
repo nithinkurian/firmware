@@ -1,0 +1,201 @@
+/*
+ * Host test for the console shell in src/app/shell.c: word splitting, command lookup, argument
+ * checks and what each command calls. Everything below the shell is a stub that records what
+ * happened; log lines are kept as "<level> <text>".
+ *   gcc -Wall -Isrc/app/include -Isrc/services/include -Isrc/bsp/include -Isrc/os/include test/test_shell.c src/app/shell.c -o /tmp/t && /tmp/t
+ */
+
+#include "shell.h"
+#include "log.h"
+#include "led.h"
+#include "log_output.h"
+#include "status.h"
+#include "hal_cpu.h"
+#include "hal_demo.h"
+#include "rtos.h"
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#define MAX_LINES	32
+static char lines[MAX_LINES][160];
+static int line_count;
+
+void log_write(int level, const char *tag, const char *format, ...)
+{
+	if(line_count >= MAX_LINES || strcmp(tag, "shell") != 0)
+	{
+		return;
+	}
+	char *out = lines[line_count++];
+	int n = snprintf(out, sizeof(lines[0]), "%c ", "?EWID"[level]);
+	va_list args;
+	va_start(args, format);
+	vsnprintf(out + n, sizeof(lines[0]) - (size_t)n, format, args);
+	va_end(args);
+}
+
+static int led_state[LED_COUNT];
+void turn_on_led(led_t led) { led_state[led] = 1; }
+void turn_off_led(led_t led) { led_state[led] = 0; }
+
+static bool has_errors = true;
+static int errors_cleared;
+bool log_output_errors(log_output_errors_t *errors)
+{
+	*errors = (log_output_errors_t){ .overrun = 1, .framing = 2, .noise = 3, .parity = 4, .dropped = 5 };
+	return has_errors;
+}
+bool log_output_clear_errors(void) { errors_cleared++; return has_errors; }
+const char *log_output_name(void) { return has_errors ? "uart" : "swo"; }
+
+static int status_reports;
+void status_report(void) { status_reports++; }
+
+static jmp_buf reset_jump;
+void cpu_reset(void) { longjmp(reset_jump, 1); }
+
+static const char *fault_called;
+static bool fault_supported;
+bool hal_demo_fault_undefined_instruction(void) { fault_called = "undef"; return fault_supported; }
+bool hal_demo_fault_invalid_state(void) { fault_called = "invstate"; return fault_supported; }
+bool hal_demo_fault_divide_by_zero(void) { fault_called = "div0"; return fault_supported; }
+
+static int dummy_tasks[3];
+uint32_t get_task_list(task_info_t *list, uint32_t max)
+{
+	static const task_info_t all[] = {
+		{ &dummy_tasks[0], "idle", 0, TASK_STATE_READY },
+		{ &dummy_tasks[1], "timer", 7, TASK_STATE_BLOCKED },
+		{ &dummy_tasks[2], "console", 2, TASK_STATE_RUNNING },
+	};
+	for(uint32_t i = 0; i < 3 && i < max; i++)
+	{
+		list[i] = all[i];
+	}
+	return 3;
+}
+bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
+{
+	if(task == &dummy_tasks[0])
+	{
+		return false;	//not measured: shows "-"
+	}
+	*used = 512;
+	*size = 2048;
+	return true;
+}
+
+static int failures;
+#define CHECK(cond) do { if(!(cond)) { printf("FAIL line %d: %s\n", __LINE__, #cond); failures++; } } while(0)
+
+//Runs a copy of text (shell_run changes its argument) with a fresh log
+static void run(const char *text)
+{
+	static char line[128];
+	snprintf(line, sizeof(line), "%s", text);
+	line_count = 0;
+	shell_run(line);
+}
+
+static bool logged(const char *text)
+{
+	for(int i = 0; i < line_count; i++)
+	{
+		if(strcmp(lines[i], text) == 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+int main(void)
+{
+	//splitting: runs of spaces and tabs separate, leading and trailing ones vanish
+	char text[] = "  led\t red   on ";
+	char *words[SHELL_MAX_WORDS];
+	CHECK(shell_split(text, words, SHELL_MAX_WORDS) == 3);
+	CHECK(strcmp(words[0], "led") == 0 && strcmp(words[1], "red") == 0 && strcmp(words[2], "on") == 0);
+	char empty[] = " \t ";
+	CHECK(shell_split(empty, words, SHELL_MAX_WORDS) == 0);
+	char many[] = "a b c";
+	CHECK(shell_split(many, words, 2) == 3);	//more than max
+
+	//blank lines do nothing, not even the echo
+	run("   ");
+	CHECK(line_count == 0);
+
+	//every command line is echoed first
+	run("help");
+	CHECK(line_count == 8);
+	CHECK(strcmp(lines[0], "I > help") == 0);
+	CHECK(strncmp(lines[1], "I help ", 7) == 0);
+
+	run("bogus 1 2");
+	CHECK(logged("W unknown command \"bogus\", type help"));
+	run("a b c d e f g");
+	CHECK(logged("W too many words (at most 6)"));
+	run("help me");
+	CHECK(logged("W usage: help"));
+
+	//led: both words checked
+	run("led red on");
+	CHECK(led_state[RED] == 1);
+	CHECK(logged("I red on"));
+	run("led red off");
+	CHECK(led_state[RED] == 0);
+	run("led pink on");
+	CHECK(logged("W usage: led <yellow|blue|red> <on|off>"));
+	run("led blue dim");
+	CHECK(led_state[BLUE] == 0);
+	CHECK(logged("W usage: led <yellow|blue|red> <on|off>"));
+	run("led red");
+	CHECK(logged("W usage: led <yellow|blue|red> <on|off>"));
+
+	//tasks: a header and one line per task; "-" where the stack isn't measured
+	run("tasks");
+	CHECK(line_count == 5);
+	CHECK(logged("I idle         0  ready      -"));
+	CHECK(logged("I timer        7  blocked    512/2048 (25%)"));
+	CHECK(logged("I console      2  running    512/2048 (25%)"));
+
+	//errors: shows, clears, and says so when the output has no counters
+	run("errors");
+	CHECK(logged("I errors: overrun=1 framing=2 noise=3 parity=4 dropped=5"));
+	run("errors clear");
+	CHECK(errors_cleared == 1 && logged("I errors cleared"));
+	run("errors wipe");
+	CHECK(errors_cleared == 1 && logged("W usage: errors [clear]"));
+	has_errors = false;
+	run("errors");
+	CHECK(logged("W no error counters on log output swo"));
+	has_errors = true;
+
+	run("status");
+	CHECK(status_reports == 1);
+
+	//fault: the right trigger; a target that can't do it says so
+	fault_supported = false;
+	run("fault div0");
+	CHECK(fault_called != NULL && strcmp(fault_called, "div0") == 0);
+	CHECK(logged("W fault div0 is not possible on this target"));
+	run("fault invstate");
+	CHECK(strcmp(fault_called, "invstate") == 0);
+	fault_called = NULL;
+	run("fault segv");
+	CHECK(fault_called == NULL);
+	CHECK(logged("W usage: fault <undef|invstate|div0>"));
+
+	//reset: logs, then cpu_reset()
+	if(setjmp(reset_jump) == 0)
+	{
+		run("reset");
+		CHECK(!"cpu_reset not called");
+	}
+	CHECK(logged("I resetting"));
+
+	printf(failures ? "%d failure(s)\n" : "shell tests passed\n", failures);
+	return failures ? 1 : 0;
+}

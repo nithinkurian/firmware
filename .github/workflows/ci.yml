@@ -47,6 +47,11 @@ jobs:
           gcc -Wall -Wextra -Werror -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/test_driver
           /tmp/test_driver
 
+      - name: Console shell tests
+        run: |
+          gcc -Wall -Wextra -Werror -Isrc/app/include -Isrc/services/include -Isrc/bsp/include -Isrc/os/include test/test_shell.c src/app/shell.c -o /tmp/test_shell
+          /tmp/test_shell
+
   build:
     name: Build (scons)
     runs-on: ubuntu-latest

@@ -29,7 +29,7 @@ Every command gets a tab named after it, with a dot showing whether it is runnin
 - **Clear** empties the tab; the command keeps running
 - **Save** downloads the output as plain text
 - **Close** removes a finished tab, like its ×
-- **Input** (running UART and Run on PC tabs): a text box, a line ending (LF `\n`, CR `\r`, CR LF `\r\n` or none) and Send (or Enter). Exactly the text plus the chosen ending goes to the command's stdin, nothing else; `uart.py` sends it to the board, and the PC firmware reads it itself. The tab shows what went out as `» sent "hello\n"`, and the console task answers with `I console: got "hello" (5 bytes)`. The line ending choice is remembered in the browser.
+- **Input** (running UART and Run on PC tabs): a text box, a line ending (LF `\n`, CR `\r`, CR LF `\r\n` or none) and Send (or Enter). Exactly the text plus the chosen ending goes to the command's stdin, nothing else; `uart.py` sends it to the board, and the PC firmware reads it itself. The tab shows what went out as `» sent "help\n"`, and the console shell answers with `I shell : > help` and its output (commands: see [Logs](logs.md#shell-commands)). The line ending choice is remembered in the browser.
 
 **Clear finished** (top right) closes every tab whose command has ended. Commands keep running when the page is reloaded or closed, and their tabs come back with the output so far (the last 20000 lines per command).
 

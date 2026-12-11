@@ -38,7 +38,32 @@ The pins are in [the board page](../board/stm32h743zi_nucleo.md).
 ```
 With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is given. `--fail REGEX` adds more failure patterns. `--port -` reads stdin. `--baud` takes the Linux termios speeds from 9600 to 4000000 and must match the rate the image was built with (`./build.sh BAUD=921600 h7-rtos`; default 115200, set in `SConstruct` as `baud_default`). Without `--baud` the tool uses the `BAUD=` in `build/scons/<target>/build_info.txt` of the `--decode` target, else 115200. The ST-LINK/V2-1 bridge on the MB1137 is known to carry up to 2 Mbit/s; `BAUD=3000000` and `4000000` still build, with a warning (and the GUI marks them "untested"), so they can be tried, and `uart.py` warns too when it opens the ST-LINK above 2 Mbit/s. The boot banner shows the rate the firmware set: `log output: uart at 115200 baud`. `test/test_uart_tool.py` tests the tool on a pseudo-terminal and runs in CI.
 
-Typing: lines typed in the terminal running `./build.sh uart` go to the board after Enter, exactly as typed (ending in `\n`, nothing added), and the console task answers with `I console: got "..." (N bytes)`. `--send TEXT` sends bytes once the port is open, with `\n`, `\r`, `\t` and `\xNN` escapes, for scripted checks: `./build.sh uart --send 'hello\n' --expect 'console +: got "hello"'`. The GUI's UART and Run on PC tabs have an input box with a line ending choice (see [Web GUI](gui.md)); `uart.py` forwards whatever comes on its stdin, so a pipe works too. On the PC build, the console task reads stdin: type into `./build.sh run pc`.
+Typing: lines typed in the terminal running `./build.sh uart` go to the board after Enter, exactly as typed (ending in `\n`, nothing added), and the console task runs each one as a shell command (below). `--send TEXT` sends bytes once the port is open, with `\n`, `\r`, `\t` and `\xNN` escapes, for scripted checks: `./build.sh uart --send 'tasks\n' --expect 'shell +: console +2 +running'`. The GUI's UART and Run on PC tabs have an input box with a line ending choice (see [Web GUI](gui.md)); `uart.py` forwards whatever comes on its stdin, so a pipe works too. On the PC build, the console task reads stdin: type into `./build.sh run pc`.
+
+### Shell commands
+With `LOG_OUT=uart` (and on the PC), each typed line is a command: words separated by spaces, `\r` or `\n` ends the line. Every answer is a log line tagged `shell`, starting with the command echoed back (`I shell : > led red on`). An unknown command or wrong arguments give a `W` line with the usage. The code is in `src/app/shell.c`; the commands run in the console task.
+
+| Command | What it does |
+|---|---|
+| `help` | the commands with their usage |
+| `tasks` | one line per task, idle and timer included: priority, state (`running` is the console task itself; `ready`, `blocked`; FreeRTOS also `suspended`, which includes waiting with no time limit; `-` on the PC, where the host schedules the threads) and stack used/size (`-` when not measured: PC, FreeRTOS idle task) |
+| `led <yellow\|blue\|red> <on\|off>` | switches an LED; the blink and rx tasks keep driving yellow and blue, so those change back soon |
+| `fault <undef\|invstate\|div0>` | a UsageFault in the console task, the same faults as the `DEMO=fault_*` builds but without a rebuild; the fault dump comes out and the board stops (use `--decode`). On the PC: a warning |
+| `errors [clear]` | receive error counters of the console UART: overrun, framing, noise, parity, dropped (no room in the receive ring); `clear` zeroes them |
+| `status` | the message counters and stack report now, instead of at the next 5 s report |
+| `reset` | starts over: on the board a system reset (`SYSRESETREQ`), and the banner says `reset cause: software reset`; on the PC the program executes itself again on the same stdin and stdout, so the GUI tab or pipe carries on, and the banner says `software reset (cpu_reset re-executed the program)` |
+
+Example after `tasks` on h7-rtos (stack numbers vary):
+```
+I shell  : > tasks
+I shell  : task       pri  state      stack used/size
+I shell  : idle         0  ready      ...
+I shell  : timer        7  blocked    ...
+I shell  : blink        2  blocked    ...
+I shell  : notify       2  blocked    ...
+I shell  : rx           2  blocked    ...
+I shell  : console      2  running    ...
+```
 
 ## Semihosting console
 For an image built with `LOG_OUT=semi`. `./build.sh semi <target>` is the same console as `uart`, but semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.

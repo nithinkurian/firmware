@@ -9,6 +9,7 @@
 #  consoles  ./build.sh semi/swo with a fake openocd
 #  kernel    kernel timeouts and the timeout list (tick wrap-around), task notifications
 #  driver    driver lifecycle (services/driver.c)
+#  shell     console shell commands (app/shell.c) with everything below it stubbed
 #  smoke     builds the pc target and checks its output with the UART tool
 #  gui       the web GUI's server API (builds and runs the pc target through it)
 #
@@ -19,7 +20,7 @@
 set -u
 
 cd "$(dirname "$0")/.." || exit 2
-SUITES=(lint uart swo consoles kernel driver smoke gui)
+SUITES=(lint uart swo consoles kernel driver shell smoke gui)
 CFLAGS=(-Wall -Wextra -Werror)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -44,6 +45,11 @@ suite_kernel() {
 suite_driver() {
 	gcc "${CFLAGS[@]}" -Isrc/services/include test/test_driver.c src/services/driver.c -o "$TMP/driver" &&
 	"$TMP/driver"
+}
+suite_shell() {
+	gcc "${CFLAGS[@]}" -Isrc/app/include -Isrc/services/include -Isrc/bsp/include -Isrc/os/include \
+		test/test_shell.c src/app/shell.c -o "$TMP/shell" &&
+	"$TMP/shell"
 }
 suite_smoke()    { ./build.sh pc && bash test/smoke_pc.sh; }
 suite_gui()      { python3 test/test_gui_server.py; }

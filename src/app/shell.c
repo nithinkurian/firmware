@@ -1,0 +1,264 @@
+/*
+ * Command shell (shell.h): a table of commands, each with its usage and a handler. shell_run()
+ * echoes the line, splits it into words, finds the command and checks the number of arguments
+ * before calling the handler, so handlers only check what the words say.
+ *
+ * Adding a command: write a handler, add a row to commands[], add it to the list in shell.h and
+ * docs/guides/logs.md.
+ *
+ * Docs: docs/guides/logs.md "Typing"; src/os/include/rtos.h (get_task_list, get_task_stack_usage).
+ */
+
+#include "shell.h"
+#include "log.h"
+#include "led.h"
+#include "log_output.h"
+#include "status.h"
+#include "hal_cpu.h"
+#include "hal_demo.h"
+#include "rtos.h"
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+#define TAG				"shell"
+#define SHELL_MAX_TASKS	12		//rows tasks can show; more tasks are counted but not listed
+
+typedef struct
+{
+	const char *name;
+	const char *usage;
+	const char *help;
+	int min_args;	//words after the command
+	int max_args;
+	void (*run)(int argc, char *argv[]);	//argv[0] is the command
+} command_t;
+
+static void cmd_help(int argc, char *argv[]);
+static void cmd_tasks(int argc, char *argv[]);
+static void cmd_led(int argc, char *argv[]);
+static void cmd_fault(int argc, char *argv[]);
+static void cmd_errors(int argc, char *argv[]);
+static void cmd_status(int argc, char *argv[]);
+static void cmd_reset(int argc, char *argv[]);
+
+static const command_t commands[] =
+{
+	{ "help",   "help",                           "this list",                                  0, 0, cmd_help },
+	{ "tasks",  "tasks",                          "every task: priority, state, stack use",     0, 0, cmd_tasks },
+	{ "led",    "led <yellow|blue|red> <on|off>", "switch an LED (the tasks also drive them)",   2, 2, cmd_led },
+	{ "fault",  "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
+	{ "errors", "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
+	{ "status", "status",                         "message counters and stack report now",      0, 0, cmd_status },
+	{ "reset",  "reset",                          "start over, as from power-on",               0, 0, cmd_reset },
+};
+#define COMMAND_COUNT	(sizeof(commands) / sizeof(commands[0]))
+
+int shell_split(char *line, char *words[], int max)
+{
+	int count = 0;
+	char *p = line;
+	while(*p != '\0')
+	{
+		while((*p == ' ') || (*p == '\t'))
+		{
+			*p++ = '\0';
+		}
+		if(*p == '\0')
+		{
+			break;
+		}
+		if(count == max)
+		{
+			return max + 1;
+		}
+		words[count++] = p;
+		while((*p != '\0') && (*p != ' ') && (*p != '\t'))
+		{
+			p++;
+		}
+	}
+	return count;
+}
+
+void shell_run(char *line)
+{
+	char *words[SHELL_MAX_WORDS];
+	if(line[strspn(line, " \t")] == '\0')
+	{
+		return;
+	}
+	LOG_INF(TAG, "> %s", line);	//before the split, which cuts the line into words
+	int count = shell_split(line, words, SHELL_MAX_WORDS);
+	if(count > SHELL_MAX_WORDS)
+	{
+		LOG_WRN(TAG, "too many words (at most %d)", SHELL_MAX_WORDS);
+		return;
+	}
+	for(size_t i = 0; i < COMMAND_COUNT; i++)
+	{
+		const command_t *command = &commands[i];
+		if(strcmp(words[0], command->name) != 0)
+		{
+			continue;
+		}
+		int args = count - 1;
+		if((args < command->min_args) || (args > command->max_args))
+		{
+			LOG_WRN(TAG, "usage: %s", command->usage);
+			return;
+		}
+		command->run(count, words);
+		return;
+	}
+	LOG_WRN(TAG, "unknown command \"%s\", type help", words[0]);
+}
+
+static void cmd_help(int argc, char *argv[])
+{
+	(void)argc;
+	(void)argv;
+	for(size_t i = 0; i < COMMAND_COUNT; i++)
+	{
+		LOG_INF(TAG, "%-31s %s", commands[i].usage, commands[i].help);
+	}
+}
+
+static const char *state_name(task_state_t state)
+{
+	switch(state)
+	{
+		case TASK_STATE_RUNNING:   return "running";
+		case TASK_STATE_READY:     return "ready";
+		case TASK_STATE_BLOCKED:   return "blocked";
+		case TASK_STATE_SUSPENDED: return "suspended";
+		default:                   return "-";
+	}
+}
+
+//One line per task. The caller (the console task) is the running one.
+static void cmd_tasks(int argc, char *argv[])
+{
+	(void)argc;
+	(void)argv;
+	task_info_t list[SHELL_MAX_TASKS];
+	uint32_t count = get_task_list(list, SHELL_MAX_TASKS);
+	uint32_t shown = (count < SHELL_MAX_TASKS) ? count : SHELL_MAX_TASKS;
+	LOG_INF(TAG, "%-10s %3s  %-9s  %s", "task", "pri", "state", "stack used/size");
+	for(uint32_t i = 0; i < shown; i++)
+	{
+		char stack[32] = "-";	//pthread, or a FreeRTOS task whose size isn't known
+		uint32_t used, size;
+		if(get_task_stack_usage(list[i].handle, &used, &size) && (size != 0U))
+		{
+			snprintf(stack, sizeof(stack), "%"PRIu32"/%"PRIu32" (%"PRIu32"%%)", used, size, used * 100U / size);
+		}
+		LOG_INF(TAG, "%-10s %3u  %-9s  %s", list[i].name, (unsigned)list[i].priority, state_name(list[i].state), stack);
+	}
+	if(count > shown)
+	{
+		LOG_INF(TAG, "... and %"PRIu32" more", count - shown);
+	}
+}
+
+static void cmd_led(int argc, char *argv[])
+{
+	(void)argc;
+	static const char *const names[LED_COUNT] = { [YELLOW] = "yellow", [BLUE] = "blue", [RED] = "red" };
+	int led = -1;
+	for(int i = 0; i < LED_COUNT; i++)
+	{
+		if(strcmp(argv[1], names[i]) == 0)
+		{
+			led = i;
+		}
+	}
+	bool on = (strcmp(argv[2], "on") == 0);
+	if((led < 0) || (!on && (strcmp(argv[2], "off") != 0)))
+	{
+		LOG_WRN(TAG, "usage: led <yellow|blue|red> <on|off>");
+		return;
+	}
+	if(on)
+	{
+		turn_on_led((led_t)led);
+	}
+	else
+	{
+		turn_off_led((led_t)led);
+	}
+	LOG_INF(TAG, "%s %s", names[led], on ? "on" : "off");
+}
+
+//On the board these don't return: the UsageFault handler prints the dump (with this task's
+//stack, PSP) and stops. The PC versions return false without doing anything.
+static void cmd_fault(int argc, char *argv[])
+{
+	(void)argc;
+	bool (*trigger)(void) = NULL;
+	if(strcmp(argv[1], "undef") == 0)
+	{
+		trigger = hal_demo_fault_undefined_instruction;
+	}
+	else if(strcmp(argv[1], "invstate") == 0)
+	{
+		trigger = hal_demo_fault_invalid_state;
+	}
+	else if(strcmp(argv[1], "div0") == 0)
+	{
+		trigger = hal_demo_fault_divide_by_zero;
+	}
+	else
+	{
+		LOG_WRN(TAG, "usage: fault <undef|invstate|div0>");
+		return;
+	}
+	LOG_INF(TAG, "fault %s: expect a fault dump, then the board stops", argv[1]);
+	if(!trigger())
+	{
+		LOG_WRN(TAG, "fault %s is not possible on this target", argv[1]);
+	}
+}
+
+static void cmd_errors(int argc, char *argv[])
+{
+	if(argc == 2)
+	{
+		if(strcmp(argv[1], "clear") != 0)
+		{
+			LOG_WRN(TAG, "usage: errors [clear]");
+		}
+		else if(log_output_clear_errors())
+		{
+			LOG_INF(TAG, "errors cleared");
+		}
+		else
+		{
+			LOG_WRN(TAG, "no error counters on log output %s", log_output_name());
+		}
+		return;
+	}
+	log_output_errors_t errors;
+	if(!log_output_errors(&errors))
+	{
+		LOG_WRN(TAG, "no error counters on log output %s", log_output_name());
+		return;
+	}
+	LOG_INF(TAG, "errors: overrun=%"PRIu32" framing=%"PRIu32" noise=%"PRIu32" parity=%"PRIu32" dropped=%"PRIu32,
+			errors.overrun, errors.framing, errors.noise, errors.parity, errors.dropped);
+}
+
+static void cmd_status(int argc, char *argv[])
+{
+	(void)argc;
+	(void)argv;
+	status_report();
+}
+
+static void cmd_reset(int argc, char *argv[])
+{
+	(void)argc;
+	(void)argv;
+	LOG_INF(TAG, "resetting");
+	cpu_reset();
+}
