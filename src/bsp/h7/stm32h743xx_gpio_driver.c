@@ -403,15 +403,28 @@ void EXTI4_IRQHandler (void)
     gpio_irq_handling(4);
 }
 
-void EXTI9_5_IRQHandler(void)
+//Lines 5-9 and 10-15 share one interrupt each, so the handler finds out which lines fired from
+//the pending register and clears each of them (an uncleared line would re-enter at once, forever)
+static void exti_handle_lines(uint8_t first, uint8_t last)
 {
-    //Need to give correct value (5-9)
-    gpio_irq_handling(5);
+    uint32_t pending = EXTI->CPUPR1;
+    for(uint8_t line = first; line <= last; line++)
+    {
+        if(pending & (1U << line))
+        {
+            LOG_DBG("exti", "line %u", (unsigned)line);
+            gpio_irq_handling(line);
+        }
+    }
 }
 
+void EXTI9_5_IRQHandler(void)
+{
+    exti_handle_lines(5, 9);
+}
+
+//Line 13 is the user button B1 (PC13), see hal_gpio.c
 void EXTI15_10_IRQHandler(void)
 {
-    LOG_DBG("button", "EXTI15_10 interrupt");
-    //Need to give correct value (10-15)
-    gpio_irq_handling(13);
+    exti_handle_lines(10, 15);
 }

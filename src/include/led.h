@@ -16,7 +16,7 @@
 //  BLUE    data path: short pulse for every message received from the queue
 //  RED     errors only: turned on by LOG_ERR and stays on; blinks a code in fault handlers
 //All three light up briefly at reset (led_lamp_test).
-//On the PC there are no LEDs: changes are logged at debug level (LOG=dbg).
+//On the PC there are no LEDs: changes are logged at debug level (hidden with LOG=inf).
 typedef enum
 {
 	YELLOW,

@@ -22,7 +22,7 @@
 #include <unistd.h>
 
 #ifndef LOG_LEVEL
-#define LOG_LEVEL	LOG_LEVEL_INF
+#define LOG_LEVEL	LOG_LEVEL_DBG	//same default as SConstruct
 #endif
 
 #ifndef LOG_COLOUR

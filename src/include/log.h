@@ -10,7 +10,7 @@
  * The macro adds the colour, the tick, the level letter and the "\r\n", so format strings
  * carry only the message. LOG_ERR also turns on the red LED (errors only, stays on).
  *
- * Build options (scons): LOG=err|wrn|inf|dbg sets the level (default inf), COLOUR=0 drops the
+ * Build options (scons): LOG=err|wrn|inf|dbg sets the level (default dbg), COLOUR=0 drops the
  * ANSI colours. Both are applied in log.c, so changing them only rebuilds the common library.
  * Usable from tasks, from main() before the scheduler, and from fault handlers.
  *

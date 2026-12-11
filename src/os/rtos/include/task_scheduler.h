@@ -9,6 +9,7 @@
  */
 
 #include "kernel.h"
+#include "timeout_list.h"
 
 /*
  * Stacks live in DTCM (128 KB at 0x20000000: single-cycle, no cache), carved downwards from the top.
@@ -46,7 +47,7 @@ typedef struct
 	uint32_t psp_value;			//saved stack pointer while the task isn't running (see PendSV_Handler)
 	uint8_t current_state;
 	const void *wait_object;	//what port_wait() waits on, NULL for a plain delay
-	kernel_timeout_t wait_timeout;
+	timeout_node_t timeout;		//on the timeout list while blocked with a time limit
 	void (*task_handler)(void* parameters);
 	uint32_t *stack_limit;		//lowest address of the stack, holds the overflow canary
 	uint32_t stack_size;		//bytes

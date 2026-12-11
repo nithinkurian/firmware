@@ -47,6 +47,13 @@ uint32_t current_task = TIMER_SLOT;
 uint32_t next_task_start = FIRST_STACK_START;
 uint8_t next_task_index = 2;
 static bool scheduler_running = false;
+//Tasks blocked with a time limit, soonest first (timeout_list.h). KERNEL_WAIT_FOREVER waits aren't on it.
+static timeout_node_t *timeout_list = NULL;
+
+static TCB_t *tcb_of_timeout(timeout_node_t *node)
+{
+	return (TCB_t *)((char *)node - offsetof(TCB_t, timeout));
+}
 
 //Every stack is filled with a known word when the task is created. Words still holding it were
 //never used, which gives the high-water mark (get_task_stack_usage). The lowest few must always
@@ -143,6 +150,8 @@ static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name,
 	tcb->task_handler = task_handler;
 	tcb->current_state = TASK_READY_STATE;
 	tcb->wait_object = NULL;
+	tcb->timeout.next = NULL;
+	tcb->timeout.listed = false;
 	paint_stack(tcb, stack_top, stack_size);
 	tcb->psp_value = task_stack_init(stack_top, task_handler);
 }
@@ -214,7 +223,10 @@ void port_wait(const void *object, uint32_t ticks)
 		kernel_fatal("blocking call before run_scheduler, from the idle task, or inside a critical section");
 	}
 	self->wait_object = object;
-	kernel_timeout_start(&self->wait_timeout, get_rtos_tick_count(), ticks);
+	if(ticks != KERNEL_WAIT_FOREVER)
+	{
+		timeout_list_insert(&timeout_list, &self->timeout, g_tick_count, ticks);
+	}
 	self->current_state = TASK_BLOCKED_STATE;
 	schedule();
 	enable_interrupt();
@@ -233,6 +245,7 @@ void port_wake(const void *object)
 		{
 			tcb->current_state = TASK_READY_STATE;
 			tcb->wait_object = NULL;
+			timeout_list_remove(&timeout_list, &tcb->timeout);	//woken early: its timeout no longer applies
 			if(tcb->k.priority > user_tasks[current_task].k.priority)
 			{
 				preempt = true;
@@ -245,18 +258,16 @@ void port_wake(const void *object)
 	}
 }
 
-//Called every tick from SysTick_Handler. There are no timeout lists: every blocked task is polled.
-//O(tasks) per tick, fine for a handful of tasks.
+//Called every tick from SysTick_Handler, after the tick count moved on. Only the head of the sorted
+//timeout list can be due, so a tick where nobody wakes costs one comparison.
 static void wake_timed_out_tasks(void)
 {
-	for(uint32_t i = TIMER_SLOT; i < next_task_index; i++)
+	timeout_node_t *node;
+	while((node = timeout_list_pop_due(&timeout_list, g_tick_count)) != NULL)
 	{
-		TCB_t *tcb = &user_tasks[i];
-		if(tcb->current_state == TASK_BLOCKED_STATE && kernel_timeout_left(&tcb->wait_timeout) == 0U)
-		{
-			tcb->current_state = TASK_READY_STATE;
-			tcb->wait_object = NULL;
-		}
+		TCB_t *tcb = tcb_of_timeout(node);
+		tcb->current_state = TASK_READY_STATE;
+		tcb->wait_object = NULL;
 	}
 }
 

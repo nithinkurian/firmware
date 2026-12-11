@@ -27,7 +27,7 @@ if demo not in demos:
 	Exit(2)
 #LOG=err|wrn|inf|dbg sets the log level, COLOUR=0 turns off ANSI colours (see src/include/log.h)
 log_levels = {'err': 1, 'wrn': 2, 'inf': 3, 'dbg': 4}
-log = ARGUMENTS.get('LOG', 'inf')
+log = ARGUMENTS.get('LOG', 'dbg')	#default: everything, debug lines included
 if log not in log_levels:
 	print('Unknown LOG=' + log + ', choose one of: ' + ', '.join(log_levels))
 	Exit(2)

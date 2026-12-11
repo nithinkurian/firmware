@@ -44,6 +44,10 @@ The tick is a 32-bit count of ms that wraps after 49.7 days. A comparison like `
 
 Every timeout is stored as a start tick plus a length instead. The time left is `length - (now - start)`, where `now - start` is unsigned and therefore correct across the wrap (`kernel_timeout_left()`). Software timers re-arm with `start += period`, so they don't drift. `test/test_kernel_timeout.c` checks the arithmetic around the wrap and runs in CI.
 
+Blocked tasks with a time limit wait on a sorted timeout list (`src/os/rtos/include/timeout_list.h`), soonest first. `port_wait()` inserts the task, `port_wake()` takes it off again if it is woken early, and `SysTick_Handler` only looks at the head. A tick where nobody wakes costs one comparison, however many tasks are blocked. Inserting walks the list, but that happens once per blocking call, not every tick. Waits with `RTOS_WAIT_FOREVER` aren't on the list at all.
+
+The list is ordered by ticks left (`wake_tick - now`, unsigned), not by the wake tick itself, so it stays correct across the wrap. This works because every entry is always in the future: the tick only moves on by 1, and SysTick takes each entry off on the exact tick it is due. `test/test_timeout_list.c` checks the order, removal and the wrap, and runs in CI.
+
 ## Stacks (all in DTCM, `0x20000000`-`0x2001FFFF`)
 | Region | Top of stack |
 |---|---|
@@ -96,4 +100,3 @@ On FreeRTOS, nothing in this repository calls `disable_interrupt()`. The objects
 - The idle task spins instead of sleeping with WFI (see [todo](../todo.md)).
 - No priority inheritance for mutexes.
 - Kernel objects can't be used from interrupt handlers: there are no `...FromISR` variants.
-- Timeouts are polled on every tick for every task (O(tasks)); fine for a handful of tasks.

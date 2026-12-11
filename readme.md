@@ -24,7 +24,7 @@ Build options (not remembered, give them on every build):
 | Option | Values | Default |
 |---|---|---|
 | `DEMO=` | experiments, see Demos | `none` |
-| `LOG=` | `err`, `wrn`, `inf`, `dbg` | `inf` |
+| `LOG=` | `err`, `wrn`, `inf`, `dbg` | `dbg` |
 | `COLOUR=` | `0` turns ANSI colours off | `1` |
 | `OPT=` | `0`, `g`, `1`, `2`, `s` (`-O<level>` for every library) | `0` |
 | `CLOCK=` | `hsi` (64 MHz), `pll400` (400 MHz from PLL1, not yet run on hardware) | `hsi` |
@@ -87,7 +87,7 @@ Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the s
 00:00:05.014 I rx     : got "Welcome to queue" (16 bytes)
 ```
 `rx 1004/2048 (49%)` means the rx task has needed at most 1004 bytes of its 2048-byte stack so far. Every stack is filled with a known pattern when the task is created, and the report counts how much of the pattern has been overwritten. A task above 75% gets a warning line naming it, and its stack should be made bigger. The PC build prints `stack : not measured on pthread` (host threads have no painted stack). The numbers above are an illustration; read the real ones from the board.
-Errors are bold red, warnings yellow, debug gray. `./build.sh LOG=dbg` shows debug lines and `COLOUR=0` turns colours off.
+Errors are bold red, warnings yellow, debug gray. Debug lines are shown by default; `./build.sh LOG=inf` hides them and `COLOUR=0` turns colours off.
 
 ## UART tool
 `./build.sh uart` (`scripts/uart.py`, plain Python, no pyserial) finds the ST-LINK port, shows the output with colours and writes a clean copy with PC timestamps to `build/logs/`. Close gtkterm first: two programs on one port each get part of the bytes.

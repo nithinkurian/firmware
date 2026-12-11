@@ -6,8 +6,8 @@
 #include "hal_gpio.h"
 #include "log.h"
 
-//No LEDs on the PC: LED changes are logged at debug level (build with LOG=dbg to see them),
-//because the yellow heartbeat would otherwise flood the output.
+//No LEDs on the PC: LED changes are logged at debug level (shown with the default LOG=dbg).
+//Not at info level, so a LOG=inf build isn't flooded by the yellow heartbeat.
 static const char * led_name(uint16_t pin_number)
 {
 	switch(pin_number)

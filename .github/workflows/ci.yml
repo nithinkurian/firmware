@@ -32,6 +32,8 @@ jobs:
         run: |
           gcc -Wall -Wextra -Werror -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o /tmp/test_kernel_timeout
           /tmp/test_kernel_timeout
+          gcc -Wall -Wextra -Werror -Isrc/os/rtos/include test/test_timeout_list.c -o /tmp/test_timeout_list
+          /tmp/test_timeout_list
 
   build:
     name: Build (scons)
