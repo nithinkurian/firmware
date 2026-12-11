@@ -70,6 +70,7 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 #job-state.failed { color: var(--fail); }
 #job-state.stopped { color: var(--warn); }
 #filter { width: 12em; }
+#send-text { flex: 1; min-width: 12em; font-family: monospace; }
 
 #output {
 	flex: 1; margin: 0; overflow: auto; padding: 0.6em; background: #111318; border: 1px solid var(--line);

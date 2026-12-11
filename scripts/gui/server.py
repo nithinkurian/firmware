@@ -23,6 +23,8 @@ API (JSON):
   POST /api/jobs/<id>/remove  forget a finished job
   POST /api/jobs/<id>/rerun   run a finished job's request again in the same job (output starts empty);
                               {"baud": "..."} for a uart job listens at the page's current BAUD
+  POST /api/jobs/<id>/input   {"text": "..."} to a running uart or run job's stdin, exactly as given
+                              (the page adds the line ending it shows); uart.py sends it to the board
 
 Docs: docs/guides/gui.md; docs/guides/flashing_and_debugging.md (what load/semi/swo/uart do); build.sh help.
 """
@@ -68,6 +70,10 @@ ACTIONS = {
 	'test':     (False, False, False),
 }
 TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
+#Actions whose stdin is a pipe the page can type into: uart (uart.py sends it to the board) and
+#run (the pc firmware's console reads stdin). The others get /dev/null.
+INPUT_ACTIONS = {'uart', 'run'}
+MAX_INPUT = 4096	#bytes per input request
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
 BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'BAUD': 'baud_rates',
 	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None}
@@ -133,13 +139,15 @@ class Job:
 		self.changed = threading.Condition()
 		self.process = None
 		self.master_fd = None
+		self.takes_input = (request or {}).get('action') in INPUT_ACTIONS
 
 	def start(self):
 		master, slave = pty.openpty()
 		#Wide terminal, so tools don't wrap lines for an 80 column screen
 		fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 250, 0, 0))
 		env = dict(os.environ, PYTHONUNBUFFERED='1')
-		self.process = subprocess.Popen(self.argv, cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
+		self.process = subprocess.Popen(self.argv, cwd=REPO_ROOT,
+			stdin=subprocess.PIPE if self.takes_input else subprocess.DEVNULL,
 			stdout=slave, stderr=slave, start_new_session=True, env=env)
 		os.close(slave)
 		self.master_fd = master
@@ -195,6 +203,20 @@ class Job:
 		self.start()
 		return True
 
+	def send(self, text):
+		"""Writes text to the command's stdin, unchanged, and shows what was sent as an output line
+		(escaped, so a line ending is visible). False if the job doesn't take input or has ended."""
+		with self.changed:
+			if not self.takes_input or self.state != 'running' or self.process.stdin is None:
+				return False
+			try:
+				self.process.stdin.write(text.encode('utf-8'))
+				self.process.stdin.flush()
+			except (BrokenPipeError, ValueError):
+				return False
+		self._add('\u00bb sent "%s"' % text.encode('unicode_escape').decode('ascii').replace('"', '\\"'))
+		return True
+
 	def clear(self):
 		"""Forgets the lines so far; open streams carry on with the next new line."""
 		with self.changed:
@@ -221,7 +243,7 @@ class Job:
 
 	def summary(self):
 		return {'id': self.id, 'title': self.title, 'command': self.command, 'state': self.state,
-			'exit_code': self.exit_code, 'started': self.started}
+			'exit_code': self.exit_code, 'started': self.started, 'input': self.takes_input}
 
 
 class Jobs:
@@ -415,13 +437,20 @@ class Handler(BaseHTTPRequestHandler):
 			if parts == ['api', 'jobs']:
 				job = self.server.jobs.start(self.read_json(), self.server.config)
 				self.send_json(job.summary(), HTTPStatus.CREATED)
-			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'clear', 'remove', 'rerun'):
+			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'clear', 'remove', 'rerun', 'input'):
 				job = self.job_from_path(parts)
 				if job and parts[3] == 'stop':
 					job.stop()
 					self.send_json(job.summary())
 				elif job and parts[3] == 'clear':
 					job.clear()
+					self.send_json(job.summary())
+				elif job and parts[3] == 'input':
+					text = self.read_json().get('text')
+					if not isinstance(text, str) or not text or len(text.encode('utf-8')) > MAX_INPUT:
+						raise BadRequest('input: "text" must be a string of 1..%d bytes' % MAX_INPUT)
+					if not job.send(text):
+						raise BadRequest('job %d does not take input (only running uart and run jobs do)' % job.id)
 					self.send_json(job.summary())
 				elif job and parts[3] == 'rerun':
 					self.send_json(self.server.jobs.rerun(job, self.server.config, self.read_json()).summary())

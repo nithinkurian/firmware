@@ -40,7 +40,6 @@ timeout), `driver_read`, and a `console` task in `app/main.c` that logs each typ
 - Turn the console task into a shell that runs commands: `help`, `tasks` (state, stack high-water mark),
   `led <colour> on|off`, `fault div0|undef|invstate`, `reset` (NVIC_SystemReset).
 - That makes most of the `DEMO=` builds runtime commands instead of rebuilds.
-- Input in the GUI's UART tab.
 
 ## Git LFS or a download script for tools/
 `tools/` holds the ARM toolchain, SCons, OpenOCD bits and the logic analyzer AppImage, which makes

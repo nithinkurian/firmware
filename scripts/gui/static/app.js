@@ -182,6 +182,7 @@ function renderTabs() {
 		$('stop').disabled = s.state !== 'running';
 		$('rerun').disabled = s.state === 'running';
 		$('close').disabled = s.state === 'running';
+		$('input-bar').hidden = !(s.input && s.state === 'running');
 	}
 }
 
@@ -371,7 +372,27 @@ function selectLast() {
 	select(remaining.length ? remaining[remaining.length - 1] : null);
 }
 
+//The input box's text plus the chosen line ending, exactly; the server writes it to the command's
+//stdin (uart.py sends it to the board) and shows it as a "» sent" line
+async function sendInput() {
+	const text = $('send-text').value + $('line-ending').value;
+	if (!text || selected === null) return;
+	showError('');
+	try {
+		await api(`/api/jobs/${selected}/input`, {text});
+		$('send-text').value = '';
+	} catch (error) {
+		showError(error.message);
+	}
+}
+
 function wireToolbar() {
+	$('send').onclick = sendInput;
+	$('send-text').onkeydown = (event) => {
+		if (event.key === 'Enter') sendInput();
+	};
+	$('line-ending').value = localStorage.getItem('line-ending') ?? '\n';
+	$('line-ending').onchange = () => localStorage.setItem('line-ending', $('line-ending').value);
 	$('filter').oninput = renderOutput;
 	for (const box of document.querySelectorAll('[data-level]')) box.onchange = renderOutput;
 	$('follow').onchange = renderOutput;

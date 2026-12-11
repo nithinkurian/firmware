@@ -207,12 +207,27 @@ class GuiServerTest(unittest.TestCase):
 		lines, end = self.stream(job['id'])
 		self.assertEqual(end and end['state'], 'ok', '\n'.join(lines))
 		self.assertTrue(any('Up to date' in l or 'rebuilt' in l for l in lines), '\n'.join(lines))
+		self.assertFalse(job['input'])
+		status, _ = self.request('/api/jobs/%d/input' % job['id'], {'text': 'x'})
+		self.assertEqual(status, 400, 'a build takes no input')
 
 		status, job = self.request('/api/jobs', {'action': 'run', 'target': 'pc'})
 		self.assertEqual(status, 201)
 		lines, _ = self.stream(job['id'], until=lambda ls: any('rx' in l and 'got' in l for l in ls), timeout=30)
 		self.assertTrue(any('boot' in l for l in lines), '\n'.join(lines))
 		self.assertIn('\x1b[', ''.join(lines), 'colours should survive the pseudo-terminal')
+		self.assertTrue(job['input'])
+
+		#Typed input reaches the firmware's stdin exactly as sent, and the console task answers
+		status, reply = self.request('/api/jobs/%d/input' % job['id'], {'text': 'hello gui\n'})
+		self.assertEqual(status, 200, reply)
+		lines, _ = self.stream(job['id'], until=lambda ls: any('console' in l and 'hello gui' in l for l in ls), timeout=15)
+		self.assertTrue(any('sent "hello gui\\n"' in l for l in lines), '\n'.join(lines))
+		plain = [re.sub(r'\x1b\[[0-9;]*m', '', l) for l in lines]
+		self.assertTrue(any(re.search(r'console +: got "hello gui" \(9 bytes\)', l) for l in plain), '\n'.join(plain))
+		for body in ({'text': ''}, {'text': 7}, {}, {'text': 'x' * 5000}):
+			status, _ = self.request('/api/jobs/%d/input' % job['id'], body)
+			self.assertEqual(status, 400, body)
 
 		status, _ = self.request('/api/jobs/%d/stop' % job['id'], {})
 		self.assertEqual(status, 200)

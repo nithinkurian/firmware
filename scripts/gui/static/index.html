@@ -119,6 +119,18 @@
 			<button id="stop">Stop</button>
 			<button id="close" class="secondary">Close</button>
 		</div>
+		<div class="toolbar" id="input-bar" hidden>
+			<input id="send-text" placeholder="text to send (Enter sends)" spellcheck="false" autocomplete="off">
+			<label>line ending
+				<select id="line-ending" title="added after the text, nothing else is">
+					<option value="&#10;">LF (\n)</option>
+					<option value="&#13;">CR (\r)</option>
+					<option value="&#13;&#10;">CR LF (\r\n)</option>
+					<option value="">none</option>
+				</select>
+			</label>
+			<button id="send">Send</button>
+		</div>
 		<pre id="output"></pre>
 	</div>
 	<p id="empty" class="hint">No commands yet. Pick a target and press a button.</p>

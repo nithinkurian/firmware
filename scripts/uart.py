@@ -13,9 +13,11 @@ r"""Serial console for the board: show, log, check and decode the firmware outpu
 Linux only, no dependencies (termios instead of pyserial). Close gtkterm/screen first: two
 programs reading one port each get only part of the bytes.
 
-Typing: when run in a terminal, each line typed (after Enter) goes to the board as typed, ending
-in '\n' as the terminal gives it; nothing is added or translated. --send TEXT does the same from
-the command line, with \n, \r, \t and \xNN escapes.
+Input: whatever arrives on stdin goes to the board unchanged. In a terminal that is each line
+typed, after Enter, ending in '\n' as the terminal gives it; from the GUI, the text of its input
+box with the line ending chosen there. Nothing is added or translated. --send TEXT sends bytes
+from the command line, with \n, \r, \t and \xNN escapes. With --port - stdin is the output to
+show, so nothing is sent.
 
 Exit codes: 0 ok (or Ctrl-C while monitoring), 1 timeout before all --expect matched,
 2 a --fail pattern (or an error line) was seen, 3 port problem.
@@ -195,8 +197,13 @@ def main():
 
 	for text in args.send:
 		os.write(fd, codecs.decode(text, 'unicode_escape').encode('latin-1'))
-	#Lines typed in the terminal go to the board unchanged (not with --port -: stdin is the input)
-	keyboard = sys.stdin.fileno() if port != '-' and sys.stdin.isatty() else None
+	#stdin goes to the board unchanged (not with --port -: there stdin is the output to show)
+	keyboard = None
+	if port != '-':
+		try:
+			keyboard = sys.stdin.fileno()
+		except (AttributeError, ValueError, OSError):
+			keyboard = None
 
 	decoder = FaultDecoder(args.decode)
 	start = time.monotonic()
@@ -217,7 +224,7 @@ def main():
 				if typed:
 					os.write(fd, typed)
 				else:
-					keyboard = None		#Ctrl-D: stop reading the keyboard, keep showing output
+					keyboard = None		#end of stdin (Ctrl-D, /dev/null): keep showing output
 			if fd not in ready:
 				continue
 			try:

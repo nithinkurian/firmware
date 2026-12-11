@@ -29,7 +29,7 @@ def run_tool(lines, *args, delay=0.3):
 	master, slave = pty.openpty()
 	slave_path = os.ttyname(slave)
 	tool = subprocess.Popen([sys.executable, TOOL, '--port', slave_path, '--no-log', *args],
-							stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+							stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 	time.sleep(delay)	#let it open and flush the port
 	for line in lines:
 		os.write(master, (line + '\n').encode())
@@ -77,7 +77,7 @@ class UartToolTest(unittest.TestCase):
 		tty.setraw(master)
 		tool = subprocess.Popen([sys.executable, TOOL, '--port', os.ttyname(slave), '--no-log',
 								 '--send', r'hello\r\n', '--send', r'\x01', '--timeout', '1', '--expect', 'never'],
-								stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+								stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 		received = b''
 		deadline = time.time() + 5
 		while len(received) < 8 and time.time() < deadline:
@@ -87,6 +87,27 @@ class UartToolTest(unittest.TestCase):
 		os.close(master)
 		os.close(slave)
 		self.assertEqual(received, b'hello\r\n\x01')	#exactly what was asked for, escapes decoded
+
+	def test_stdin_goes_to_port(self):
+		master, slave = pty.openpty()
+		tty.setraw(master)
+		tool = subprocess.Popen([sys.executable, TOOL, '--port', os.ttyname(slave), '--no-log', '--timeout', '2',
+								 '--expect', 'never'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+								stderr=subprocess.STDOUT)
+		time.sleep(0.5)
+		tool.stdin.write(b'typed\r')	#as given: a CR stays a CR
+		tool.stdin.flush()
+		received = b''
+		deadline = time.time() + 5
+		while len(received) < 6 and time.time() < deadline:
+			if select.select([master], [], [], 0.1)[0]:
+				received += os.read(master, 100)
+		tool.stdin.close()
+		tool.wait(timeout=15)
+		tool.stdout.close()
+		os.close(master)
+		os.close(slave)
+		self.assertEqual(received, b'typed\r')
 
 	def test_send_needs_a_port(self):
 		result = subprocess.run([sys.executable, TOOL, '--port', '-', '--send', 'x'], input='', capture_output=True, text=True)
