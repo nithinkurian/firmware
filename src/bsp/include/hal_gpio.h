@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+//Port numbers for the port_number arguments (GPIOA..GPIOK)
 #define PORT_A  0
 #define PORT_B  1
 #define PORT_C  2
@@ -24,12 +25,13 @@
 #define PORT_J  9
 #define PORT_K  10
 
-//Output high / low
+//Drive an output pin high / low (pin_number 0..15). PC: logs the LED change instead.
 void hal_gpio_set_pin(uint8_t port_number,uint16_t pin_number);
 void hal_gpio_clear_pin(uint8_t port_number,uint16_t pin_number);
-//Input level, true = high
+//Input level, true = high. PC: always false.
 bool hal_gpio_pin_read(uint8_t port_number,uint16_t pin_number);
-//Configures the board's LED and button pins
+//Configures the board's LED pins (outputs, off) and the user button (falling-edge interrupt).
+//Called once by led_init().
 void hal_gpio_init(void);
 
  #endif // HAL_GPIO_H

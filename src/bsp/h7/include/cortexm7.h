@@ -84,4 +84,4 @@ typedef struct
 #define NVIC                ((NVIC_RegDef_t*)NVIC_BASEADDR)         /*!< NVIC configuration struct */
 
 
-#endif // STM32H743XX_H
+#endif // CORTEX_M7_H

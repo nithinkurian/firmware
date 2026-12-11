@@ -22,6 +22,7 @@
 _Static_assert(configMAX_PRIORITIES == RTOS_PRIORITY_MAX + 1, "FreeRTOSConfig.h priorities out of sync with rtos.h");
 _Static_assert(configTIMER_TASK_PRIORITY == RTOS_PRIORITY_MAX, "timer task must run at RTOS_PRIORITY_MAX");
 
+//rtos.h timeout in ms to FreeRTOS ticks; RTOS_WAIT_FOREVER becomes portMAX_DELAY (block with no timeout)
 static TickType_t ms_to_ticks(uint32_t ms)
 {
 	return (ms == RTOS_WAIT_FOREVER) ? portMAX_DELAY : pdMS_TO_TICKS(ms);
@@ -40,7 +41,8 @@ void run_scheduler()
 }
 
 //FreeRTOS can tell how much stack was never used, but not how big the stack is, so the sizes
-//given to create_task() are remembered here (the timer task's size comes from FreeRTOSConfig.h)
+//given to create_task() are remembered here (the timer task's size comes from FreeRTOSConfig.h).
+//Tasks created after the table is full still run; get_task_stack_usage() just returns false for them.
 #define MAX_TRACKED_TASKS	8
 static struct
 {
@@ -79,6 +81,7 @@ const char *get_task_name(taskhandle_t task)
 	return pcTaskGetName(task);
 }
 
+//Stack size in bytes that task was created with, 0 if it isn't known (idle task, untracked task)
 static uint32_t stack_bytes_of(TaskHandle_t task)
 {
 	if(task == xTimerGetTimerDaemonTaskHandle())
@@ -125,6 +128,7 @@ void rtos_delay_ms(uint32_t ms)
 	vTaskDelay(ms_to_ticks(ms));
 }
 
+//A period, not a timeout, so plain pdMS_TO_TICKS: RTOS_WAIT_FOREVER has no meaning here
 void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
 {
 	vTaskDelayUntil(previous_wake_time, pdMS_TO_TICKS(ms));

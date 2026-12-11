@@ -25,7 +25,9 @@ typedef enum
 	LED_COUNT	//number of LEDs, not an LED
 } led_t;
 
+//Sets up the LED pins (all off). Call once at startup, before any other LED call.
 void led_init(void);
+//Switch one LED; values outside led_t are ignored. Safe from tasks, main() and fault handlers.
 void turn_on_led(led_t led);
 void turn_off_led(led_t led);
 void turn_off_all_leds(void);

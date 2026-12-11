@@ -27,27 +27,32 @@
 
 extern uint32_t SystemCoreClock;
 
-#define PWR_CR3				(*(volatile uint32_t *)0x5802480CU)
-#define PWR_CSR1			(*(volatile uint32_t *)0x58024804U)
-#define PWR_D3CR			(*(volatile uint32_t *)0x58024818U)
-#define PWR_CR3_BYPASS		(1U << 0)
-#define PWR_CR3_LDOEN		(1U << 1)
-#define PWR_CR3_SCUEN		(1U << 2)
-#define PWR_CSR1_ACTVOSRDY	(1U << 13)
-#define PWR_D3CR_VOSRDY		(1U << 13)
+//Registers stm32h743xx.h doesn't define (RM0433 PWR, FLASH and RCC chapters)
+//PWR: power supply and core voltage
+#define PWR_CR3				(*(volatile uint32_t *)0x5802480CU)	//supply configuration
+#define PWR_CSR1			(*(volatile uint32_t *)0x58024804U)	//status
+#define PWR_D3CR			(*(volatile uint32_t *)0x58024818U)	//voltage scaling (VOS)
+#define PWR_CR3_BYPASS		(1U << 0)	//LDO bypassed (external core supply)
+#define PWR_CR3_LDOEN		(1U << 1)	//core supplied by the internal LDO
+#define PWR_CR3_SCUEN		(1U << 2)	//supply configuration update enable
+#define PWR_CSR1_ACTVOSRDY	(1U << 13)	//supply ready at the current voltage scale
+#define PWR_D3CR_VOSRDY		(1U << 13)	//new voltage scale reached
 #define PWR_D3CR_VOS_Pos	14U
-#define PWR_D3CR_VOS1		3U
+#define PWR_D3CR_VOS1		3U			//VOS field value for scale 1 (highest voltage)
 
+//FLASH: read latency, which must match the AXI clock and the voltage scale
 #define FLASH_ACR			(*(volatile uint32_t *)0x52002000U)
-#define FLASH_ACR_LATENCY_Pos		0U
-#define FLASH_ACR_WRHIGHFREQ_Pos	4U
+#define FLASH_ACR_LATENCY_Pos		0U	//wait states, 3 bits
+#define FLASH_ACR_WRHIGHFREQ_Pos	4U	//programming delay, 2 bits
 
+//RCC: PLL control and system clock switch
 #define RCC_CR_PLL1ON		(1U << 24)
-#define RCC_CR_PLL1RDY		(1U << 25)
-#define RCC_CFGR_SW_PLL1	3U
-#define RCC_CFGR_SWS_Pos	3U
+#define RCC_CR_PLL1RDY		(1U << 25)	//PLL1 locked
+#define RCC_CFGR_SW_PLL1	3U			//SW/SWS value for PLL1 P as the system clock
+#define RCC_CFGR_SWS_Pos	3U			//SWS: the clock actually in use, follows SW once switched
 #define USART234578SEL_HSI	3U	//D2CCIP2R[2:0]
 
+//USART2/3/4/5/7/8 kernel clock = HSI, so the baud rate doesn't depend on the bus clocks
 static void usart_clock_from_hsi(void)
 {
 	RCC->D2CCIP2R = (RCC->D2CCIP2R & ~0x7U) | USART234578SEL_HSI;
@@ -55,6 +60,7 @@ static void usart_clock_from_hsi(void)
 
 #if defined(CLOCK_PLL400)
 
+//HSI 64 MHz -> PLL1 400 MHz in the order the file header gives; each step waits for its ready flag
 static void switch_to_pll400(void)
 {
 	//Supply: LDO (the Nucleo-H743ZI has no SMPS). CR3 can be written once after power-up.
@@ -105,6 +111,7 @@ const char *hal_clock_name(void)
 
 #else
 
+//CLOCK=hsi: stay on the reset clock that SystemInit left; only the USART clock is chosen
 void hal_clock_init(void)
 {
 	usart_clock_from_hsi();

@@ -19,12 +19,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+//Opaque handles: what they point to depends on the backend (a TCB, a queue_t, a FreeRTOS handle)
 typedef void * taskhandle_t;
 typedef void * queuehandle_t;
 typedef void * timerhandle_t;
 typedef void * semaphore_handle_t;
 typedef void * mutex_handle_t;
 
+//Timeout value for "wait as long as it takes"
 #define RTOS_WAIT_FOREVER	UINT32_MAX
 
 //Higher number = higher priority. 0 is the idle task; the timer manager runs at RTOS_PRIORITY_MAX,
@@ -34,9 +36,17 @@ typedef void * mutex_handle_t;
 #define RTOS_PRIORITY_IDLE	0U
 #define RTOS_PRIORITY_MAX	7U
 
+/* ---- Tasks and scheduler ---- */
+
+//"CustomRTOS", "FreeRTOS" or "pthread", for the boot banner
 char * get_rtos_name();
-//stack_size in bytes (multiple of 8). name is kept by pointer: pass a string literal.
+//Creates a task that runs task_handler(NULL) once the scheduler starts; the function must never
+//return. stack_size in bytes (multiple of 8, at least 256 on the custom RTOS). priority
+//1 .. RTOS_PRIORITY_MAX - 1 (higher values are clamped with a warning). name is kept by
+//pointer: pass a string literal. Returns NULL (and logs why) when out of slots or memory.
+//Call before run_scheduler(): the pthread backend starts its threads only there.
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority);
+//The name given to create_task() ("timer" for the timer manager task)
 const char *get_task_name(taskhandle_t task);
 //How much of its stack a task has needed so far: *used = the deepest it has ever been (bytes,
 //the "high-water mark"), *size = the stack size it was given. A task whose used gets close to size
@@ -45,35 +55,68 @@ const char *get_task_name(taskhandle_t task);
 bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size);
 //The software timer manager task, for stack reports (NULL if the backend has no such task)
 taskhandle_t get_timer_task(void);
+//Starts the tasks (and the timer manager task). Never returns on the board; on the PC it returns
+//only when every thread has ended, which the demo's tasks never do.
 void run_scheduler();
 
+/* ---- Time ---- */
+
+//Sleep: the calling task blocks and other tasks run (busy_delay_ms in hal_cpu.h spins instead)
 void rtos_delay_tick(uint32_t tick_count);
 void rtos_delay_ms(uint32_t ms);
-//Periodic delay: wakes at *previous_wake_time + ms and stores that in *previous_wake_time
+//Periodic delay: wakes at *previous_wake_time + ms and stores that in *previous_wake_time.
+//Start with *previous_wake_time = get_rtos_tick_count(); the period doesn't drift.
 void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms);
+//Ticks (= ms) since the scheduler started (PC: since the first call). Wraps after 49.7 days:
+//compare times as differences (now - start), never as now > deadline.
 uint32_t get_rtos_tick_count();
 
-//Direct-to-task notifications: bits OR'ed into a per task value; wait returns and clears them
+/* ---- Direct-to-task notifications ---- */
+
+//Bits are OR'ed into a per task value: several notifications before the task reads them add up
+//ORs bit into dest_task's value and wakes it if it waits in notify_task_wait()
 void notify_task_setbit(taskhandle_t dest_task,uint32_t bit);
+//Waits up to block_time_ms for a notification to the calling task, then stores the accumulated
+//bits in *notification_value and clears them. false on timeout (ignore *notification_value then).
 bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value);
 
+/* ---- Queues: fixed-size items, copied in and out, first in first out ---- */
+
+//queue_length items of item_size bytes each. NULL when out of heap or a size is 0.
 queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size);
+//Copies item_size bytes from data into the queue. Waits up to ms while it is full; false on timeout.
 bool send_to_queue(queuehandle_t handle,void * data, uint32_t ms);
+//Copies the oldest item into data (item_size bytes). Waits up to ms while it is empty; false on timeout.
 bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms);
 
-//Callbacks run in the timer manager task: they may use this API but should not block for long
+/* ---- Software timers ---- */
+
+//Calls callback every ms (auto_reload) or once, counted from now. Callbacks run in the timer
+//manager task: they may use this API but should not block for long, since every other timer waits.
+//NULL when out of timers (MAX_TIMERS in software_timer.c) or memory.
 timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void callback( timerhandle_t timer_handle ));
 
+/* ---- Semaphores ---- */
+
+//Count 0..1, starts at 0 (empty): the first take waits for a give
 semaphore_handle_t create_binary_semaphore();
+//Count 0..max_count, starts at initial_count. NULL on bad counts or out of memory.
 semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial_count);
+//Decrements the count; waits up to ms while it is 0. false on timeout.
 bool take_semaphore(semaphore_handle_t handle,uint32_t ms);
-//Doesn't wait: false when the count is already at its maximum
+//Increments the count and wakes a waiter. Doesn't wait: false when the count is already at its maximum
 bool give_semaphore(semaphore_handle_t handle);
 
-//Mutex: only the task that took it may give it back. Not recursive. FreeRTOS adds priority
-//inheritance; the custom RTOS and pthread don't, so keep the held sections short.
+/* ---- Mutexes ---- */
+
+//Only the task that took it may give it back. Not recursive: taking it again from the owner fails
+//(custom RTOS and pthread: false at once, with an error line; FreeRTOS: waits out the timeout).
+//FreeRTOS adds priority inheritance; the custom RTOS and pthread don't, so keep the held sections short.
+//Starts free. NULL when out of memory.
 mutex_handle_t create_mutex(void);
+//Waits up to ms while another task owns it, then the caller owns it. false on timeout.
 bool take_mutex(mutex_handle_t handle, uint32_t ms);
+//false if the caller isn't the owner (nothing changes)
 bool give_mutex(mutex_handle_t handle);
 
 #endif /* RTOS_H_ */

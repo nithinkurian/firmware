@@ -40,7 +40,7 @@ typedef struct
 
 /*
  * @USART_MODES
- * USART possible modes
+ * Which directions are enabled (CR1 TE/RE)
  */
 #define USART_MODE_TX_ONLY              0
 #define USART_MODE_RX_ONLY              1
@@ -48,7 +48,8 @@ typedef struct
 
 /*
  *@USART_BAUD
- *Possible options for USART baud rate
+ *Bits per second. Any value works (BRR = kernel clock / baud); with the 64 MHz HSI kernel clock
+ *and 16x oversampling the top usable rate is 4 Mbaud.
  */
 #define USART_STD_BAUD_1200                 1200UL
 #define USART_STD_BAUD_2400                 2400UL
@@ -67,7 +68,8 @@ typedef struct
 
 /*
  *@USART_PARITYCONTROL
- *Possible options for USART_ParityControl
+ *Parity bit after the data bits (CR1 PCE/PS); it takes the place of the top data bit, so
+ *8 data bits + parity needs USART_9_BIT_DATA
  */
 
 #define USART_PARITY_EN_ODD   2
@@ -76,7 +78,7 @@ typedef struct
 
 /*
  *@USART_WORDLENGTH
- *Possible options for USART_WordLength
+ *Bits per frame, parity included (CR1 M1:M0)
  */
 #define USART_8_BIT_DATA           0
 #define USART_9_BIT_DATA           1
@@ -84,7 +86,7 @@ typedef struct
 
 /*
  *@USART_NOOFSTOPBITS
- *Possible options for USART_NoOfStopBits
+ *Stop bits; the values are the CR2 STOP field
  */
 #define USART_1_STOP_BIT           0
 #define USART_0_5_STOP_BITS        1
@@ -92,7 +94,7 @@ typedef struct
 #define USART_1_5_STOP_BITS        3
 /*
  *@USART_HWFLOWCONTROL
- *Possible options for USART_HWFlowControl
+ *Hardware flow control lines (CR3 CTSE/RTSE); the ST-LINK virtual COM port has neither
  */
 #define USART_HW_FLOW_CTRL_NONE     0
 #define USART_HW_FLOW_CTRL_CTS      1
@@ -100,21 +102,32 @@ typedef struct
 #define USART_HW_FLOW_CTRL_CTS_RTS  3
 
 /*****************************USART APIs******************************/
+//Details of each function are above its definition in stm32h743xx_usart_driver.c.
+//p_usartx is USART1..UART8; none of these check for NULL.
 
 /*
  * peripheral clock setup
  */
+//Peripheral clock on (ENABLE) or off (DISABLE)
 void usart_peri_clk_control(USART_RegDef_t *p_usartx, uint8_t en_or_di);
 
 /*
  * Init and deinit
  */
+//Configures and enables the USART from p_handle->usart_config; turns its clock on itself.
+//Pins and NVIC are the caller's job (see hal_usart.c).
 void usart_init(USART_Handle_t *p_handle);
+//Puts every register of the USART back to its reset value (RCC peripheral reset)
 void usart_deinit(USART_RegDef_t *p_usartx);
 
 /*
  * read write
+ * Only usart_send_data() is implemented. The others are empty placeholders (they do nothing) for
+ * receive and for interrupt, FIFO and DMA transfers; hal_usart.c sends with its own TX interrupt.
  */
+
+//Sends length bytes by polling: waits for TXE after each byte. Blocks until the last byte is in TDR.
+void usart_send_data(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 
 void usart_receive_data(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 void usart_receive_data_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
@@ -123,7 +136,6 @@ void usart_receive_data_fifo_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_
 void usart_receive_data_dma(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 void usart_receive_data_dma_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 
-void usart_send_data(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 void usart_send_data_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 void usart_send_data_fifo(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
 void usart_send_data_fifo_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t length);
@@ -133,8 +145,10 @@ void usart_send_data_dma_it(USART_Handle_t *p_handle,uint8_t *buffer,uint16_t le
 /*
  * interrupt
  */
+//NVIC enable/disable and priority, same as the GPIO driver's: irq_number is IRQ_NO_*
 void usart_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di);
 void usart_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority);
+//Not implemented (empty): USART3_IRQHandler in hal_usart.c does the work
 void usart_irq_handling(uint8_t pin_number);
 
 /*

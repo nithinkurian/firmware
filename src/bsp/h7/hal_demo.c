@@ -55,6 +55,8 @@ static void switch_to_hse(void)
 	WRITE_REG(RCC->CFGR,0,0x2,0x7);		//SW = HSE
 }
 
+//SYSCLK / 8 on PC9. The pin's alternate function is set last, so it only starts toggling once the
+//divider is in place.
 bool hal_demo_mco2_output(void)
 {
 	CLEAR_BITS(RCC->CFGR,29,0x7);		//MCO2SEL = 0: system clock

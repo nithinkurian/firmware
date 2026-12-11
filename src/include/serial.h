@@ -12,8 +12,10 @@
 
 #include <stdint.h>
 
+//Sets up the console port (USART3 on the board, nothing on the PC). Call once from main();
+//log lines before this are dropped on the board.
 void serial_init();
-//Raw bytes, sent unchanged: add your own "\r\n"
+//Raw bytes, sent unchanged: add your own "\r\n". Queued for the TX interrupt (see hal_usart_transmit).
 void serial_transmit(uint8_t *buffer,uint16_t length);
 
 #endif // SERIAL_H

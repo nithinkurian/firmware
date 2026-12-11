@@ -19,9 +19,11 @@
 
 #if defined(DEMO_NAME)
 
-#define DEMO_STACK_BYTES	2048
+#define DEMO_STACK_BYTES	2048	//same as the application tasks: the demo tasks log too
 #define DEMO_PRIORITY		1	//below the application tasks
 
+//Warns when the board can't run the chosen demo (a hal_demo_* call returned false).
+//unused: some DEMO= builds have no call to it, which would otherwise warn.
 static void __attribute__((unused)) report(bool supported)
 {
 	if(!supported)
@@ -31,6 +33,7 @@ static void __attribute__((unused)) report(bool supported)
 }
 
 #if defined(DEMO_FAULT_DIVIDE_BY_ZERO_IN_TASK)
+//Faults on its first run, so the dump shows a task (PSP) frame; the loop only runs on the PC
 static void fault_task(void *parameters)
 {
 	LOG_INF("demo", "dividing by zero in a task");
@@ -62,6 +65,7 @@ static void fpu_loop(const char *name, uint32_t offset)
 	}
 }
 
+//Two tasks with different values, so a switch that loses or swaps S16 is caught by either one
 static void fpu_task_a(void *parameters)
 {
 	fpu_loop("fpu_a", 0);
@@ -94,6 +98,7 @@ void demo_start(void)
 
 #else
 
+//Normal build: no demo
 void demo_start(void)
 {
 }

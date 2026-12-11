@@ -17,14 +17,15 @@ extern const uint8_t __build_id_start[];
 //RCC_RSR (RM0433 8.7.40). Several flags can be set together (a power-on also sets PINRSTF and
 //BORRSTF), so they are checked from the most specific cause to the most general.
 #define RCC_RSR_RMVF		(1U << 16)	//write 1: clear all reset flags
-#define RCC_RSR_BORRSTF		(1U << 21)
-#define RCC_RSR_PINRSTF		(1U << 22)
-#define RCC_RSR_PORRSTF		(1U << 23)
-#define RCC_RSR_SFTRSTF		(1U << 24)
-#define RCC_RSR_IWDG1RSTF	(1U << 26)
-#define RCC_RSR_WWDG1RSTF	(1U << 28)
-#define RCC_RSR_LPWRRSTF	(1U << 30)
+#define RCC_RSR_BORRSTF		(1U << 21)	//brown-out: supply fell below the BOR threshold
+#define RCC_RSR_PINRSTF		(1U << 22)	//NRST pin was low (also set by every other reset)
+#define RCC_RSR_PORRSTF		(1U << 23)	//power-on / power-down reset
+#define RCC_RSR_SFTRSTF		(1U << 24)	//SYSRESETREQ from the core (software or debugger)
+#define RCC_RSR_IWDG1RSTF	(1U << 26)	//independent watchdog timed out
+#define RCC_RSR_WWDG1RSTF	(1U << 28)	//window watchdog timed out
+#define RCC_RSR_LPWRRSTF	(1U << 30)	//illegal Stop/Standby entry (option bytes forbid it)
 
+//The <board> part of the target name, for the boot banner
 const char * hal_board_name(void)
 {
 	return "h7";

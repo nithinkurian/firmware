@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+//No interrupts on the host: nothing to mask
 void disable_interrupt()
 {
 }
@@ -18,6 +19,7 @@ void enable_interrupt()
 {
 }
 
+//Always 0: only the custom RTOS's port_wait() checks this, and it isn't built for the PC
 uint32_t get_interrupt_nesting(void)
 {
 	return 0;

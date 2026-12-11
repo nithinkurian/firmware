@@ -12,8 +12,12 @@
 #include <stdbool.h>
 
 //false: the board can't do it (the PC), the demo is skipped.
+//The fault demos don't return on the board: the UsageFault handler prints the report and blinks.
+//Jump to an undefined instruction (UNDEFINSTR)
 bool hal_demo_fault_undefined_instruction(void);
+//Branch to an even address, i.e. ARM state, which Cortex-M doesn't have (INVSTATE)
 bool hal_demo_fault_invalid_state(void);
+//Integer divide by zero, trapped because enable_processor_faults() sets CCR.DIV_0_TRP (DIVBYZERO)
 bool hal_demo_fault_divide_by_zero(void);
 //System clock / 8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer
 bool hal_demo_mco2_output(void);

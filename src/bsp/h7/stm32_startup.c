@@ -31,6 +31,7 @@ extern uint32_t _la_data;
 //prototype of main
 int main(void);
 
+//newlib: runs the constructors listed in .preinit_array and .init_array
 void __libc_init_array(void);
 
 
@@ -377,6 +378,7 @@ uint32_t vectors[] __attribute__ ((section (".isr-vector"))) = {
 	(uint32_t)WKUP_IRQHandler     
 }; 
 
+//Register fields for SystemInit, copied from the CMSIS device header (not included here)
 #define FLASH_ACR_LATENCY_7WS                (0x00000007UL)
 #define FLASH_LATENCY_DEFAULT                FLASH_ACR_LATENCY_7WS 
 #define FLASH_ACR_LATENCY_Pos                (0U)

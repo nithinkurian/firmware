@@ -64,10 +64,12 @@ typedef struct
  * @GPIO_PIN_MODES
  * GPIO pin possible pin modes
  */
+//0-3 are the MODER field values
 #define GPIO_MODE_IN 	        0
 #define GPIO_MODE_OUT	        1
-#define GPIO_MODE_ALTFN	   	    2
+#define GPIO_MODE_ALTFN	   	    2	//pin driven by a peripheral, see gpio_pin_alt_fun_mode
 #define GPIO_MODE_ANALOG        3 //RESET STATE
+//4-6 are this driver's own: input + EXTI interrupt on the falling, rising or both edges
 #define GPIO_MODE_IT_FT         4
 #define GPIO_MODE_IT_RT         5
 #define GPIO_MODE_IT_RFT        6
@@ -76,6 +78,7 @@ typedef struct
  * @GPIO_PIN_SPEEDS
  * GPIO pin possible output speeds
  */
+//OSPEEDR: faster edges for higher frequencies, at the cost of more noise and current
 #define GPIO_OP_SPEED_LOW       0
 #define GPIO_OP_SPEED_MEDIUM    1
 #define GPIO_OP_SPEED_FAST      2
@@ -86,19 +89,20 @@ typedef struct
  * GPIO pin possible push up pull down settings
  */
 #define GPIO_PIN_NO_PUPD        0
-#define GPIO_PIN_PU             1
-#define GPIO_PIN_PD             2
+#define GPIO_PIN_PU             1	//internal pull-up (~40 kOhm)
+#define GPIO_PIN_PD             2	//internal pull-down
 
 /*
  * @GPIO_PIN_OUTPUT_TYPES
  * GPIO pin possible output types
  */
-#define GPIO_OP_TYPE_PP         0 //RESET STATE
-#define GPIO_OP_TYPE_OD         1
+#define GPIO_OP_TYPE_PP         0 //RESET STATE, push-pull: drives high and low
+#define GPIO_OP_TYPE_OD         1 //open drain: drives low only, needs a pull-up (I2C)
 
 /*
  * @GPIO_PIN_ALTERNATE_FUNCTIONS
- * GPIO pin possible pin modes
+ * AFR value for GPIO_MODE_ALTFN. Which peripheral each number means differs per pin: see the
+ * datasheet's alternate function table (e.g. PD8/PD9 AF7 = USART3).
  */
 #define GPIO_ALT_FN_0           0
 #define GPIO_ALT_FN_1           1
@@ -118,32 +122,46 @@ typedef struct
 #define GPIO_ALT_FN_15          15
 
 /*****************************GPIO APIs******************************/
+//Details of each function are above its definition in stm32h743xx_gpio_driver.c.
+//p_gpiox is GPIOA..GPIOK; none of these check for NULL.
 
 /*
  * peripheral clock setup
  */
+//Port clock on (ENABLE) or off (DISABLE); a port ignores register writes while its clock is off
 void gpio_peri_clk_control(GPIO_RegDef_t *p_gpiox, uint8_t en_or_di);
 
 /*
  * Init and deinit
  */
+//Configures one pin as described by handle (and its EXTI line for GPIO_MODE_IT_*); turns the
+//port clock on itself
 void gpio_init(GPIO_Handle_t *handle);
+//Puts every register of the port back to its reset value (RCC peripheral reset)
 void gpio_deinit(GPIO_RegDef_t *p_gpiox);
 
 /*
  * read write
  */
+//Input level of one pin: 1 high, 0 low
 uint8_t gpio_pin_read(GPIO_RegDef_t *p_gpiox,uint8_t pin_number);
+//All 16 input levels, bit n = pin n
 uint16_t gpio_port_read(GPIO_RegDef_t *p_gpiox);
+//pin_value GPIO_PIN_SET or GPIO_PIN_RESET; one BSRR write, safe against interrupts
 void gpio_pin_write(GPIO_RegDef_t *p_gpiox,uint8_t pin_number,uint8_t pin_value);
+//All 16 outputs at once
 void gpio_port_write(GPIO_RegDef_t *p_gpiox,uint16_t port_value);
+//Inverts one output (read-modify-write of ODR, not interrupt-safe)
 void gpio_pin_toggle(GPIO_RegDef_t *p_gpiox,uint8_t pin_number);
 
 /*
  * interrupt
  */
+//NVIC side of an interrupt: irq_number is IRQ_NO_* (stm32h743xx.h), not a pin number
 void gpio_irq_interrupt_config(uint8_t irq_number,uint8_t en_or_di);
+//irq_priority 0 (most urgent) .. 15 (NVIC_IRQ_PRIORITY*)
 void gpio_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority);
+//Called from an EXTI handler: clears the pending flag of EXTI line pin_number
 void gpio_irq_handling(uint8_t pin_number);
 
 

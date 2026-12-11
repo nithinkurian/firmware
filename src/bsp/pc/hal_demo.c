@@ -9,6 +9,7 @@
 #include "hal_demo.h"
 #include "rtos.h"
 
+//Board-only demos: false makes demo.c log "not supported" and carry on
 bool hal_demo_fault_undefined_instruction(void)
 {
 	return false;
@@ -29,6 +30,7 @@ bool hal_demo_mco2_output(void)
 	return false;
 }
 
+//A float in memory across a task switch; the compiler picks the registers, so S16 isn't tested
 bool hal_demo_fpu_check(float value)
 {
 	volatile float held = value;

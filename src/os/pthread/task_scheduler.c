@@ -23,10 +23,10 @@
 #include <errno.h>
 #include "task_scheduler.h"
 
-#define TIMER_SLOT	1U
+#define TIMER_SLOT	1U	//user_tasks[] slot of the timer manager (slot 0 unused, as the idle slot on the board)
 
 static TCB_t user_tasks[MAX_TASKS];
-static uint32_t next_task_index = 2;
+static uint32_t next_task_index = 2;	//next free slot for create_task()
 
 //Error checking: entering twice from the same thread fails (EDEADLK) instead of hanging silently
 static pthread_mutex_t kernel_lock;
@@ -40,6 +40,7 @@ char * get_rtos_name()
 	return "pthread";
 }
 
+//Makes kernel_lock (error-checking, not recursive) and kernel_cond (timeouts on CLOCK_MONOTONIC)
 static void kernel_lock_create(void)
 {
 	pthread_mutexattr_t mutex_attr;
@@ -60,6 +61,7 @@ static void kernel_lock_init(void)
 	pthread_once(&once, kernel_lock_create);
 }
 
+//Fills in a TCB; the thread itself is started later by run_scheduler()
 static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint8_t priority)
 {
 	tcb->k.name = name;
@@ -135,6 +137,7 @@ void run_scheduler()
 	LOG_INF("sched", "all threads completed");
 }
 
+//Host time in ms from CLOCK_MONOTONIC: never jumps when the wall clock is changed
 static uint64_t monotonic_ms(void)
 {
 	struct timespec now;
@@ -142,7 +145,7 @@ static uint64_t monotonic_ms(void)
 	return (uint64_t)now.tv_sec * 1000U + (uint64_t)now.tv_nsec / 1000000U;
 }
 
-static uint64_t tick_start_ms;
+static uint64_t tick_start_ms;	//monotonic_ms() at tick 0
 static void set_tick_start(void)
 {
 	tick_start_ms = monotonic_ms();
@@ -156,6 +159,8 @@ uint32_t get_rtos_tick_count()
 	return (uint32_t)(monotonic_ms() - tick_start_ms);
 }
 
+//Critical section = kernel_lock. Not nestable: entering again from the same thread is a bug
+//(EDEADLK), so it is reported and stops the program instead of deadlocking
 void port_enter_critical(void)
 {
 	kernel_lock_init();
@@ -172,6 +177,7 @@ void port_exit_critical(void)
 	pthread_mutex_unlock(&kernel_lock);
 }
 
+//The calling thread's task, NULL in the main thread (before run_scheduler() or in main())
 kernel_task_t *port_current_task(void)
 {
 	return self ? &self->k : NULL;

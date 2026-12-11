@@ -12,6 +12,8 @@
 
 #include <stdint.h>
 
+//Sets up the console port (board: USART3, its pins and its interrupt). Output sent before
+//this is dropped.
 void hal_usart_init(void);
 //Queues length bytes and returns; waits only while the transmit buffer is full. In handlers and
 //with interrupts off, sends them by polling before returning.

@@ -22,7 +22,9 @@
 #include "rtos.h"
 #include <stddef.h>
 
+//Tick rate of every backend: one tick per ms, so ticks and ms are the same number
 #define TICK_HZ				1000U
+//port_wait() ticks value for "no time limit"; the same number as RTOS_WAIT_FOREVER
 #define KERNEL_WAIT_FOREVER	RTOS_WAIT_FOREVER
 
 //First member of every backend's TCB, so a taskhandle_t can be used as a kernel_task_t *
@@ -34,6 +36,8 @@ typedef struct
 	bool notify_pending;
 } kernel_task_t;
 
+//Kernel lock: no other task (and on the board no interrupt) runs between these two.
+//Board: PRIMASK, nests. pthread: one error-checking mutex, doesn't nest.
 void port_enter_critical(void);
 void port_exit_critical(void);
 //Sleep until port_wake(object) or for at most ticks (KERNEL_WAIT_FOREVER: no limit).
@@ -44,11 +48,14 @@ void port_wake(const void *object);
 //NULL when not called from a task
 kernel_task_t *port_current_task(void);
 
+//The kernel part of a task's TCB (see kernel_task_t)
 static inline kernel_task_t *kernel_task(taskhandle_t handle)
 {
 	return (kernel_task_t *)handle;
 }
 
+//rtos.h times are ms, port_wait() takes ticks; RTOS_WAIT_FOREVER stays "forever".
+//64-bit intermediate: ms * TICK_HZ would overflow 32 bits for waits above ~71 minutes.
 static inline uint32_t kernel_ms_to_ticks(uint32_t ms)
 {
 	if(ms == RTOS_WAIT_FOREVER)
@@ -69,6 +76,7 @@ typedef struct
 	uint32_t ticks;
 } kernel_timeout_t;
 
+//A timeout of ticks counted from tick start (usually get_rtos_tick_count(); a timer's last expiry)
 static inline void kernel_timeout_start(kernel_timeout_t *timeout, uint32_t start, uint32_t ticks)
 {
 	timeout->start = start;

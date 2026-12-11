@@ -19,6 +19,7 @@ uint32_t hal_build_id(void)
 	return 0;
 }
 
+//A host process has no reset flags; every run is a fresh start
 const char * hal_reset_cause(void)
 {
 	return "process start";

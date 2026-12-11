@@ -12,9 +12,9 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-#define STATUS_MAX_TASKS	6
+#define STATUS_MAX_TASKS	6		//tasks status_watch_task() can add to the stack report
 #define STATUS_LOCK_MS		100		//mutex wait; the holders only copy two numbers
-#define STACK_WARN_PERCENT	75
+#define STACK_WARN_PERCENT	75		//stack use that gets a warning line
 
 static mutex_handle_t counters_mutex;
 static uint32_t messages_sent;		//both protected by counters_mutex

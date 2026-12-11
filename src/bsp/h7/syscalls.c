@@ -75,35 +75,42 @@
 /* Variables */
 //#undef errno
 extern int errno;
+//Input for _read; nothing defines it (no UART input yet), so it must not be called
 extern int __io_getchar(void) __attribute__((weak));
 
+//Empty environment for getenv()
 char *__env[1] = { 0 };
 char **environ = __env;
 
 
 
 /* Functions */
+//rdimon's setup for semihosting; main() calls it in both images, so firmware.elf gets this empty one
 void initialise_monitor_handles()
 {
 }
 
+//One process, always the same id
 int _getpid(void)
 {
 	return 1;
 }
 
+//No processes to signal (abort() ends up here)
 int _kill(int pid, int sig)
 {
 	errno = EINVAL;
 	return -1;
 }
 
+//exit() and abort() end here: nowhere to return to, so stop
 void _exit (int status)
 {
 	_kill(status, -1);
 	while (1) {}		/* Make sure we hang here */
 }
 
+//stdin: fills the buffer from __io_getchar. Unused: nothing reads stdin.
 __attribute__((weak)) int _read(int file, char *ptr, int len)
 {
 	int DataIdx;
@@ -124,34 +131,39 @@ __attribute__((weak)) int _write(int file, char *ptr, int len)
 	return len;
 }
 
+//No files: only stdin/stdout/stderr exist, and they are never closed
 int _close(int file)
 {
 	return -1;
 }
 
-
+//Every file is a character device (a terminal). stdio asks this when it sets up stdout buffering.
 int _fstat(int file, struct stat *st)
 {
 	st->st_mode = S_IFCHR;
 	return 0;
 }
 
+//Yes, a terminal: stdout is then line buffered rather than fully buffered
 int _isatty(int file)
 {
 	return 1;
 }
 
+//A terminal can't seek; 0 keeps stdio happy
 int _lseek(int file, int ptr, int dir)
 {
 	return 0;
 }
 
+//No file system: fopen() fails
 int _open(char *path, int flags, ...)
 {
 	/* Pretend like we always fail */
 	return -1;
 }
 
+//No child processes. _wait, _unlink, _link, _fork, _execve fail with the errno POSIX gives.
 int _wait(int *status)
 {
 	errno = ECHILD;
@@ -164,11 +176,13 @@ int _unlink(char *name)
 	return -1;
 }
 
+//No process times: clock() returns -1
 int _times(struct tms *buf)
 {
 	return -1;
 }
 
+//Like _fstat: any name is a character device
 int _stat(char *file, struct stat *st)
 {
 	st->st_mode = S_IFCHR;
@@ -197,8 +211,8 @@ int _execve(char *name, char **argv, char **env)
 
 //The top of AXI SRAM holds the initial MSP stack (vectors[0] in stm32_startup.c): main() runs on
 //it, and FreeRTOS keeps using it for handlers. The heap stops this far below the top.
-#define AXI_SRAM_END		0x24080000U
-#define MAIN_STACK_BYTES	(32U * 1024U)
+#define AXI_SRAM_END		0x24080000U		//512 KB AXI SRAM from 0x24000000
+#define MAIN_STACK_BYTES	(32U * 1024U)	//kept free for the main stack
 
 /**
  _sbrk

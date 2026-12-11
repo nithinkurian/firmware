@@ -25,6 +25,8 @@
 bool status_init(void);
 //Adds a task to the stack report (up to STATUS_MAX_TASKS); the timer task is always included
 void status_watch_task(taskhandle_t task);
+//One more message sent (timer callback) / received (rx task). Take the mutex; if it stays busy
+//for 100 ms the count is skipped with a warning rather than blocking the caller.
 void status_count_sent(void);
 void status_count_received(void);
 //Logs the two lines above; call from a task (it takes the mutex)

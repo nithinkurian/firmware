@@ -25,17 +25,20 @@
 //Embedded in each TCB; the list links these, and the scheduler maps one back to its TCB
 typedef struct timeout_node
 {
-	struct timeout_node *next;
-	uint32_t wake_tick;
-	bool listed;
+	struct timeout_node *next;	//next later entry, NULL at the end
+	uint32_t wake_tick;			//tick at which the task times out
+	bool listed;				//on the list, so remove() can skip a search for nodes that aren't
 } timeout_node_t;
 
+//Ticks until node is due, as an unsigned difference so it stays right across the tick wrap.
+//Only meaningful while node is listed (wake_tick still in the future).
 static inline uint32_t timeout_ticks_left(const timeout_node_t *node, uint32_t now)
 {
 	return node->wake_tick - now;
 }
 
-//ticks >= 1 (a 0 timeout never blocks). Equal wake ticks keep their insertion order.
+//Lists node to wake at now + ticks. ticks >= 1 (a 0 timeout never blocks; 0 is treated as 1).
+//Equal wake ticks keep their insertion order. node must not already be listed.
 static inline void timeout_list_insert(timeout_node_t **head, timeout_node_t *node, uint32_t now, uint32_t ticks)
 {
 	if(ticks == 0U)

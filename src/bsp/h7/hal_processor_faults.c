@@ -30,21 +30,21 @@
 #define FAULT_BUS		3
 #define FAULT_USAGE		4
 
-#define FAULT_BLINK_MS	200
-#define FAULT_PAUSE_MS	1000
+#define FAULT_BLINK_MS	200		//on and off time of one blink
+#define FAULT_PAUSE_MS	1000	//gap between repeats of the count
 
-#define CFSR_MMARVALID	(1U << 7)
-#define CFSR_BFARVALID	(1U << 15)
-#define HFSR_VECTTBL	(1U << 1)
-#define HFSR_FORCED		(1U << 30)
+#define CFSR_MMARVALID	(1U << 7)	//MMFAR holds the address that caused the MemManage fault
+#define CFSR_BFARVALID	(1U << 15)	//BFAR holds the address that caused the BusFault
+#define HFSR_VECTTBL	(1U << 1)	//HardFault: bus error reading the vector table
+#define HFSR_FORCED		(1U << 30)	//HardFault escalated from a disabled or failing configurable fault
 
 #define EXC_RETURN_SPSEL	(1U << 2)	//1 = frame on PSP
 #define EXC_RETURN_FTYPE	(1U << 4)	//0 = extended frame with S0-S15, FPSCR
 #define XPSR_STACK_ALIGN	(1U << 9)	//1 = a padding word was added to align the frame
 
-#define FLASH_START		0x08000000U
-#define TRACE_MAX		8
-#define TRACE_SCAN_WORDS	256
+#define FLASH_START		0x08000000U	//code starts here (bank 1); with _etext bounds a code address
+#define TRACE_MAX		8			//return addresses printed in the "trace" line
+#define TRACE_SCAN_WORDS	256		//stack words searched above the frame for those addresses
 
 //Linker symbol: end of code in flash
 extern const uint32_t _etext;
@@ -64,6 +64,7 @@ void enable_processor_faults(void)
 	SET_BIT(SCB->CCR,4);
 }
 
+//Indexed by FAULT_*
 static const char * const fault_name[] = {"?", "HardFault", "MemManage", "BusFault", "UsageFault"};
 
 //CFSR = UFSR (31:16) | BFSR (15:8) | MMFSR (7:0). The *VALID bits only qualify MMFAR/BFAR.
@@ -121,11 +122,14 @@ static uint32_t stack_region_end(uint32_t addr)
 	return 0;
 }
 
+//Could value be a return address into our code? Used to pick likely callers out of stack words;
+//data that happens to look like a code address gives false entries, hence "possible" call chain.
 static bool is_code_address(uint32_t value)
 {
 	return (value >= FLASH_START) && (value < (uint32_t)&_etext);
 }
 
+//One line per CFSR bit that is set: its name and what usually causes it
 static void log_cfsr_bits(uint32_t cfsr)
 {
 	for(uint32_t i = 0; i < sizeof(cfsr_bits)/sizeof(cfsr_bits[0]); i++)

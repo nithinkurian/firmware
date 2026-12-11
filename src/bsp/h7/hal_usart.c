@@ -27,20 +27,26 @@
 #define USART3_IRQ_PRIORITY	NVIC_IRQ_PRIORITY14	//above SysTick/PendSV (15) of the custom RTOS
 
 #define USART_ISR_TXE		(1U << 7)	//TXE (TXFNF with FIFO enabled)
-#define USART_CR1_TXEIE		(1U << 7)
+#define USART_CR1_TXEIE		(1U << 7)	//interrupt while TXE is set
 
 USART_Handle_t usart3_handle;
+//false until hal_usart_init(): earlier output is dropped (the pins aren't set up yet)
 static bool usart3_ready = false;
 
 static uint8_t tx_ring[TX_RING_SIZE];
 static volatile uint32_t tx_head;	//next free slot, written by hal_usart_transmit
 static volatile uint32_t tx_tail;	//next byte to send, written by the IRQ or the polled path
 
+//Bytes queued and not yet sent. head and tail only ever wrap within the ring, so the masked
+//difference is right even when head has wrapped and tail hasn't. One slot always stays empty,
+//so a full ring (TX_RING_SIZE - 1 bytes) can be told from an empty one.
 static uint32_t tx_ring_used(void)
 {
     return (tx_head - tx_tail) & (TX_RING_SIZE - 1U);
 }
 
+//Interrupts off, returning the old PRIMASK. Unlike disable_interrupt() it doesn't touch the
+//critical section count, so it is safe in handlers and inside a critical section.
 static uint32_t irq_save(void)
 {
     uint32_t primask;
@@ -49,6 +55,7 @@ static uint32_t irq_save(void)
     return primask;
 }
 
+//Puts back the PRIMASK irq_save() returned: interrupts come back on only if they were on before
 static void irq_restore(uint32_t primask)
 {
     __asm volatile ("MSR PRIMASK, %0" : : "r"(primask) : "memory");
@@ -64,6 +71,7 @@ static bool tx_interrupt_usable(void)
     return (ipsr == 0U) && (primask == 0U) && (basepri == 0U);
 }
 
+//Waits until the transmit register is empty, then writes one byte (no interrupt needed)
 static void send_byte_polled(uint8_t byte)
 {
     while(!(USART3->ISR & USART_ISR_TXE))
@@ -128,6 +136,8 @@ void USART3_IRQHandler(void)
     }
 }
 
+//Sends whatever is queued in the ring, then buffer, all by polling and with interrupts off.
+//For callers that can't rely on the TX interrupt: handlers, critical sections, hal_usart_flush.
 static void transmit_polled(const uint8_t *buffer, uint32_t length)
 {
     uint32_t primask = irq_save();	//keeps a lower priority USART3_IRQHandler from racing on tx_tail

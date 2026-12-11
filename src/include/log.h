@@ -20,13 +20,19 @@
  * Docs: src/README.md "4. How a log line gets out"; readme.md "Logs and LEDs", "UART tool".
  */
 
+//Level numbers: a line is printed when its level <= the LOG= level
 #define LOG_LEVEL_ERR	1
 #define LOG_LEVEL_WRN	2
 #define LOG_LEVEL_INF	3
 #define LOG_LEVEL_DBG	4
 
+//Formats one line (printf-style format and arguments) and writes it in a single write().
+//tag: up to 6 characters, padded so the messages line up. Lines longer than about 160
+//characters are cut. Use the macros below rather than calling this directly.
+//The format attribute lets the compiler check the arguments against the format string.
 void log_write(int level, const char *tag, const char *format, ...) __attribute__((format(printf, 3, 4)));
 
+//LOG_INF("rx", "got %u bytes", n): tag first, then a printf format and its arguments, no "\n"
 #define LOG_ERR(tag, ...)	log_write(LOG_LEVEL_ERR, tag, __VA_ARGS__)
 #define LOG_WRN(tag, ...)	log_write(LOG_LEVEL_WRN, tag, __VA_ARGS__)
 #define LOG_INF(tag, ...)	log_write(LOG_LEVEL_INF, tag, __VA_ARGS__)

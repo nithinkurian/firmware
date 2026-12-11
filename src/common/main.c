@@ -38,13 +38,13 @@
 
 //Notification bits sent to notification_task. Each is one bit, so several can arrive at once
 //and be told apart after a single notify_task_wait().
-#define LED_BLINK_ON    	0x01
-#define LED_BLINK_OFF   	0x02
-#define DATA_RECEIVED		0x04
+#define LED_BLINK_ON    	0x01	//blink task: YELLOW long blink started
+#define LED_BLINK_OFF   	0x02	//blink task: YELLOW long blink ended
+#define DATA_RECEIVED		0x04	//rx task: a whole string arrived
 
 #define LED_BLINK_TIME_MS 	500		//long blink, one per semaphore
 #define HEARTBEAT_PERIOD_MS	1000	//how long blink waits for the semaphore before a heartbeat flash
-#define HEARTBEAT_FLASH_MS	50
+#define HEARTBEAT_FLASH_MS	50		//YELLOW on-time of a heartbeat flash
 #define DATA_PULSE_MS		100		//blue pulse per received message
 #define TIMER_PERIOD_MS 	5000	//software timer period: one message and one status report
 #define RECEIVE_TIMEOUT_MS	20000	//rx and notify warn when nothing arrives for this long
@@ -60,12 +60,14 @@
 //Semihosting: set up newlib's link to the debugger in firmware_semi.elf (rdimon), empty otherwise
 extern void initialise_monitor_handles(void);
 
+//Created in main() before the scheduler starts, read-only afterwards, so the tasks need no lock
 static taskhandle_t led_blink_task_handle;
 static taskhandle_t notification_task_handle;
 static taskhandle_t queue_receive_task_handle;
-static queuehandle_t data_queue_handle;
-static semaphore_handle_t blink_semaphore_handle;
+static queuehandle_t data_queue_handle;			//chars from timer_callback to queue_receive_task
+static semaphore_handle_t blink_semaphore_handle;	//one give = one long YELLOW blink
 
+//The tasks and the timer callback, described at the top of the file
 static void led_blink_task(void* parameters);
 static void queue_receive_task(void* parameters);
 static void notification_task(void* parameters);
@@ -83,6 +85,8 @@ static void *check_created(void *handle, const char *what)
 	return handle;
 }
 
+//Board bring-up, then creates the application's tasks and objects and hands over to the RTOS.
+//Each numbered step depends on the ones before it.
 int main(void)
 {
 	//1. Clock first: busy delays, SysTick and the UART baud rate all depend on SystemCoreClock
@@ -150,6 +154,9 @@ static void timer_callback(timerhandle_t timer_handle)
 	status_report();
 }
 
+//YELLOW LED: a long blink per semaphore given, a short heartbeat flash when none came for a
+//second. Also starts the software timer, so the first message comes TIMER_PERIOD_MS after the
+//tasks start.
 static void led_blink_task(void* parameters)
 {
 	LOG_DBG("blink", "started");
@@ -214,6 +221,8 @@ static void queue_receive_task(void* parameters)
 	}
 }
 
+//Waits for notification bits from the other tasks and acts on them; warns when nothing arrives
+//for RECEIVE_TIMEOUT_MS (a sign the timer or rx task is stuck)
 static void notification_task(void* parameters)
 {
 	LOG_DBG("notify", "started");

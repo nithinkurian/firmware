@@ -26,12 +26,16 @@
 //Idle and timer manager stacks. The timer manager runs the timer callbacks, which log:
 //one log_write needs ~0.5-1 KB (line buffer, vsnprintf, _write) plus the exception frames.
 #define SIZE_TASK_STACK		2048U
+//Smallest stack create_task() accepts: the initial frame (17 words + the FP frame when the task
+//uses the FPU) plus room for a few calls
 #define MIN_TASK_STACK		256U
 
+//DTCM RAM (RM0433 memory map), where all task stacks are carved from
 #define SRAM_START			0x20000000U
 #define SIZE_SRAM			( (128) * (1024))
 #define SRAM_END			( (SRAM_START) + (SIZE_SRAM))
 
+//Initial top of each stack (it grows down from here), see the table above
 #define SCHED_STACK_START	SRAM_END
 #define IDLE_STACK_START	( (SRAM_END) - (1 * SIZE_TASK_STACK) )
 #define TIMER_STACK_START	( (SRAM_END) - (2 * SIZE_TASK_STACK) )
@@ -45,10 +49,10 @@ typedef struct
 {
 	kernel_task_t k;			//first member: a taskhandle_t points here
 	uint32_t psp_value;			//saved stack pointer while the task isn't running (see PendSV_Handler)
-	uint8_t current_state;
+	uint8_t current_state;		//TASK_READY_STATE or TASK_BLOCKED_STATE
 	const void *wait_object;	//what port_wait() waits on, NULL for a plain delay
 	timeout_node_t timeout;		//on the timeout list while blocked with a time limit
-	void (*task_handler)(void* parameters);
+	void (*task_handler)(void* parameters);	//the task function given to create_task()
 	uint32_t *stack_limit;		//lowest address of the stack, holds the overflow canary
 	uint32_t stack_size;		//bytes
 }TCB_t;

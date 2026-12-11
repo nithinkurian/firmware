@@ -295,7 +295,7 @@ typedef struct
 } SYSCFG_RegDef_t;
 
 /*
- *  System configuration controller Register Definition Structure
+ *  USART/UART peripheral Register Definition Structure (same layout for USART1..UART8)
  */
 typedef struct
 {
@@ -316,6 +316,7 @@ typedef struct
 
 
 /*****************************Peripheral Definition*******************************/
+//Each peripheral as a pointer to its register struct: GPIOD->ODR, RCC->AHB4ENR...
 #define GPIOA                       ((GPIO_RegDef_t*)GPIOA_BASEADDR)
 #define GPIOB                       ((GPIO_RegDef_t*)GPIOB_BASEADDR)
 #define GPIOC                       ((GPIO_RegDef_t*)GPIOC_BASEADDR)
@@ -345,6 +346,7 @@ typedef struct
 
 
 /**********************Clock Enable Macros for Peripherals************************/
+//Set the peripheral's RCC enable bit. A peripheral ignores register writes while its clock is off.
 
 /*
  *  Clock Enable Macros for GPIOx Peripherals
@@ -429,6 +431,8 @@ typedef struct
 #define SYSCFG_PERI_CLK_DI()         CLEAR_BIT(RCC->APB4ENR,1)
 
 /**********************Reset Register Macros for Peripherals************************/
+//Pulse the peripheral's RCC reset bit (set, then clear): all its registers return to reset values.
+//The clock enable bit is in a different register and is left as it was.
 
 /*
  *  Reset Register Macros for GPIOx Peripherals
@@ -459,12 +463,14 @@ typedef struct
 
 /*******************************MISC MACROS*********************************/
 //Need to move to RCC headers
-#define HSI_CLK                 64000000U
+#define HSI_CLK                 64000000U   //internal 64 MHz RC oscillator, the clock after reset
+//NVIC priority fields are 8 bits but only the top 4 exist: priority n is written as n << (8 - 4)
 #define NO_PR_BITS_IMPLEMENTED  4
 
 
 /*
- *  Returns port code from GPIOx base address
+ *  Returns port code from GPIOx base address: GPIOA 0 .. GPIOK 10, the value SYSCFG_EXTICR
+ *  takes to route a pin of that port to its EXTI line. Unknown pointers give 0 (GPIOA).
  */
 #define GPIO_BASEADDR_T0_CODE(x)   ((x == GPIOA)? 0 :\
                                     (x == GPIOB)? 1 :\
@@ -479,7 +485,9 @@ typedef struct
                                     (x == GPIOK)? 10 :0 )
 
 /*
- *  IRQ (Interrupt Request) Numbers
+ *  IRQ (Interrupt Request) Numbers: position in the vector table after the 16 Cortex-M system
+ *  exceptions, i.e. the NVIC bit number. EXTI lines 0-4 have one interrupt each; lines 5-9 and
+ *  10-15 share one, so their handler must check EXTI pending bits to see which pin fired.
  */
 
 #define IRQ_NO_EXTI0                6
@@ -492,7 +500,8 @@ typedef struct
 #define IRQ_NO_EXTI15_10            40
 
 /*
- *  NVIC IRQ (Interrupt Request) Priority
+ *  NVIC IRQ (Interrupt Request) Priority: 0 is the most urgent, 15 the least. A lower number
+ *  pre-empts a higher one.
  */
 
 #define NVIC_IRQ_PRIORITY0          0

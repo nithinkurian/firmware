@@ -9,8 +9,9 @@
 #include "hal_gpio.h"
 #include "hal_cpu.h"
 
-#define LAMP_TEST_MS	300
+#define LAMP_TEST_MS	300		//how long led_lamp_test() keeps all LEDs on
 
+//Where one LED is wired: hal_gpio.h port number and pin number
 typedef struct
 {
 	uint8_t port;

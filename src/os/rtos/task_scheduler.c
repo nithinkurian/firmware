@@ -27,10 +27,11 @@
 static void idle_task(void* parameters); //Idle task
 
 
+//hal_cpu.c: MSP = sched_top_of_stack (the handlers' stack from now on)
 __attribute__((naked)) void init_scheduler_stack(uint32_t sched_top_of_stack);
 __attribute__((naked)) void switch_sp_to_psp(void);
+//hal_cpu.c: sets PendSV pending; it runs as soon as no higher priority exception or PRIMASK blocks it
 void pend_pendsv();
-uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* parameters));
 static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint32_t stack_top, uint32_t stack_size, uint8_t priority);
 static void schedule(void);
 
@@ -39,17 +40,22 @@ static void schedule(void);
 #define IDLE_SLOT	0U
 #define TIMER_SLOT	1U
 TCB_t user_tasks[MAX_TASKS];
+//Ticks since run_scheduler() started SysTick; written only by SysTick_Handler
 volatile uint32_t g_tick_count = 0;
 //Index of the running task. Starts at 1: run_scheduler() runs the timer manager first.
 uint32_t current_task = TIMER_SLOT;
 //Top of stack for the next create_task(); stacks are carved downwards from FIRST_STACK_START.
 //Must stay 8-byte aligned (AAPCS), so stack sizes are multiples of 8.
 uint32_t next_task_start = FIRST_STACK_START;
+//Next free slot; also the number of slots in use, which update_next_task() scans
 uint8_t next_task_index = 2;
+//Set just before SysTick starts: blocking calls and port_current_task() need a running scheduler
 static bool scheduler_running = false;
 //Tasks blocked with a time limit, soonest first (timeout_list.h). KERNEL_WAIT_FOREVER waits aren't on it.
 static timeout_node_t *timeout_list = NULL;
 
+//The TCB that contains this timeout node: the node is the TCB's "timeout" member, so step back by
+//that member's offset (the container_of idiom). Keeps timeout_list.h free of TCB_t.
 static TCB_t *tcb_of_timeout(timeout_node_t *node)
 {
 	return (TCB_t *)((char *)node - offsetof(TCB_t, timeout));
@@ -63,6 +69,7 @@ static TCB_t *tcb_of_timeout(timeout_node_t *node)
 #define STACK_FILL			0xA5A5A5A5U
 #define STACK_CANARY_WORDS	8
 
+//Records the stack bounds in the TCB and fills the whole stack with STACK_FILL
 static void paint_stack(TCB_t *tcb, uint32_t stack_top, uint32_t stack_size)
 {
 	tcb->stack_limit = (uint32_t *)(stack_top - stack_size);
@@ -73,6 +80,7 @@ static void paint_stack(TCB_t *tcb, uint32_t stack_top, uint32_t stack_size)
 	}
 }
 
+//false when any of the STACK_CANARY_WORDS lowest words was overwritten: the task overflowed its stack
 static bool stack_canary_intact(const TCB_t *tcb)
 {
 	for(int i = 0; i < STACK_CANARY_WORDS; i++)
@@ -100,12 +108,13 @@ bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
 	return true;
 }
 
+//Slot 1 is always the timer manager
 taskhandle_t get_timer_task(void)
 {
 	return &user_tasks[TIMER_SLOT];
 }
 
-//Never blocks. A WFI here would let the core sleep until the next interrupt (see docs/todo.md).
+//Runs when no other task is ready, so it must never block. A WFI here would let the core sleep until the next interrupt (see docs/todo.md).
 static void idle_task(void* parameters)
 {
 	while(1);
@@ -141,6 +150,8 @@ void run_scheduler()
 	user_tasks[TIMER_SLOT].task_handler(NULL);
 }
 
+//Fills in a TCB, paints its stack and builds the fake exception frame that PendSV "returns" into
+//the first time the task runs (task_stack_init in hal_cpu.c). The task starts READY.
 static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name, uint32_t stack_top, uint32_t stack_size, uint8_t priority)
 {
 	tcb->k.name = name;
@@ -188,6 +199,7 @@ taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t
 	return tcb;
 }
 
+//A 32-bit read is atomic on Cortex-M, so no critical section is needed
 uint32_t get_rtos_tick_count()
 {
 	return g_tick_count;
@@ -207,6 +219,7 @@ void port_exit_critical(void)
 	enable_interrupt();
 }
 
+//NULL before run_scheduler(): main() is not a task
 kernel_task_t *port_current_task(void)
 {
 	return scheduler_running ? &user_tasks[current_task].k : NULL;
@@ -271,6 +284,8 @@ static void wake_timed_out_tasks(void)
 	}
 }
 
+//Saved PSP of current_task. Called from the naked asm in switch_sp_to_psp and PendSV_Handler
+//(result in R0, as the AAPCS returns it).
 int32_t get_psp_value(void)
 {
 	return user_tasks[current_task].psp_value;
@@ -297,6 +312,7 @@ __attribute__((naked)) void switch_sp_to_psp(void)
 
 }
 
+//Stores the switched-out task's PSP, after PendSV_Handler pushed its registers. Argument in R0.
 void save_psp_value(uint32_t current_psp_value)
 {
 	 user_tasks[current_task].psp_value = current_psp_value;
@@ -332,6 +348,8 @@ void update_next_task(void)
 	current_task = next;
 }
 
+//Asks for a task switch. PendSV has the lowest priority, so the switch happens once every other
+//handler has finished and PRIMASK is clear.
 static void schedule(void)
 {
 	pend_pendsv();

@@ -19,6 +19,8 @@ void enable_interrupt();
 //Current nesting depth of disable_interrupt() (0 outside any critical section)
 uint32_t get_interrupt_nesting(void);
 
+//Spins for ms without the scheduler (DWT cycle counter on the board, nanosleep on the PC).
+//For before run_scheduler() and fault handlers; tasks use rtos_delay_ms, which lets others run.
 void busy_delay_ms(uint32_t ms);
 
 //Stops for good after a fatal error, once the pending log output is out:
@@ -26,8 +28,12 @@ void busy_delay_ms(uint32_t ms);
 void cpu_halt(void) __attribute__((noreturn));
 
 //Used only by the custom RTOS scheduler (src/os/rtos), board only
+//SysTick interrupt tick_hz times a second from SystemCoreClock
 void init_systick_timer(uint32_t tick_hz);
+//PendSV and SysTick at the lowest priority, so a task switch never interrupts another handler
 void init_scheduler_exception_priorities(void);
+//Builds a new task's first stack frame below psp_value, as if the task had been switched out just
+//before task_handler's first instruction. Returns the PSP to store in the TCB.
 uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* parameters));
 
  #endif // HALCPU_H

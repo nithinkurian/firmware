@@ -26,12 +26,14 @@
 #define LOG_LEVEL	LOG_LEVEL_DBG	//same default as SConstruct
 #endif
 
+//1: ANSI colours in every line; COLOUR=0 in SConstruct sets 0
 #ifndef LOG_COLOUR
 #define LOG_COLOUR	1
 #endif
 
 #define LOG_LINE_MAX	192		//room for the colour codes too, about 30 bytes per line
 
+//Indexed by LOG_LEVEL_*; index 0 is unused. The colour tables below are indexed the same way.
 static const char level_letter[] = {'?', 'E', 'W', 'I', 'D'};
 
 #if LOG_COLOUR
@@ -50,11 +52,12 @@ static const char * const message_colour[] = {"", BOLD_RED, YELLOW_COLOUR, RESET
 static const char * const tag_palette[] = {
 	TEAL_COLOUR, BRIGHT_TEAL, BLUE_COLOUR, BRIGHT_BLUE, PURPLE_COLOUR, BRIGHT_PURPLE, BOLD_WHITE,
 };
-#define TIME_COLOUR	DARK_GRAY_COLOUR
-#define LINE_END	RESET_COLOUR "\r\n"
-#define BOOT_TAG	"boot"
+#define TIME_COLOUR	DARK_GRAY_COLOUR		//timestamp and the " : " separator
+#define LINE_END	RESET_COLOUR "\r\n"		//colours end with the line, so nothing leaks into the next
+#define BOOT_TAG	"boot"					//tag of main()'s banner lines
 #define BOOT_COLOUR	WHITE_ON_YELLOW
 
+//Info lines tagged "boot"; an error from main() with that tag stays red
 static bool is_boot_line(int level, const char *tag)
 {
 	return level == LOG_LEVEL_INF && strcmp(tag, BOOT_TAG) == 0;
@@ -76,11 +79,13 @@ static const char *tag_colour(int level, const char *tag)
 	return tag_palette[hash % (sizeof(tag_palette) / sizeof(tag_palette[0]))];
 }
 
+//Colour of the message part of the line
 static const char *text_colour(int level, const char *tag)
 {
 	return is_boot_line(level, tag) ? BOOT_COLOUR : message_colour[level];
 }
 #else
+//COLOUR=0: the same names, all empty, so log_write() has no #if of its own
 static const char * const letter_colour[]  = {"", "", "", "", ""};
 #define TIME_COLOUR	""
 #define LINE_END	"\r\n"

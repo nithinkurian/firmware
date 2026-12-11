@@ -19,9 +19,11 @@
 
 //STM32H7 implements 4 priority bits (upper nibble), 0xF0 is the lowest priority
 #define LOWEST_EXCEPTION_PRIORITY	0xF0U
+//Byte index in SCB->SHPR of each handler's priority (see init_scheduler_exception_priorities)
 #define SHPR_PENDSV			10U
 #define SHPR_SYSTICK		11U
 
+//CPU clock in Hz, the CMSIS name. HSI after reset; hal_clock_init() updates it.
 uint32_t SystemCoreClock = HSI_CLK;
 
 //Depth of nested disable_interrupt() calls. Global, not per task: a task only
@@ -51,6 +53,7 @@ void enable_interrupt()
 	}
 }
 
+//port_wait() checks this is 1: blocking deeper inside nested critical sections would never switch
 uint32_t get_interrupt_nesting(void)
 {
 	return critical_nesting;
@@ -159,12 +162,12 @@ uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* paramete
 }
 
 //DWT cycle counter. On Cortex-M7 the DWT is locked after reset: write the key to LAR first.
-#define DEMCR			(*(volatile uint32_t *)0xE000EDFCU)
-#define DEMCR_TRCENA	(1U << 24)
-#define DWT_CTRL		(*(volatile uint32_t *)0xE0001000U)
-#define DWT_CYCCNT		(*(volatile uint32_t *)0xE0001004U)
-#define DWT_LAR			(*(volatile uint32_t *)0xE0001FB0U)
-#define DWT_LAR_KEY		0xC5ACCE55U
+#define DEMCR			(*(volatile uint32_t *)0xE000EDFCU)	//Debug Exception and Monitor Control
+#define DEMCR_TRCENA	(1U << 24)							//powers the DWT and ITM blocks
+#define DWT_CTRL		(*(volatile uint32_t *)0xE0001000U)	//bit 0 CYCCNTENA starts the counter
+#define DWT_CYCCNT		(*(volatile uint32_t *)0xE0001004U)	//counts CPU clock cycles, wraps at 2^32
+#define DWT_LAR			(*(volatile uint32_t *)0xE0001FB0U)	//lock access register
+#define DWT_LAR_KEY		0xC5ACCE55U							//value that unlocks writes to the DWT
 
 //Busy wait on the cycle counter: no SysTick or scheduler needed, so it also works before
 //run_scheduler and inside fault handlers. Unsigned subtraction handles CYCCNT wrap-around.

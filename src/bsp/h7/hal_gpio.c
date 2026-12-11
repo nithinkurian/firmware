@@ -18,6 +18,7 @@ static GPIO_RegDef_t * const gpio_ports[] =
 	GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH, GPIOI, GPIOJ, GPIOK,
 };
 
+//NULL for a port number past PORT_K; the driver functions don't check, so callers pass PORT_x constants
 static GPIO_RegDef_t * get_gpio_port_from_number(uint8_t port_number)
 {
 	if(port_number < sizeof(gpio_ports) / sizeof(gpio_ports[0]))
@@ -27,6 +28,7 @@ static GPIO_RegDef_t * get_gpio_port_from_number(uint8_t port_number)
 	return NULL;
 }
 
+//The driver writes BSRR: one store sets or clears the pin, no read-modify-write of ODR
 void hal_gpio_set_pin(uint8_t port_number,uint16_t pin_number)
 {
 	gpio_pin_write(get_gpio_port_from_number(port_number),pin_number,GPIO_PIN_SET);

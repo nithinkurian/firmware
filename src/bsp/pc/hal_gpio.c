@@ -19,6 +19,7 @@ static const char * led_name(uint16_t pin_number)
 	}
 }
 
+//port_number is ignored: every LED is on port B, so the pin alone names it
 void hal_gpio_set_pin(uint8_t port_number,uint16_t pin_number)
 {
 	LOG_DBG("led", "%s on", led_name(pin_number));
