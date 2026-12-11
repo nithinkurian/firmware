@@ -4,12 +4,13 @@
 1. `./build.sh openocd`: starts OpenOCD with its built-in `board/st_nucleo_h743zi.cfg` (ST-LINK on the Nucleo). GDB server on `localhost:3333`.
 2. `./build.sh load <target>` or `loadsemi <target>`: runs `arm-none-eabi-gdb --command=build/scons/<target>/flash*.gdb <elf>`.
 3. `./build.sh debug <target>` or `debugsemi <target>`: same, but stays in `gdb -tui`. The script leaves the target running; press Ctrl-C to halt.
+4. `./build.sh semi <target>`: steps 1 and 2 for the semihosting image in one terminal. It starts OpenOCD with its output going into the UART tool (`scripts/uart.py --port -`), then flashes `firmware_semi.elf` with `flash_semi.gdb` once port 3333 listens. Colours, the `build/logs/semi_*.log` file, `--expect` and `--decode` work as with `uart`.
 
 All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_DIR=build/scons`, and `build/scons/run.sh` (installed by the build) can be used directly from any directory.
 GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to `arm-none-eabi-gdb` on `PATH`. Override it with `ARM_GCC_GDB`, or with `build.sh -g <gdb>` / `-t <toolchain bin dir>`.
 
 ## Generated GDB scripts
-Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise.
+Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise. `##Exit##` (flash template only) becomes `monitor exit` for `flash.gdb` and is empty for `flash_semi.gdb`.
 ```
 target remote localhost:3333
 monitor reset init
@@ -17,10 +18,11 @@ load                         # GDB sends the ELF it was started with; OpenOCD er
 monitor arm semihosting enable   # _semi only
 monitor reset halt
 monitor resume
-monitor exit                 # flash scripts only: also stops OpenOCD
-detach
+monitor exit                 # flash.gdb only: also stops OpenOCD
+detach                       # flash scripts only, from here
 quit
 ```
+`flash_semi.gdb` must not stop OpenOCD. Every semihosting call halts the core on `BKPT 0xAB` until OpenOCD serves it, so without OpenOCD the image stops at its first log line.
 `load` is used instead of `monitor flash write_image erase <path>` because OpenOCD resolves that path against its own working directory, so loading would break whenever OpenOCD was started outside the repo root.
 
 ## Where output goes

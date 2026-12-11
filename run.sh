@@ -58,6 +58,9 @@ Actions:
   run <build_id>         - run the host ELF (pc), no board or openocd
   uart [options]         - serial console: show, log (build/logs/), --expect checks, --decode <build_id>;
                            see '$(basename "$0") uart --help'. Close gtkterm first
+  semi <build_id> [options] - semihosting console: starts openocd, flashes firmware_semi.elf and shows
+                           its output like uart (log in build/logs/semi_*, --expect, --decode <build_id>).
+                           Stop any other openocd first; Ctrl-C stops both
   decode <build_id> [log] - turn a fault dump (pasted, or a log file) into function, file:line and
                            source text, using the ELF that matches the dump's build ID; no board needed
   analyzer               - run logic analyzer AppImage
@@ -66,10 +69,10 @@ Board workflow:
   1. Connect the Nucleo over USB (ST-LINK).
   2. Terminal 1: $(basename "$0") openocd   - keep it running.
   3. Terminal 2: $(basename "$0") load|loadsemi|debug|debugsemi <build_id>
-  load and loadsemi stop openocd when they finish (monitor exit), so start it again before the next load.
-  debug and debugsemi leave it running.
+  load stops openocd when it finishes (monitor exit), so start it again before the next load.
+  loadsemi, debug and debugsemi leave it running: a semihosting image needs it for every log line.
   Output: printf goes to the ST-LINK serial port (115200) for load/debug,
-  and to the openocd terminal for loadsemi/debugsemi.
+  and to the openocd terminal for loadsemi/debugsemi. 'semi <build_id>' does openocd + loadsemi in one.
 EOF
 }
 
@@ -80,6 +83,49 @@ require_openocd() {
     local listeners
     listeners="$(ss -ltn 2>/dev/null)" || return 0
     grep -q ':3333 ' <<<"$listeners" || die "OpenOCD is not running on localhost:3333. Start it first in another terminal: ./build.sh openocd"
+}
+
+# True when something listens on the GDB port; false when it doesn't or 'ss' can't tell
+openocd_listening() {
+    command_exists ss || return 1
+    ss -ltn 2>/dev/null | grep -q ':3333 '
+}
+
+# semi: OpenOCD prints the semihosting output, so start it here with its output going into the
+# UART tool, and flash firmware_semi.elf once it listens. flash_semi.gdb leaves OpenOCD running.
+semihosting_console() {
+    local build_id="$1"; shift
+    local script="${BUILD_DIR}/${build_id}/flash_semi.gdb" elf="${BUILD_DIR}/${build_id}/firmware_semi.elf"
+    local tool="${REPO_ROOT}/scripts/uart.py"
+    [[ -f "$script" && -f "$elf" ]] || die "no semihosting build for '${build_id}' in ${BUILD_DIR} (board targets only)"
+    [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+    command_exists openocd || die "openocd not found"
+    command_exists python3 || die "python3 not found"
+    [[ -f "$tool" ]] || die "UART tool not found: $tool"
+    openocd_listening && die "OpenOCD is already running on localhost:3333. Stop it first: semi starts its own to read the output"
+
+    local flash_log
+    flash_log="$(mktemp)"
+    (
+        for _ in {1..50}; do openocd_listening && break; sleep 0.1; done
+        if "${ARM_GCC_GDB}" -batch -q --command="$script" "$elf" >"$flash_log" 2>&1; then
+            echo "semi: flashed ${elf#"${REPO_ROOT}"/}" >&2
+        else
+            echo "semi: flashing failed:" >&2
+            cat "$flash_log" >&2
+        fi
+    ) &
+    local flasher=$!
+
+    #OpenOCD is stopped here when the tool ends first (--expect passed, --fail, timeout)
+    local openocd_out openocd_pid status=0
+    exec {openocd_out}< <(exec openocd -f board/st_nucleo_h743zi.cfg 2>&1)
+    openocd_pid=$!
+    python3 "$tool" --port - --log-prefix semi "$@" <&"$openocd_out" || status=$?
+    kill "$openocd_pid" "$flasher" 2>/dev/null || true
+    exec {openocd_out}<&-
+    rm -f "$flash_log"
+    return "$status"
 }
 
 # Binutils next to the ARM gdb (vendored toolchain), else from PATH
@@ -232,6 +278,12 @@ case "$action" in
         [[ -f "$tool" ]] || die "UART tool not found: $tool"
         command_exists python3 || die "python3 not found"
         exec python3 "$tool" "$@"
+        ;;
+    semi)
+        build_id="${1:-}"
+        [[ -n "$build_id" ]] || die "semi requires a build id"
+        shift
+        semihosting_console "$build_id" "$@"
         ;;
     decode)
         build_id="${1:-}"

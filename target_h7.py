@@ -33,7 +33,7 @@ for env in env_list:
 
 		env.Command(target='firmware_semi.list',source='firmware_semi.elf', action=['arm-none-eabi-objdump -h -S $SOURCE > $TARGET'])
 
-		conf_dict = {'##Semihosting##': 'monitor arm semihosting enable'}
+		conf_dict = {'##Semihosting##': 'monitor arm semihosting enable', '##Exit##': ''}
 		env.Substfile('flash_semi.gdb','flash_template.gdb', SUBST_DICT = conf_dict)
 		env.Substfile('debug_semi.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
 	else:
@@ -51,7 +51,7 @@ for env in env_list:
 
 		env.Command(target='firmware.list',source='firmware.elf', action=['arm-none-eabi-objdump -h -S $SOURCE > $TARGET'])
 
-		conf_dict = {'##Semihosting##': ''}
+		conf_dict = {'##Semihosting##': '', '##Exit##': 'monitor exit'}
 		env.Substfile('flash.gdb', 'flash_template.gdb',SUBST_DICT = conf_dict)
 		env.Substfile('debug.gdb','debug_template.gdb', SUBST_DICT = conf_dict)
 

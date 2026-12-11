@@ -43,7 +43,7 @@ static const char level_letter[] = {'?', 'E', 'W', 'I', 'D'};
 //  message         bold red for errors, yellow for warnings, normal for info, gray for debug, so
 //                  debug lines stay in the background and problems stand out
 //Red, yellow and green mean the level, so tags get other colours.
-//Boot lines (the banner: board, RTOS, build, reset cause, clock) are white on blue, tag and
+//Boot lines (the banner: board, RTOS, build, reset cause, clock) are white on yellow, tag and
 //message, so a restart is easy to spot when scrolling back.
 static const char * const letter_colour[]  = {"", BOLD_RED, BOLD_YELLOW,   BOLD_GREEN,   DARK_GRAY_COLOUR};
 static const char * const message_colour[] = {"", BOLD_RED, YELLOW_COLOUR, RESET_COLOUR, DARK_GRAY_COLOUR};
@@ -53,7 +53,7 @@ static const char * const tag_palette[] = {
 #define TIME_COLOUR	DARK_GRAY_COLOUR
 #define LINE_END	RESET_COLOUR "\r\n"
 #define BOOT_TAG	"boot"
-#define BOOT_COLOUR	WHITE_ON_BLUE
+#define BOOT_COLOUR	WHITE_ON_YELLOW
 
 static bool is_boot_line(int level, const char *tag)
 {

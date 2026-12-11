@@ -5,6 +5,8 @@
   ./build.sh uart --expect 'boot .*build=' --expect 'rx +: got'
                                                     exit 0 once every pattern was seen (in order)
   ./build.sh uart --decode h7-rtos                  decode fault dumps as soon as they arrive
+  ./build.sh semi h7-rtos [options]                 the same for semihosting output (run.sh pipes
+                                                    OpenOCD into --port -)
 
 Linux only, no dependencies (termios instead of pyserial). Close gtkterm/screen first: two
 programs reading one port each get only part of the bytes.
@@ -111,6 +113,7 @@ def main():
 	parser.add_argument('--baud', type=int, default=115200, choices=sorted(BAUD))
 	parser.add_argument('--log', help='log file (default: build/logs/uart_<date>_<time>.log)')
 	parser.add_argument('--no-log', action='store_true', help='do not write a log file')
+	parser.add_argument('--log-prefix', default='uart', help='start of the default log file name (semi uses semi)')
 	parser.add_argument('--expect', action='append', default=[], metavar='REGEX',
 						help='pattern that must appear, in the given order; repeatable')
 	parser.add_argument('--fail', action='append', default=[], metavar='REGEX',
@@ -135,7 +138,7 @@ def main():
 	log_file = None
 	if not args.no_log:
 		path = args.log or os.path.join(REPO_ROOT, 'build', 'logs',
-										datetime.datetime.now().strftime('uart_%Y%m%d_%H%M%S.log'))
+										datetime.datetime.now().strftime(args.log_prefix + '_%Y%m%d_%H%M%S.log'))
 		os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 		log_file = open(path, 'w', buffering=1)
 
