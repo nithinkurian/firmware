@@ -46,17 +46,21 @@ if log_out not in log_outputs:
 	print('Unknown LOG_OUT=' + log_out + ', choose one of: ' + ', '.join(log_outputs))
 	Exit(2)
 
-#BAUD=<bit/s> is the console UART's baud rate (src/services/log_output.c, LOG_OUT=uart). The list
-#is what the MB1137's ST-LINK/V2-1 USB-serial bridge carries: it stops at 2 Mbit/s (3 and 4 were
-#tried and fail), though the firmware (drv/hal_usart.h) and scripts/uart.py go to 4 Mbit/s for
-#another adapter on the pins. ./build.sh uart --baud must match; the GUI passes it.
+#BAUD=<bit/s> is the console UART's baud rate (src/services/log_output.c, LOG_OUT=uart), up to what
+#the firmware (drv/hal_usart.h) and scripts/uart.py can do. ./build.sh uart --baud must match; the
+#GUI passes it. baud_untested: above the 2 Mbit/s the MB1137's ST-LINK/V2-1 USB-serial bridge is
+#known to carry; they build with a warning, to try on the board or with another adapter on the pins.
 baud_rates = ['9600', '19200', '38400', '57600', '115200', '230400', '460800', '921600',
-		'1000000', '2000000']
+		'1000000', '2000000', '3000000', '4000000']
+baud_untested = ['3000000', '4000000']
 baud_default = '115200'
 baud = ARGUMENTS.get('BAUD', baud_default)
 if baud not in baud_rates:
 	print('Unknown BAUD=' + baud + ', choose one of: ' + ', '.join(baud_rates))
 	Exit(2)
+if baud in baud_untested:
+	print('warning: BAUD=' + baud + ' is above the 2 Mbit/s the ST-LINK/V2-1 virtual COM port is known '
+		'to carry; the console may show nothing or garbage')
 
 #Defines for the app and services libraries only (main.c, demo.c, log.c...)
 app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1'),

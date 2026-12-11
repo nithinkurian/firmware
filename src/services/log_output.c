@@ -11,14 +11,17 @@
 #include "drv/hal_semihosting.h"
 #define LOG_DRIVER	(&hal_semihosting)
 #define LOG_NAME	"semi"
+#define LOG_GET_BAUD	0U		//no baud rate: the debugger polls
 #elif defined(LOG_OUT_SWO)
 #include "drv/hal_swo.h"
 #define LOG_DRIVER	(&hal_swo)
 #define LOG_NAME	"swo"
+#define LOG_GET_BAUD	HAL_SWO_IOCTL_GET_BAUD
 #else
 #include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
 #define LOG_NAME	"uart"
+#define LOG_GET_BAUD	HAL_USART_IOCTL_GET_BAUD
 #ifndef CONSOLE_BAUD
 #define CONSOLE_BAUD	HAL_USART_DEFAULT_BAUD	//SConstruct sets it from BAUD=
 #endif
@@ -49,4 +52,14 @@ void log_output_flush(void)
 const char *log_output_name(void)
 {
 	return LOG_NAME;
+}
+
+uint32_t log_output_baud(void)
+{
+	uint32_t baud = 0;
+	if((LOG_GET_BAUD == 0U) || (driver_ioctl(LOG_DRIVER, LOG_GET_BAUD, &baud) != DRIVER_OK))
+	{
+		return 0;
+	}
+	return baud;
 }

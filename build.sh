@@ -65,7 +65,8 @@ Build options (passed to scons):
   OPT=0|g|1|2|s         - optimisation level for everything (default 0)
   CLOCK=pll400|hsi      - board system clock: PLL1 400 MHz (default) or HSI 64 MHz
   LOG_OUT=uart|semi|swo - where log lines and printf go (default uart); on the PC always stdout
-  BAUD=<rate>           - console UART baud rate, 9600 .. 2000000, the ST-LINK bridge's limit (default 115200, list in SConstruct);
+  BAUD=<rate>           - console UART baud rate, 9600 .. 4000000 (default 115200, list in SConstruct);
+                          above 2000000 (the ST-LINK bridge's known limit) builds with a warning;
                           run.sh uart --decode <target> listens at the rate that target was built with
 
 Environment variables:

@@ -129,21 +129,26 @@ Init refuses (`DRIVER_ERR_PARAM`) a baud rate out of range, missing or invalid p
 | by 16 (default) | 977 bit/s | 4 Mbit/s |
 | by 8 | 1954 bit/s | 8 Mbit/s |
 
-Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks. The console on USART3 goes through the ST-LINK/V2-1's USB-serial bridge, which stops at 2 Mbit/s (3 and 4 Mbit/s show nothing), so `BAUD=` in `SConstruct` lists up to 2000000; the driver's higher rates need another adapter on the pins.
+Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 115200 is 0.08% off. The chip itself allows 12.5 Mbit/s, but only with a 100 MHz kernel clock, which would tie the baud rate to the bus clocks. The console on USART3 goes through the ST-LINK/V2-1's USB-serial bridge, which is known to carry up to 2 Mbit/s; `BAUD=3000000` and `4000000` build with a warning (`baud_untested` in `SConstruct`), to try on the board or with another adapter on the pins. The boot banner prints the rate (`log output: uart at 115200 baud`, from `HAL_USART_IOCTL_GET_BAUD`).
 
 **Line errors.** The receiver is on, with the error interrupts (CR3.EIE for framing, noise and overrun, CR1.PEIE for parity). The handler counts each flag and clears it through ICR; `HAL_USART_IOCTL_GET_ERRORS` reads the counters (`hal_usart_errors_t`), `HAL_USART_IOCTL_CLEAR_ERRORS` zeroes them. Receive isn't written yet, so the handler reads each received byte and drops it (`rx_dropped`), which also keeps an overrun from being counted for every byte.
+
+**Hardware FIFOs.** Every instance has a 16-byte TX FIFO and a 16-byte RX FIFO, always on (CR1.FIFOEN, set while UE is 0).
+- Transmit: the interrupt is the TX FIFO threshold (CR3.TXFTIE with TXFTCFG at half), not "transmit register empty". When the FIFO is down to 8 bytes the handler fills it from the ring until it is full, so one interrupt sends about 8 bytes instead of 1. At 2 Mbit/s that is about 25,000 interrupts a second instead of 200,000, and the line keeps going while the handler is late by up to 8 byte times.
+- Receive: up to 16 bytes wait in the FIFO before an overrun, so the handler can be late by 16 byte times instead of one (80 us instead of 5 us at 2 Mbit/s, 1.4 ms at 115200). The handler empties the FIFO in one go; the PE/FE/NE flags in ISR belong to the byte at the front, so they are counted before RDR takes it.
+- Flush and stop wait for TC (transmission complete) after the ring is empty, because the FIFO may still hold 16 bytes: `cpu_halt` and deinit don't cut off the end of a fault message. A polled write only waits until its last byte is in the FIFO.
 
 | | h7 (`bsp/h7/drv/hal_usart.c`) | pc (`bsp/pc/drv/hal_usart.c`) |
 |---|---|---|
 | config | as above | baud kept for GET_BAUD only, per instance; the rest is ignored |
-| init | the USART's clock, 8N1, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
+| init | the USART's clock, 8N1, the FIFOs, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
 | start | the USART's IRQ on | none |
 | write | queue into the instance's ring for the TX interrupt, waiting at most `write_timeout_ms` for room; poll in handlers or with interrupts off | `write()` to stdout, every instance; never waits |
-| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same; FLUSH does nothing, the counters stay 0 |
-| stop | send what is queued, IRQ off | none |
+| ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling and wait until the last one is on the line), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`), `GET_ERRORS` (`hal_usart_errors_t *`), `CLEAR_ERRORS` | same; FLUSH does nothing, the counters stay 0 |
+| stop | send what is queued and wait for TC, IRQ off | none |
 | deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up; the caller's buffer is free again | none |
 
-Not implemented yet: receive, other frame formats, flow control, the hardware FIFO, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
+Not implemented yet: receive (with the RX FIFO threshold and receive timeout), other frame formats, flow control, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
 
 ### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
 | | h7 (`bsp/h7/drv/hal_semihosting.c`) | pc (`bsp/pc/drv/hal_semihosting.c`) |

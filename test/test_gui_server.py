@@ -81,7 +81,8 @@ class GuiServerTest(unittest.TestCase):
 		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
 		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())
 		self.assertIn('driver', config['test_suites'])
-		self.assertEqual(config['options']['BAUD']['values'][-1], '2000000')
+		self.assertEqual(config['options']['BAUD']['values'][-1], '4000000')
+		self.assertEqual(config['options']['BAUD']['untested'], ['3000000', '4000000'])
 		self.assertEqual(config['options']['BAUD']['default'], '115200')
 
 	def test_uart_listens_at_build_baud(self):
@@ -103,7 +104,7 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual(status, 200, job)
 		self.assertTrue(job['command'].endswith('uart h7-rtos --baud 2000000 --port - --no-log'), job['command'])
 		self.stream(job['id'], timeout=30)
-		status, reply = self.request('/api/jobs/%d/rerun' % job['id'], {'baud': '4000000'})
+		status, reply = self.request('/api/jobs/%d/rerun' % job['id'], {'baud': '8000000'})
 		self.assertEqual(status, 400, reply)
 
 	def test_rejects_bad_requests(self):

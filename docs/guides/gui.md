@@ -9,7 +9,7 @@ A web page for everything `build.sh` does. The server is `scripts/gui/server.py`
 Each button runs a `./build.sh` command, and the command is shown above its output, so anything the page does can be repeated in a terminal.
 
 ## Controls
-- **Target** and the build options (`CLOCK`, `LOG`, `LOG_OUT`, `BAUD`, `OPT`, `DEMO`, `COLOUR`). Targets, option values and their defaults are read from `SConstruct`, so they can't drift from the build; to change the default baud rate, edit `baud_default` (and `baud_rates` for the list) there. The choices are remembered in the browser.
+- **Target** and the build options (`CLOCK`, `LOG`, `LOG_OUT`, `BAUD`, `OPT`, `DEMO`, `COLOUR`). Targets, option values and their defaults are read from `SConstruct`, so they can't drift from the build; to change the default baud rate, edit `baud_default` (and `baud_rates` for the list) there. The rates above the ST-LINK's known 2 Mbit/s (`baud_untested`) are marked "untested"; they build with a warning. The choices are remembered in the browser.
 - **Build**: Build target, Build all, Clean.
 - **Board**: OpenOCD, Load. Load stops OpenOCD when it is done for a `LOG_OUT=uart` image and leaves it running for `semi` and `swo`, which need it.
 - **Logs**: UART, Semihosting, SWO (with extra arguments such as `--port` or `--decode`), Run on PC. Semihosting and SWO start their own OpenOCD and need an image built with the matching `LOG_OUT`. UART listens at the page's `BAUD`, the same value the build uses, unless the extra arguments give `--baud`; Rerun on a UART tab takes the `BAUD` selected at that moment, so after rebuilding and loading at another rate, Rerun listens at the new one.

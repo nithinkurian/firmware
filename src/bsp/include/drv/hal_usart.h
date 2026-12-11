@@ -3,8 +3,9 @@
 
 /*
  * The USART/UART ports, as drivers (driver.h): one driver_t per instance, each with its own
- * transmit buffer, so several can run at once. h7: interrupt driven, 8N1, the frame and the
- * bytes unchanged (no \n to \r\n); pc: every instance writes to stdout.
+ * transmit buffer, so several can run at once. h7: interrupt driven with the 16-byte hardware
+ * FIFOs (about 8 bytes per TX interrupt), 8N1, the frame and the bytes unchanged (no \n to \r\n);
+ * pc: every instance writes to stdout.
  * Implemented in src/bsp/h7/drv/hal_usart.c and src/bsp/pc/drv/hal_usart.c.
  *
  *   init(config)  the USART, its pins and its interrupt priority (board); config may be NULL
@@ -15,7 +16,7 @@
  *                 In handlers and with interrupts off, sends them by polling before returning.
  *                 Any task or handler may call it.
  *   ioctl         DRIVER_IOCTL_FLUSH, HAL_USART_IOCTL_* below
- *   stop          sends what is still queued, TX interrupt off
+ *   stop          sends what is still queued (until the last bit is out), TX interrupt off
  *   deinit        the USART's registers back to reset (pins stay on the USART, idle high by pull-up)
  *   read          not supported yet
  *
@@ -85,7 +86,8 @@ typedef struct
 	uint32_t rx_dropped;	//bytes received and thrown away
 } hal_usart_errors_t;
 
-//driver_ioctl() requests, besides DRIVER_IOCTL_FLUSH (sends everything still queued by polling)
+//driver_ioctl() requests, besides DRIVER_IOCTL_FLUSH (sends everything still queued by polling,
+//and returns when the last byte is on the line, not just in the TX FIFO)
 enum
 {
 	HAL_USART_IOCTL_GET_BAUD = DRIVER_IOCTL_DRIVER_BASE,	//arg uint32_t *: the baud rate set by init

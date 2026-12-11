@@ -233,7 +233,8 @@ function buildControls() {
 		const input = document.createElement('select');
 		input.id = 'opt-' + name;
 		for (const value of option.values) {
-			input.add(new Option(value === option.default ? `${value} (default)` : value, value));
+			const note = value === option.default ? ' (default)' : (option.untested || []).includes(value) ? ' (untested)' : '';
+			input.add(new Option(value + note, value));
 		}
 		input.value = localStorage.getItem('opt-' + name) || option.default;
 		if (!option.values.includes(input.value)) input.value = option.default;

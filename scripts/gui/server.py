@@ -91,14 +91,16 @@ def literal_assignments(path, names):
 def read_config():
 	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
 	values = literal_assignments(REPO_ROOT / 'SConstruct',
-		{'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks', 'baud_rates', 'baud_default'})
+		{'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks', 'baud_rates', 'baud_default',
+		'baud_untested'})
 	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
 	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
 	options = {
 		'CLOCK': {'values': list(values['clocks']), 'default': 'pll400'},
 		'LOG': {'values': list(values['log_levels']), 'default': 'dbg'},
 		'LOG_OUT': {'values': list(values['log_outputs']), 'default': 'uart'},
-		'BAUD': {'values': list(values['baud_rates']), 'default': values['baud_default']},
+		'BAUD': {'values': list(values['baud_rates']), 'default': values['baud_default'],
+			'untested': list(values['baud_untested'])},
 		'OPT': {'values': list(values['opt_levels']), 'default': '0'},
 		'DEMO': {'values': list(values['demos']), 'default': 'none'},
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},

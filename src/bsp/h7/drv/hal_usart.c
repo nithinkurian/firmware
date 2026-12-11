@@ -2,7 +2,12 @@
  * drv/hal_usart.h for the board: USART1/2/3/6 and UART4/5/7/8, one driver instance each,
  * interrupt driven:
  *
- *   usart_write_op() --copy whole buffer--> ring --USARTn_IRQHandler, 1 byte per TXE--> TDR
+ *   usart_write_op() --copy whole buffer--> ring --USARTn_IRQHandler--> 16-byte TX FIFO (TDR) --> pin
+ *
+ * The hardware FIFOs are on (CR1.FIFOEN). The TX FIFO interrupts when it is down to half (8 bytes)
+ * and the handler fills it up again, so one interrupt sends about 8 bytes instead of one, and the
+ * line keeps going while the handler is late. The RX FIFO holds 16 bytes before an overrun, so the
+ * receive side can be late by 16 byte times instead of one (80 us instead of 5 us at 2 Mbit/s).
  *
  * Every instance has its own usart_t (registers, RCC bits, IRQ, default pins and buffer, ring,
  * state, error counters), reached through drv->ctx, so the operations below serve all of them.
@@ -17,12 +22,12 @@
  * virtual COM port and scripts/uart.py expect).
  *
  * The receiver is on so that line errors are seen; until receive is written, the interrupt reads
- * each received byte and drops it (counted in rx_dropped), which also keeps overrun from
- * firing on every byte.
+ * every received byte from the RX FIFO and drops it (counted in rx_dropped), which also keeps
+ * overrun from firing on every byte.
  *
  * Docs: docs/design/drivers.md; src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
  *       "Where output goes"; RM0433 USART chapter (CR1, CR3, BRR, ISR, ICR, RDR, TDR, "USART baud
- *       rate generation" for OVER8), RCC chapter (APB1LENR/APB2ENR, APB1LRSTR/APB2RSTR), NVIC
+ *       rate generation" for OVER8, "USART FIFOs and thresholds"), RCC chapter (APB1LENR/APB2ENR, APB1LRSTR/APB2RSTR), NVIC
  *       vector table (IRQ numbers); datasheet "Alternate functions" table; UM1974 "USART
  *       communication" (USART3 on PD8/PD9 to the ST-LINK); PM0253 (PRIMASK, BASEPRI, IPSR, DWT).
  */
@@ -42,17 +47,21 @@ extern uint32_t SystemCoreClock;
 #define USART_CR1_UE		(1UL << 0)
 #define USART_CR1_RE		(1UL << 2)
 #define USART_CR1_TE		(1UL << 3)
-#define USART_CR1_RXNEIE	(1UL << 5)	//interrupt while RXNE (or ORE) is set
-#define USART_CR1_TXEIE		(1UL << 7)	//interrupt while TXE is set
+#define USART_CR1_RXFNEIE	(1UL << 5)	//interrupt while the RX FIFO isn't empty (or ORE is set)
 #define USART_CR1_PEIE		(1UL << 8)	//interrupt on a parity error
 #define USART_CR1_OVER8		(1UL << 15)	//oversampling by 8 instead of 16
+#define USART_CR1_FIFOEN	(1UL << 29)	//the 16-byte TX and RX FIFOs
 #define USART_CR3_EIE		(1UL << 0)	//interrupt on framing, overrun and noise errors
+#define USART_CR3_TXFTIE	(1UL << 23)	//interrupt while the TX FIFO is at or below TXFTCFG
+#define USART_CR3_TXFTCFG_HALF	(2UL << 29)	//TX FIFO threshold: 8 of 16 bytes
 #define USART_ISR_PE		(1UL << 0)
 #define USART_ISR_FE		(1UL << 1)
 #define USART_ISR_NE		(1UL << 2)
 #define USART_ISR_ORE		(1UL << 3)
-#define USART_ISR_RXNE		(1UL << 5)	//RDR holds a byte (RXFNE with the FIFO enabled)
-#define USART_ISR_TXE		(1UL << 7)	//TDR empty (TXFNF with the FIFO enabled)
+#define USART_ISR_RXFNE		(1UL << 5)	//the RX FIFO holds a byte; PE/FE/NE belong to that byte
+#define USART_ISR_TC		(1UL << 6)	//transmission complete: TX FIFO empty and the last stop bit out
+#define USART_ISR_TXFNF		(1UL << 7)	//the TX FIFO has room for a byte
+#define USART_ISR_TXFT		(1UL << 27)	//the TX FIFO is at or below its threshold
 #define USART_ISR_ERRORS	(USART_ISR_PE | USART_ISR_FE | USART_ISR_NE | USART_ISR_ORE)
 //ICR clear bits PECF, FECF, NECF, ORECF are at the same positions as the ISR flags
 
@@ -83,21 +92,21 @@ static usart_t *usart_of(const driver_t *drv)
     return drv->ctx;
 }
 
-static bool tx_empty(const usart_t *u)
+static bool tx_fifo_has_room(const usart_t *u)
 {
-    return (u->regs->ISR & USART_ISR_TXE) != 0U;
+    return (u->regs->ISR & USART_ISR_TXFNF) != 0U;
 }
 
-//The "transmit register empty" interrupt: on while there is something to send
+//The "TX FIFO down to half" interrupt: on while there is something to send
 static void tx_irq(usart_t *u, bool enable)
 {
     if(enable)
     {
-        u->regs->CR1 |= USART_CR1_TXEIE;
+        u->regs->CR3 |= USART_CR3_TXFTIE;
     }
     else
     {
-        u->regs->CR1 &= ~USART_CR1_TXEIE;
+        u->regs->CR3 &= ~USART_CR3_TXFTIE;
     }
 }
 
@@ -119,10 +128,10 @@ static bool tx_interrupt_usable(void)
     return (ipsr == 0U) && (primask == 0U) && (basepri == 0U);
 }
 
-//Waits until the transmit register is empty, then writes one byte (no interrupt needed)
+//Waits until the TX FIFO has room, then writes one byte (no interrupt needed)
 static void send_byte_polled(usart_t *u, uint8_t byte)
 {
-    while(!tx_empty(u))
+    while(!tx_fifo_has_room(u))
     {
     }
     u->regs->TDR = byte;
@@ -142,8 +151,9 @@ static uint32_t usart_div(uint32_t baud, bool over8)
 
 /*
  * Clock on, then the frame with UE clear (most CR bits are only writable while UE is 0).
- * CR1/CR2/CR3 = 0 means 8 data bits, no parity, 1 stop bit, no flow control, no FIFO; on top
- * of that the directions, the receive and error interrupts, OVER8 and BRR. With OVER8, BRR
+ * CR1/CR2/CR3 = 0 means 8 data bits, no parity, 1 stop bit, no flow control; on top of that
+ * the FIFOs (FIFOEN, writable only while UE is 0), the TX FIFO threshold, the directions, the
+ * receive and error interrupts, OVER8 and BRR. With OVER8, BRR
  * holds USARTDIV with its low 4 bits shifted right by one and bit 3 clear.
  */
 static void usart_configure(usart_t *u, uint32_t div, bool over8)
@@ -151,9 +161,10 @@ static void usart_configure(usart_t *u, uint32_t div, bool over8)
     SET_BIT(*u->rcc_enr, u->rcc_bit);
     u->regs->CR1 = 0;
     u->regs->CR2 = 0;
-    u->regs->CR3 = USART_CR3_EIE;
+    u->regs->CR3 = USART_CR3_EIE | USART_CR3_TXFTCFG_HALF;
     u->regs->BRR = over8 ? ((div & 0xFFF0U) | ((div & 0xFU) >> 1)) : div;
-    u->regs->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_PEIE | (over8 ? USART_CR1_OVER8 : 0U);
+    u->regs->CR1 = USART_CR1_FIFOEN | USART_CR1_TE | USART_CR1_RE | USART_CR1_RXFNEIE | USART_CR1_PEIE |
+                   (over8 ? USART_CR1_OVER8 : 0U);
     u->regs->CR1 |= USART_CR1_UE;
 }
 
@@ -225,31 +236,37 @@ static driver_status_t usart_start_op(driver_t *drv)
 }
 
 /*
- * Errors first: each flag is counted and cleared through ICR (left set, ORE would keep the
- * interrupt firing). Then a received byte is read, which clears RXNE, and dropped. Then one byte
- * out per TXE; TXEIE goes off when the ring is empty, otherwise TXE (set whenever TDR is empty)
- * would retrigger forever.
+ * Receive side, one byte at a time until the RX FIFO is empty: PE/FE/NE in ISR describe the byte
+ * at the front of the FIFO, so they are counted and cleared through ICR (left set, ORE would keep
+ * the interrupt firing) before RDR takes that byte off, and it is dropped.
+ * Transmit side: the TX FIFO is filled from the ring until it is full or the ring is empty; TXFTIE
+ * goes off when the ring is empty, otherwise TXFT (set while the FIFO is at or below half) would
+ * retrigger forever.
  */
 static void usart_irq(usart_t *u)
 {
     uint32_t isr = u->regs->ISR;
-    uint32_t errors = isr & USART_ISR_ERRORS;
-    if(errors != 0U)
+    while((isr & (USART_ISR_RXFNE | USART_ISR_ERRORS)) != 0U)
     {
-        u->errors.parity  += (errors & USART_ISR_PE) ? 1U : 0U;
-        u->errors.framing += (errors & USART_ISR_FE) ? 1U : 0U;
-        u->errors.noise   += (errors & USART_ISR_NE) ? 1U : 0U;
-        u->errors.overrun += (errors & USART_ISR_ORE) ? 1U : 0U;
-        u->regs->ICR = errors;
+        uint32_t errors = isr & USART_ISR_ERRORS;
+        if(errors != 0U)
+        {
+            u->errors.parity  += (errors & USART_ISR_PE) ? 1U : 0U;
+            u->errors.framing += (errors & USART_ISR_FE) ? 1U : 0U;
+            u->errors.noise   += (errors & USART_ISR_NE) ? 1U : 0U;
+            u->errors.overrun += (errors & USART_ISR_ORE) ? 1U : 0U;
+            u->regs->ICR = errors;
+        }
+        if((isr & USART_ISR_RXFNE) != 0U)
+        {
+            (void)u->regs->RDR;
+            u->errors.rx_dropped++;
+        }
+        isr = u->regs->ISR;
     }
-    if((isr & USART_ISR_RXNE) != 0U)
+    if(((u->regs->CR3 & USART_CR3_TXFTIE) != 0U) && ((isr & USART_ISR_TXFT) != 0U))
     {
-        (void)u->regs->RDR;
-        u->errors.rx_dropped++;
-    }
-    if(((u->regs->CR1 & USART_CR1_TXEIE) != 0U) && ((isr & USART_ISR_TXE) != 0U))
-    {
-        if(u->tail != u->head)
+        while((u->tail != u->head) && tx_fifo_has_room(u))
         {
             u->regs->TDR = u->ring[u->tail];
             u->tail = (u->tail + 1U) & (u->ring_size - 1U);
@@ -263,6 +280,7 @@ static void usart_irq(usart_t *u)
 
 //Sends whatever is queued in the ring, then buffer, all by polling and with interrupts off.
 //For callers that can't rely on the TX interrupt: handlers, critical sections, flush and stop.
+//Returns once the last byte is in the TX FIFO, up to 16 bytes before it is on the line.
 static void transmit_polled(usart_t *u, const uint8_t *buffer, uint32_t length)
 {
     uint32_t primask = irq_save();	//keeps a lower priority USART handler from racing on tail
@@ -277,6 +295,15 @@ static void transmit_polled(usart_t *u, const uint8_t *buffer, uint32_t length)
         send_byte_polled(u, *buffer++);
     }
     irq_restore(primask);
+}
+
+//Everything queued, the TX FIFO included, out on the line: before a halt, a reset or deinit
+static void transmit_all(usart_t *u)
+{
+    transmit_polled(u, NULL, 0);
+    while((u->regs->ISR & USART_ISR_TC) == 0U)
+    {
+    }
 }
 
 /*
@@ -341,7 +368,7 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
     switch(request)
     {
         case DRIVER_IOCTL_FLUSH:
-            transmit_polled(u, NULL, 0);
+            transmit_all(u);
             return DRIVER_OK;
         case HAL_USART_IOCTL_GET_BAUD:
             if(arg == NULL)
@@ -373,7 +400,7 @@ static driver_status_t usart_ioctl_op(driver_t *drv, uint32_t request, void *arg
 static driver_status_t usart_stop_op(driver_t *drv)
 {
     usart_t *u = usart_of(drv);
-    transmit_polled(u, NULL, 0);
+    transmit_all(u);
     nvic_disable_irq(u->irq);
     return DRIVER_OK;
 }

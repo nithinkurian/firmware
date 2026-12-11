@@ -39,6 +39,7 @@ FAULT_QUIET_S = 0.5		#a dump is complete when no fault line came for this long
 BAUD = {rate: getattr(termios, 'B%d' % rate) for rate in (9600, 19200, 38400, 57600, 115200, 230400,
 		460800, 500000, 576000, 921600, 1000000, 1152000, 1500000, 2000000, 2500000, 3000000, 3500000,
 		4000000) if hasattr(termios, 'B%d' % rate)}
+STLINK_MAX_BAUD = 2000000	#highest rate seen working through the MB1137's ST-LINK/V2-1
 
 EXIT_OK, EXIT_TIMEOUT, EXIT_FAIL, EXIT_PORT = 0, 1, 2, 3
 
@@ -166,6 +167,9 @@ def main():
 	print(f'uart: {port} at {args.baud}' + (f', log {log_file.name}' if log_file else '') +
 		  (f', waiting up to {timeout:g}s for {len(expects)} pattern(s)' if expects else ', Ctrl-C to stop'),
 		  file=sys.stderr)
+	if args.baud > STLINK_MAX_BAUD and port != '-':
+		print(f'uart: warning: {args.baud} is above the {STLINK_MAX_BAUD} the ST-LINK/V2-1 virtual COM port '
+			  'is known to carry; expect nothing or garbage through it', file=sys.stderr)
 	if port != '-':
 		print('uart: press the board reset button (black, B2) to see the boot lines', file=sys.stderr)
 

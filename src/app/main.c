@@ -108,8 +108,17 @@ int main(void)
 	//and why it started; an unexpected watchdog or brown-out reset shows up here
 	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
 			hal_build_id(), GIT_REV, __DATE__, __TIME__);
-	LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s", hal_reset_cause(), hal_clock_name(),
-			log_output_name());
+	uint32_t baud = log_output_baud();	//0 for semihosting, which has no bit rate
+	if(baud != 0U)
+	{
+		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s at %"PRIu32" baud", hal_reset_cause(),
+				hal_clock_name(), log_output_name(), baud);
+	}
+	else
+	{
+		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s", hal_reset_cause(), hal_clock_name(),
+				log_output_name());
+	}
 	if(!leds_ok)
 	{
 		LOG_ERR("boot", "GPIO driver failed: no LEDs");

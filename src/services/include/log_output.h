@@ -34,5 +34,8 @@ void log_output_write(const void *buffer, uint32_t length);
 void log_output_flush(void);
 //"uart", "semi" or "swo", for the boot banner
 const char *log_output_name(void);
+//The bit rate the driver was set to (uart: BAUD=, swo: SWO_FREQ), for the boot banner; 0 for semi
+//or before log_output_init()
+uint32_t log_output_baud(void);
 
 #endif // LOG_OUTPUT_H
