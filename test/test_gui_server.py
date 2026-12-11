@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Tests for scripts/gui/server.py, the web front end of build.sh. Needs no board or browser:
+starts the server on a free port, checks request validation, then builds and runs the pc target
+through it and stops the running firmware like the Stop button does.
+
+  python3 test/test_gui_server.py
+"""
+
+import json
+import re
+import subprocess
+import sys
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SERVER = REPO_ROOT / 'scripts' / 'gui' / 'server.py'
+
+
+class GuiServerTest(unittest.TestCase):
+	@classmethod
+	def setUpClass(cls):
+		cls.server = subprocess.Popen([sys.executable, str(SERVER), '--port', '0', '--no-browser'],
+			cwd=REPO_ROOT, stdout=subprocess.PIPE, text=True)
+		line = cls.server.stdout.readline()
+		match = re.search(r'http://127\.0\.0\.1:(\d+)/', line)
+		if not match:
+			cls.server.kill()
+			raise RuntimeError('server did not print its URL: %r' % line)
+		cls.base = 'http://127.0.0.1:%s' % match.group(1)
+
+	@classmethod
+	def tearDownClass(cls):
+		cls.server.terminate()
+		cls.server.wait(timeout=10)
+		cls.server.stdout.close()
+
+	def request(self, path, body=None):
+		data = None if body is None else json.dumps(body).encode()
+		req = urllib.request.Request(self.base + path, data=data, headers={'Content-Type': 'application/json'})
+		try:
+			with urllib.request.urlopen(req, timeout=10) as response:
+				return response.status, json.loads(response.read())
+		except urllib.error.HTTPError as error:
+			return error.code, json.loads(error.read())
+
+	def stream(self, job_id, until=None, timeout=120):
+		"""Lines of a job's SSE stream and its end summary. Stops early when until(lines) is true."""
+		lines = []
+		end = None
+		deadline = time.time() + timeout
+		with urllib.request.urlopen(self.base + '/api/jobs/%d/stream' % job_id, timeout=timeout) as response:
+			event = None
+			for raw in response:
+				text = raw.decode().rstrip('\n')
+				if text.startswith('event: '):
+					event = text[len('event: '):]
+				elif text.startswith('data: '):
+					value = json.loads(text[len('data: '):])
+					if event == 'line':
+						lines.append(value)
+					elif event == 'end':
+						end = value
+						break
+				if (until and until(lines)) or time.time() > deadline:
+					break
+		return lines, end
+
+	def test_config_matches_sconstruct(self):
+		status, config = self.request('/api/config')
+		self.assertEqual(status, 200)
+		self.assertEqual([t['name'] for t in config['targets']], ['h7-rtos', 'h7-free', 'pc'])
+		self.assertIn('pll400', config['options']['CLOCK']['values'])
+		self.assertIn('fault_div0', config['options']['DEMO']['values'])
+
+	def test_rejects_bad_requests(self):
+		for body in ({'action': 'rm'},
+				{'action': 'load', 'target': 'pc'},
+				{'action': 'run', 'target': 'h7-rtos'},
+				{'action': 'load'},
+				{'action': 'build', 'options': {'CLOCK': 'turbo'}},
+				{'action': 'build', 'options': {'CC': 'evil'}},
+				{'action': 'decode', 'target': 'h7-rtos', 'text': 'no dump here'}):
+			status, reply = self.request('/api/jobs', body)
+			self.assertEqual(status, 400, body)
+			self.assertIn('error', reply)
+
+	def test_static_page(self):
+		with urllib.request.urlopen(self.base + '/', timeout=10) as response:
+			self.assertIn(b'<script src="app.js">', response.read())
+		status, _ = self.request('/../SConstruct')
+		self.assertEqual(status, 404)
+
+	def test_build_then_run_and_stop_pc(self):
+		status, job = self.request('/api/jobs', {'action': 'build', 'target': 'pc', 'options': {'LOG': 'dbg'}})
+		self.assertEqual(status, 201)
+		self.assertTrue(job['command'].endswith('build.sh pc'), job['command'])
+		lines, end = self.stream(job['id'])
+		self.assertEqual(end and end['state'], 'ok', '\n'.join(lines))
+		self.assertTrue(any('Up to date' in l or 'rebuilt' in l for l in lines), '\n'.join(lines))
+
+		status, job = self.request('/api/jobs', {'action': 'run', 'target': 'pc'})
+		self.assertEqual(status, 201)
+		lines, _ = self.stream(job['id'], until=lambda ls: any('rx' in l and 'got' in l for l in ls), timeout=30)
+		self.assertTrue(any('boot' in l for l in lines), '\n'.join(lines))
+		self.assertIn('\x1b[', ''.join(lines), 'colours should survive the pseudo-terminal')
+
+		status, _ = self.request('/api/jobs/%d/stop' % job['id'], {})
+		self.assertEqual(status, 200)
+		_, end = self.stream(job['id'], timeout=15)
+		self.assertIsNotNone(end)
+		self.assertEqual(end['state'], 'stopped')
+
+		status, reply = self.request('/api/jobs/%d/remove' % job['id'], {})
+		self.assertEqual((status, reply), (200, {'removed': True}))
+
+
+if __name__ == '__main__':
+	unittest.main()

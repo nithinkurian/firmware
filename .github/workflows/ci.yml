@@ -52,6 +52,9 @@ jobs:
       - name: Smoke test the pc build (boot, queue, notifications, timer)
         run: bash test/smoke_pc.sh
 
+      - name: Web GUI server tests (builds and runs the pc target through it)
+        run: python3 test/test_gui_server.py
+
       - name: Upload build artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4

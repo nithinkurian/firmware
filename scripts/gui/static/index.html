@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>firmware</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+	<h1>firmware</h1>
+	<span class="hint">every button runs a <code>./build.sh</code> command, shown above its output</span>
+</header>
+
+<main>
+<aside>
+	<section>
+		<h2>Target</h2>
+		<select id="target"></select>
+		<p class="hint" id="target-hint"></p>
+	</section>
+
+	<section>
+		<h2>Build</h2>
+		<div class="options" id="options"></div>
+		<div class="buttons">
+			<button data-action="build" data-scope="target">Build target</button>
+			<button data-action="build" data-scope="all">Build all</button>
+			<button data-action="clean" class="secondary">Clean</button>
+		</div>
+	</section>
+
+	<section class="board">
+		<h2>Board</h2>
+		<div class="buttons">
+			<button data-action="openocd">OpenOCD</button>
+			<button data-action="load">Load</button>
+			<button data-action="loadsemi">Load semi</button>
+		</div>
+		<p class="hint">Load and Load semi need OpenOCD running. Load stops it when done; Load semi leaves it running.</p>
+	</section>
+
+	<section>
+		<h2>Logs</h2>
+		<div class="buttons">
+			<button data-action="uart" class="board">UART</button>
+			<button data-action="semi" class="board">Semihosting</button>
+			<button data-action="run" class="pc">Run on PC</button>
+		</div>
+		<label class="field board">extra arguments (UART, Semihosting)
+			<input id="log-args" placeholder="--port /dev/ttyACM0 --decode h7-rtos" spellcheck="false">
+		</label>
+		<p class="hint board">Semihosting starts its own OpenOCD: stop the OpenOCD job first.</p>
+	</section>
+
+	<section class="board">
+		<h2>Fault dump</h2>
+		<textarea id="fault-text" rows="5" placeholder="paste the fault lines from a log here" spellcheck="false"></textarea>
+		<div class="buttons">
+			<button data-action="decode">Decode</button>
+		</div>
+	</section>
+
+	<section>
+		<h2>Other</h2>
+		<div class="buttons">
+			<button data-action="analyzer" class="secondary">Logic analyzer</button>
+		</div>
+		<p class="hint">Debugging (gdb -tui) needs a terminal: <code id="debug-command"></code></p>
+	</section>
+</aside>
+
+<section id="jobs">
+	<nav id="tabs"></nav>
+	<div id="job-view" hidden>
+		<div class="toolbar">
+			<code id="job-command"></code>
+			<span id="job-state"></span>
+			<span class="spacer"></span>
+			<input id="filter" placeholder="filter" spellcheck="false">
+			<span class="levels">
+				<label><input type="checkbox" data-level="E" checked>E</label>
+				<label><input type="checkbox" data-level="W" checked>W</label>
+				<label><input type="checkbox" data-level="I" checked>I</label>
+				<label><input type="checkbox" data-level="D" checked>D</label>
+			</span>
+			<label><input type="checkbox" id="follow" checked>follow</label>
+			<button id="save" class="secondary">Save</button>
+			<button id="stop">Stop</button>
+			<button id="close" class="secondary">Close</button>
+		</div>
+		<pre id="output"></pre>
+	</div>
+	<p id="empty" class="hint">No commands yet. Pick a target and press a button.</p>
+	<p id="error" hidden></p>
+</section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

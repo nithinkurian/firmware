@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Local web front end for build.sh: build, clean, flash, run and collect logs from a browser.
+
+Every button runs a ./build.sh command (shown above its output), so the command line stays the
+one source of truth and anything the page does can be repeated in a terminal. Commands run in a
+pseudo-terminal: tools keep their colours and print line by line, as they would in a terminal.
+Output reaches the page through Server-Sent Events (one-way stream, plain HTTP).
+
+Python standard library only. Listens on 127.0.0.1, so only this machine can reach it.
+
+  ./build.sh gui [--port 8765] [--no-browser]
+
+API (JSON):
+  GET  /api/config            targets and option values, read from SConstruct
+  GET  /api/jobs              all jobs: id, title, command, state, exit code
+  POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "text": "..."}
+  GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
+  POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
+  POST /api/jobs/<id>/remove  forget a finished job
+
+Docs: docs/notes/flash_debug_semihosting.md (what load/semi/uart do); build.sh help.
+"""
+
+import argparse
+import ast
+import fcntl
+import json
+import os
+import pty
+import shlex
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+STATIC_DIR = Path(__file__).resolve().parent / 'static'
+BUILD_SH = REPO_ROOT / 'build.sh'
+MAX_LINES = 20000	#per job; older lines are dropped so a day-long UART session doesn't fill memory
+
+#action: (needs a target, board only, runs until stopped). Each one is a build.sh command.
+ACTIONS = {
+	'build':    (False, False, False),
+	'clean':    (False, False, False),
+	'openocd':  (False, True,  True),
+	'load':     (True,  True,  False),
+	'loadsemi': (True,  True,  False),
+	'run':      (True,  False, True),
+	'uart':     (False, True,  True),
+	'semi':     (True,  True,  True),
+	'decode':   (True,  True,  False),
+	'analyzer': (False, False, True),
+}
+#Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
+BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None}
+
+
+def literal_assignments(path, names):
+	"""Values of simple top-level assignments (name = [...] / {...}) in a Python file, without running it."""
+	found = {}
+	tree = ast.parse(path.read_text(), str(path))
+	for node in tree.body:
+		if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+			name = node.targets[0].id
+			if name in names:
+				try:
+					found[name] = ast.literal_eval(node.value)
+				except ValueError:
+					pass
+	return found
+
+
+def read_config():
+	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
+	values = literal_assignments(REPO_ROOT / 'SConstruct', {'fw_targets', 'demos', 'log_levels', 'clocks'})
+	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
+	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
+	options = {
+		'CLOCK': {'values': list(values['clocks']), 'default': 'pll400'},
+		'LOG': {'values': list(values['log_levels']), 'default': 'dbg'},
+		'OPT': {'values': list(values['opt_levels']), 'default': '0'},
+		'DEMO': {'values': list(values['demos']), 'default': 'none'},
+		'COLOUR': {'values': ['1', '0'], 'default': '1'},
+	}
+	actions = {name: {'target': t, 'board': b, 'long': l} for name, (t, b, l) in ACTIONS.items()}
+	return {'targets': targets, 'options': options, 'actions': actions}
+
+
+class Job:
+	"""One build.sh command: its process, its output lines and the readers waiting for more."""
+
+	def __init__(self, job_id, title, argv, cleanup=None):
+		self.id = job_id
+		self.title = title
+		self.argv = argv
+		self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+		self.lines = []
+		self.first_line = 0	#number of the first line still kept (after dropping old ones)
+		self.state = 'running'
+		self.exit_code = None
+		self.started = time.time()
+		self.cleanup = cleanup
+		self.changed = threading.Condition()
+		self.process = None
+		self.master_fd = None
+
+	def start(self):
+		master, slave = pty.openpty()
+		#Wide terminal, so tools don't wrap lines for an 80 column screen
+		fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 250, 0, 0))
+		env = dict(os.environ, PYTHONUNBUFFERED='1')
+		self.process = subprocess.Popen(self.argv, cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
+			stdout=slave, stderr=slave, start_new_session=True, env=env)
+		os.close(slave)
+		self.master_fd = master
+		threading.Thread(target=self._read_output, daemon=True).start()
+
+	def _add(self, text):
+		with self.changed:
+			self.lines.append(text)
+			if len(self.lines) > MAX_LINES:
+				drop = len(self.lines) - MAX_LINES
+				del self.lines[:drop]
+				self.first_line += drop
+			self.changed.notify_all()
+
+	def _read_output(self):
+		pending = b''
+		while True:
+			try:
+				data = os.read(self.master_fd, 4096)
+			except OSError:	#EIO: every process holding the terminal has exited
+				data = b''
+			if not data:
+				break
+			pending += data
+			*complete, pending = pending.split(b'\n')
+			for raw in complete:
+				#the terminal turns \n into \r\n; drop that \r, keep any other
+				self._add(raw.removesuffix(b'\r').decode('utf-8', 'replace'))
+		if pending:
+			self._add(pending.removesuffix(b'\r').decode('utf-8', 'replace'))
+		os.close(self.master_fd)
+		code = self.process.wait()
+		if self.cleanup:
+			self.cleanup()
+		with self.changed:
+			self.exit_code = code
+			self.state = 'ok' if code == 0 else ('stopped' if code in (-signal.SIGINT, -signal.SIGTERM, 130, 143) else 'failed')
+			self.changed.notify_all()
+
+	def stop(self):
+		"""Like Ctrl-C in a terminal: semi and uart clean up (stop OpenOCD, close the log) on SIGINT."""
+		if self.state != 'running':
+			return
+		def escalate():
+			for sig, wait in ((signal.SIGINT, 3), (signal.SIGTERM, 2), (signal.SIGKILL, 0)):
+				try:
+					os.killpg(self.process.pid, sig)
+				except ProcessLookupError:
+					return
+				deadline = time.time() + wait
+				while time.time() < deadline:
+					if self.process.poll() is not None:
+						return
+					time.sleep(0.1)
+		threading.Thread(target=escalate, daemon=True).start()
+
+	def summary(self):
+		return {'id': self.id, 'title': self.title, 'command': self.command, 'state': self.state,
+			'exit_code': self.exit_code, 'started': self.started}
+
+
+class Jobs:
+	def __init__(self):
+		self.lock = threading.Lock()
+		self.jobs = {}
+		self.next_id = 1
+
+	def start(self, request, config):
+		argv, title, cleanup = command_for(request, config)
+		with self.lock:
+			job = Job(self.next_id, title, argv, cleanup)
+			self.jobs[job.id] = job
+			self.next_id += 1
+		job.start()
+		return job
+
+	def get(self, job_id):
+		with self.lock:
+			return self.jobs.get(job_id)
+
+	def all(self):
+		with self.lock:
+			return list(self.jobs.values())
+
+	def remove(self, job_id):
+		with self.lock:
+			job = self.jobs.get(job_id)
+			if job and job.state != 'running':
+				del self.jobs[job_id]
+				return True
+		return False
+
+
+class BadRequest(Exception):
+	pass
+
+
+def command_for(request, config):
+	"""build.sh argument list for one request, checked against the known actions and option values."""
+	action = request.get('action')
+	if action not in ACTIONS:
+		raise BadRequest('unknown action: %r' % action)
+	needs_target, board_only, _ = ACTIONS[action]
+	targets = {t['name']: t for t in config['targets']}
+	target = request.get('target') or ''
+	if target and target not in targets:
+		raise BadRequest('unknown target: %r' % target)
+	if needs_target and not target:
+		raise BadRequest(action + ' needs a target')
+	if board_only and target and targets[target]['board'] == 'pc':
+		raise BadRequest(action + ' is for board targets, not ' + target)
+	if action == 'run' and targets[target]['board'] != 'pc':
+		raise BadRequest('run is for the pc target; use load or semi for the board')
+
+	argv = [str(BUILD_SH)]
+	cleanup = None
+	if action == 'build':
+		for key, value in (request.get('options') or {}).items():
+			if key not in BUILD_OPTIONS:
+				raise BadRequest('unknown option: %r' % key)
+			if str(value) not in config['options'][key]['values']:
+				raise BadRequest('%s=%s is not one of %s' % (key, value, config['options'][key]['values']))
+			if str(value) != config['options'][key]['default']:
+				argv.append('%s=%s' % (key, value))
+		if target:
+			argv.append(target)
+		title = 'build ' + (target or 'all')
+	elif action == 'decode':
+		text = request.get('text') or ''
+		if 'fault' not in text:
+			raise BadRequest('paste the fault lines (they contain "fault") into the box first')
+		handle, path = tempfile.mkstemp(prefix='fault_', suffix='.log')
+		with os.fdopen(handle, 'w') as f:
+			f.write(text)
+		argv += ['decode', target, path]
+		cleanup = lambda: os.unlink(path)
+		title = 'decode ' + target
+	else:
+		argv.append(action)
+		if target:
+			argv.append(target)
+		title = action + (' ' + target if target else '')
+	if action in ('uart', 'semi'):
+		try:
+			argv += shlex.split(request.get('args') or '')
+		except ValueError as error:
+			raise BadRequest('extra arguments: %s' % error)
+	return argv, title, cleanup
+
+
+class Handler(BaseHTTPRequestHandler):
+	server_version = 'firmware-gui'
+
+	def log_message(self, fmt, *args):
+		pass	#the page shows what happens; keep the terminal quiet
+
+	def send_json(self, value, status=HTTPStatus.OK):
+		body = json.dumps(value).encode()
+		self.send_response(status)
+		self.send_header('Content-Type', 'application/json')
+		self.send_header('Content-Length', str(len(body)))
+		self.end_headers()
+		self.wfile.write(body)
+
+	def read_json(self):
+		length = int(self.headers.get('Content-Length') or 0)
+		if length == 0:
+			return {}
+		try:
+			return json.loads(self.rfile.read(length))
+		except json.JSONDecodeError:
+			raise BadRequest('body is not JSON')
+
+	def job_from_path(self, parts):
+		try:
+			job = self.server.jobs.get(int(parts[2]))
+		except ValueError:
+			job = None
+		if job is None:
+			self.send_json({'error': 'no such job'}, HTTPStatus.NOT_FOUND)
+		return job
+
+	def do_GET(self):
+		path = self.path.split('?', 1)[0]
+		parts = path.strip('/').split('/')
+		if path == '/api/config':
+			self.send_json(read_config())
+		elif path == '/api/jobs':
+			self.send_json([job.summary() for job in self.server.jobs.all()])
+		elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] == 'stream':
+			job = self.job_from_path(parts)
+			if job:
+				self.stream(job)
+		else:
+			self.static(path)
+
+	def do_POST(self):
+		parts = self.path.strip('/').split('/')
+		try:
+			if parts == ['api', 'jobs']:
+				job = self.server.jobs.start(self.read_json(), self.server.config)
+				self.send_json(job.summary(), HTTPStatus.CREATED)
+			elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] in ('stop', 'remove'):
+				job = self.job_from_path(parts)
+				if job and parts[3] == 'stop':
+					job.stop()
+					self.send_json(job.summary())
+				elif job:
+					removed = self.server.jobs.remove(job.id)
+					self.send_json({'removed': removed}, HTTPStatus.OK if removed else HTTPStatus.CONFLICT)
+			else:
+				self.send_json({'error': 'not found'}, HTTPStatus.NOT_FOUND)
+		except BadRequest as error:
+			self.send_json({'error': str(error)}, HTTPStatus.BAD_REQUEST)
+
+	def stream(self, job):
+		"""Sends every line from the start, then new ones as they come, then an "end" event."""
+		self.send_response(HTTPStatus.OK)
+		self.send_header('Content-Type', 'text/event-stream')
+		self.send_header('Cache-Control', 'no-cache')
+		self.end_headers()
+		sent = 0	#absolute line number of the next line to send
+		try:
+			while True:
+				with job.changed:
+					while sent >= job.first_line + len(job.lines) and job.state == 'running':
+						if not job.changed.wait(timeout=15):
+							break
+					start = max(sent, job.first_line)
+					new = job.lines[start - job.first_line:]
+					sent = start + len(new)
+					finished = job.state != 'running' and sent >= job.first_line + len(job.lines)
+					summary = job.summary()
+				if new:
+					payload = ''.join('event: line\ndata: %s\n\n' % json.dumps(line) for line in new)
+					self.wfile.write(payload.encode())
+				elif not finished:
+					self.wfile.write(b': keep-alive\n\n')
+				if finished:
+					self.wfile.write(('event: end\ndata: %s\n\n' % json.dumps(summary)).encode())
+					self.wfile.flush()
+					return
+				self.wfile.flush()
+		except (BrokenPipeError, ConnectionResetError):
+			pass	#page closed or reloaded; the job keeps running
+
+	def static(self, path):
+		name = 'index.html' if path in ('', '/') else path.lstrip('/')
+		file = (STATIC_DIR / name).resolve()
+		if STATIC_DIR not in file.parents or not file.is_file():
+			self.send_json({'error': 'not found'}, HTTPStatus.NOT_FOUND)
+			return
+		types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml'}
+		body = file.read_bytes()
+		self.send_response(HTTPStatus.OK)
+		self.send_header('Content-Type', types.get(file.suffix, 'application/octet-stream') + '; charset=utf-8')
+		self.send_header('Content-Length', str(len(body)))
+		self.send_header('Cache-Control', 'no-cache')
+		self.end_headers()
+		self.wfile.write(body)
+
+
+def main():
+	parser = argparse.ArgumentParser(description='Web front end for build.sh')
+	parser.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765, 0 = any free one)')
+	parser.add_argument('--no-browser', action='store_true', help="don't open the page in a browser")
+	args = parser.parse_args()
+
+	server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+	server.daemon_threads = True
+	server.jobs = Jobs()
+	server.config = read_config()
+	#Ctrl-C and kill both end up in the cleanup below (a shell's background job starts with SIGINT ignored)
+	def interrupt(signum, frame):
+		raise KeyboardInterrupt
+	signal.signal(signal.SIGINT, interrupt)
+	signal.signal(signal.SIGTERM, interrupt)
+	url = 'http://127.0.0.1:%d/' % server.server_address[1]
+	print('gui: %s  (Ctrl-C stops the server and every command it started)' % url, flush=True)
+	if not args.no_browser:
+		threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+	try:
+		server.serve_forever()
+	except KeyboardInterrupt:
+		pass
+	finally:
+		for job in server.jobs.all():
+			if job.state == 'running':
+				try:
+					os.killpg(job.process.pid, signal.SIGINT)
+				except ProcessLookupError:
+					pass
+		server.server_close()
+	return 0
+
+
+if __name__ == '__main__':
+	sys.exit(main())

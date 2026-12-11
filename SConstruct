@@ -62,7 +62,6 @@ Export('bsp_defines')
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')
-	print(target_name)
 	SConscript('target_'+board+'.py',
 		variant_dir='build/scons/'+target_name+'/',
 		src_dir='src', duplicate=False,
@@ -122,7 +121,10 @@ def one_entry_per_file(target, source, env):
 	with open(str(target[0]), 'w') as f:
 		json.dump(sorted(picked.values(), key=lambda e: e['file']), f, indent=1)
 
-db_env = Environment(tools=['default', 'compilation_db'], COMPILATIONDB_USE_ABSPATH=True)
+#Both steps run on every build (the database is always rewritten), so they don't print a line:
+#build.sh's summary says whether anything was really rebuilt
+db_env = Environment(tools=['default', 'compilation_db'], COMPILATIONDB_USE_ABSPATH=True,
+	PRINT_CMD_LINE_FUNC=lambda s, target, source, env: None)
 all_commands = db_env.CompilationDatabase('build/compile_commands_all.json')
 db_env.Command('compile_commands.json', all_commands, one_entry_per_file)
 

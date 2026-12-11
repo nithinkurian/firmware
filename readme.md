@@ -8,9 +8,19 @@
 ./build.sh uart               # serial console on the ST-LINK port, logged to build/logs/
 ./build.sh semi h7-rtos       # semihosting in one terminal: openocd + flash + console like uart
 ./build.sh DEMO=fault_div0    # build with an experiment, see Demos below
+./build.sh gui                # the same from a web page: http://127.0.0.1:8765
 bash test/smoke_pc.sh         # run the PC build and check its output (also in CI)
 ./build.sh help
 ```
+
+Every build ends with a summary: one `rebuilt` line per image with its size, or `Up to date` when no
+source changed. SCons compares file contents, so an unsaved editor buffer isn't seen.
+
+`./build.sh gui` (`scripts/gui/`, Python standard library only) has buttons for build (with the
+options below), clean, OpenOCD, load, load semi, UART, semihosting, run on PC, fault decode and the
+logic analyzer. Each button runs the `./build.sh` command shown above its output, in its own tab with
+the log colours, an E/W/I/D level filter, a text filter, Stop (Ctrl-C) and Save. Commands keep running
+when the page is reloaded. Debugging (`gdb -tui`) still needs a terminal.
 
 Targets are named `<board>-<os>`, matching `src/bsp/<board>/` and `src/os/<os>/`; the list is in `SConstruct`:
 

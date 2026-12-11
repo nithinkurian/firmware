@@ -33,6 +33,8 @@ Commands:
                           shows its output like uart (log build/logs/semi_*); stop other openocd first
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
+  gui [--port N] [--no-browser] - web page (http://127.0.0.1:8765) with buttons for all of the
+                          above, a log view per command (colours, level filter, save); Ctrl-C stops it
   help                  - show this message
 
   openocd, load, loadsemi, debug, debugsemi, run, uart, semi, decode and analyzer are handled by run.sh.
@@ -129,6 +131,10 @@ while [[ $# -gt 0 ]]; do
 			tree build -I tools/ -I reference_project -I docs
 			exit 0
 			;;
+		gui)
+			shift
+			exec "$PYTHON" "${SCRIPT_DIR}/scripts/gui/server.py" "$@"
+			;;
 		openocd|load|loadsemi|debug|debugsemi|run|uart|semi|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
@@ -143,5 +149,33 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+# Size of one ELF as "text=... data=... bss=..." (bytes): arm-none-eabi-size for the board, size for pc
+elf_size() {
+	local elf="$1" tool=size
+	[[ "$elf" == */pc/* ]] || tool="${SCRIPT_DIR}/tools/gcc-arm-none-eabi-10.3-2021.10/bin/arm-none-eabi-size"
+	[[ -x "$tool" ]] || tool="$(command -v "$(basename "$tool")" || true)"
+	[[ -n "$tool" ]] || return 0
+	"$tool" -B "$elf" | awk 'NR == 2 { printf "text=%s data=%s bss=%s", $1, $2, $3 }'
+}
+
+# After scons: which images it rebuilt, or that everything was already up to date. SCons compares
+# file contents, so an unsaved editor buffer or a change that leaves the object code the same
+# (a comment at the end of a file) rebuilds nothing.
+build_summary() {
+	local marker="$1" elf rebuilt=0
+	shopt -s nullglob
+	for elf in "${SCRIPT_DIR}"/build/scons/*/firmware*.elf; do
+		if [[ "$elf" -nt "$marker" ]]; then
+			printf '  rebuilt  %-28s %s\n' "${elf#"${SCRIPT_DIR}"/build/scons/}" "$(elf_size "$elf")"
+			rebuilt=1
+		fi
+	done
+	shopt -u nullglob
+	(( rebuilt )) || echo "Up to date: no source changed since the last build (are your edits saved?)"
+}
+
 # Default: pass remaining arguments to scons
+marker="$(mktemp)"
+trap 'rm -f "$marker"' EXIT
 "$PYTHON" "$SCONS" -Q "${arguments[@]:-}"
+build_summary "$marker"

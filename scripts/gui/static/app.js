@@ -1,0 +1,309 @@
+'use strict';
+//Page logic: builds the controls from /api/config, starts jobs, shows their output.
+//Each job's output arrives over Server-Sent Events and is kept here, so switching tabs or
+//changing the filter only redraws from memory.
+
+const MAX_LINES = 20000;
+const LOG_LINE = /^\d\d:\d\d:\d\d\.\d{3} ([EWID]) /;	//time, level letter (log.h layout)
+
+let config = null;
+const jobs = new Map();	//id -> {summary, lines: [{html, text, level}], source}
+let selected = null;
+
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+	const response = await fetch(path, body === undefined ? {} : {
+		method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+	const value = await response.json();
+	if (!response.ok) {
+		throw new Error(value.error || response.statusText);
+	}
+	return value;
+}
+
+function showError(message) {
+	const box = $('error');
+	box.textContent = message;
+	box.hidden = !message;
+}
+
+//ANSI colours (SGR "ESC[...m") to spans; other escape sequences are dropped
+function escapeHtml(text) {
+	return text.replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+}
+
+function ansiToHtml(line) {
+	let html = '';
+	let style = {bold: false, fg: null, bg: null};
+	const parts = line.replace(/\x1b\[[0-9;?]*[A-Za-ln-z]/g, '').split(/\x1b\[([0-9;]*)m/);
+	for (let i = 0; i < parts.length; i++) {
+		if (i % 2 === 1) {
+			for (const code of (parts[i] || '0').split(';').map(Number)) {
+				if (code === 0) style = {bold: false, fg: null, bg: null};
+				else if (code === 1) style.bold = true;
+				else if (code === 22) style.bold = false;
+				else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) style.fg = code;
+				else if (code === 39) style.fg = null;
+				else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107)) style.bg = code;
+				else if (code === 49) style.bg = null;
+			}
+			continue;
+		}
+		if (!parts[i]) continue;
+		const classes = [];
+		if (style.bold) classes.push('b');
+		if (style.fg !== null) classes.push('f' + style.fg);
+		if (style.bg !== null) classes.push('g' + style.bg);
+		const text = escapeHtml(parts[i]);
+		html += classes.length ? `<span class="${classes.join(' ')}">${text}</span>` : text;
+	}
+	return html;
+}
+
+function makeLine(raw) {
+	const text = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+	const match = LOG_LINE.exec(text);
+	return {html: ansiToHtml(raw), text, level: match ? match[1] : null};
+}
+
+//Filters from the toolbar: text (case-insensitive) and level letters
+function lineVisible(line) {
+	if (line.level && !document.querySelector(`[data-level="${line.level}"]`).checked) return false;
+	const filter = $('filter').value.trim().toLowerCase();
+	return !filter || line.text.toLowerCase().includes(filter);
+}
+
+function renderOutput() {
+	const job = jobs.get(selected);
+	const out = $('output');
+	if (!job) return;
+	out.innerHTML = job.lines.filter(lineVisible).map((l) => l.html).join('\n');
+	if ($('follow').checked) out.scrollTop = out.scrollHeight;
+}
+
+function appendLines(job, lines) {
+	job.lines.push(...lines);
+	let dropped = false;
+	if (job.lines.length > MAX_LINES) {
+		job.lines.splice(0, job.lines.length - MAX_LINES);
+		dropped = true;
+	}
+	if (job.summary.id !== selected) return;
+	if (dropped) {
+		renderOutput();
+		return;
+	}
+	const visible = lines.filter(lineVisible);
+	if (!visible.length) return;
+	const out = $('output');
+	out.insertAdjacentHTML('beforeend', (out.innerHTML ? '\n' : '') + visible.map((l) => l.html).join('\n'));
+	if ($('follow').checked) out.scrollTop = out.scrollHeight;
+}
+
+//Lines are batched per animation frame: a fast build prints hundreds per second
+function openStream(job) {
+	const source = new EventSource(`/api/jobs/${job.summary.id}/stream`);
+	let batch = [];
+	let scheduled = false;
+	const flush = () => {
+		scheduled = false;
+		appendLines(job, batch);
+		batch = [];
+	};
+	source.addEventListener('line', (event) => {
+		batch.push(makeLine(JSON.parse(event.data)));
+		if (!scheduled) {
+			scheduled = true;
+			requestAnimationFrame(flush);
+		}
+	});
+	source.addEventListener('end', (event) => {
+		source.close();
+		flush();
+		job.summary = JSON.parse(event.data);
+		renderTabs();
+	});
+	//The stream restarts from the first line, so a reconnect starts with an empty list
+	source.onerror = () => {
+		source.close();
+		if (job.summary.state !== 'running' || !jobs.has(job.summary.id)) return;
+		setTimeout(() => {
+			job.lines = [];
+			if (job.summary.id === selected) renderOutput();
+			openStream(job);
+		}, 1000);
+	};
+	job.source = source;
+}
+
+function addJob(summary) {
+	const job = {summary, lines: [], source: null};
+	jobs.set(summary.id, job);
+	openStream(job);
+	return job;
+}
+
+const STATE_TEXT = {running: 'running', ok: 'done', failed: 'failed', stopped: 'stopped'};
+
+function renderTabs() {
+	const tabs = $('tabs');
+	tabs.innerHTML = '';
+	for (const job of jobs.values()) {
+		const tab = document.createElement('button');
+		tab.className = `tab ${job.summary.state}` + (job.summary.id === selected ? ' selected' : '');
+		tab.textContent = job.summary.title;
+		tab.title = job.summary.command;
+		tab.onclick = () => select(job.summary.id);
+		tabs.appendChild(tab);
+	}
+	const job = jobs.get(selected);
+	$('job-view').hidden = !job;
+	$('empty').hidden = jobs.size > 0;
+	if (job) {
+		const s = job.summary;
+		$('job-command').textContent = s.command;
+		$('job-state').textContent = STATE_TEXT[s.state] + (s.exit_code !== null && s.state !== 'ok' ? ` (exit ${s.exit_code})` : '');
+		$('job-state').className = s.state;
+		$('stop').disabled = s.state !== 'running';
+		$('close').disabled = s.state === 'running';
+	}
+}
+
+function select(id) {
+	selected = id;
+	renderTabs();
+	renderOutput();
+}
+
+//Controls ----------------------------------------------------------------------------------------
+
+function currentTarget() {
+	return config.targets.find((t) => t.name === $('target').value);
+}
+
+function updateForTarget() {
+	const target = currentTarget();
+	const isPc = target.board === 'pc';
+	for (const el of document.querySelectorAll('aside .board')) {
+		el.classList.toggle('disabled', isPc);
+		for (const control of el.querySelectorAll('button, input, textarea')) control.disabled = isPc;
+		if (el.matches('button')) el.disabled = isPc;
+	}
+	for (const el of document.querySelectorAll('aside .pc')) el.disabled = !isPc;
+	$('target-hint').textContent = isPc ? 'host build with pthreads: no board needed' :
+		`STM32H743 Nucleo-144, ${target.os === 'free' ? 'FreeRTOS' : 'custom RTOS'}`;
+	$('debug-command').textContent = `./build.sh debug ${target.name}`;
+	if (!isPc) $('debug-command').textContent += '  (with OpenOCD running)';
+}
+
+function buildControls() {
+	const select = $('target');
+	for (const t of config.targets) {
+		select.add(new Option(t.name, t.name));
+	}
+	select.value = localStorage.getItem('target') || config.targets[0].name;
+	if (!currentTarget()) select.value = config.targets[0].name;
+	select.onchange = () => {
+		localStorage.setItem('target', select.value);
+		updateForTarget();
+	};
+
+	const options = $('options');
+	for (const [name, option] of Object.entries(config.options)) {
+		const label = document.createElement('label');
+		label.className = 'field';
+		label.textContent = name;
+		const input = document.createElement('select');
+		input.id = 'opt-' + name;
+		for (const value of option.values) {
+			input.add(new Option(value === option.default ? `${value} (default)` : value, value));
+		}
+		input.value = localStorage.getItem('opt-' + name) || option.default;
+		if (!option.values.includes(input.value)) input.value = option.default;
+		input.onchange = () => localStorage.setItem('opt-' + name, input.value);
+		label.appendChild(input);
+		options.appendChild(label);
+	}
+	$('log-args').value = localStorage.getItem('log-args') || '';
+	$('log-args').onchange = () => localStorage.setItem('log-args', $('log-args').value);
+
+	for (const button of document.querySelectorAll('aside button[data-action]')) {
+		button.onclick = () => start(button.dataset.action, button.dataset.scope);
+	}
+	updateForTarget();
+}
+
+async function start(action, scope) {
+	showError('');
+	const request = {action};
+	const target = currentTarget().name;
+	if (action === 'build') {
+		request.options = Object.fromEntries(Object.keys(config.options).map((n) => [n, $('opt-' + n).value]));
+		if (scope === 'target') request.target = target;
+	} else if (config.actions[action].target) {
+		request.target = target;
+	}
+	if (action === 'uart' || action === 'semi') request.args = $('log-args').value;
+	if (action === 'decode') request.text = $('fault-text').value;
+	try {
+		const summary = await api('/api/jobs', request);
+		addJob(summary);
+		select(summary.id);
+	} catch (error) {
+		showError(error.message);
+	}
+}
+
+function wireToolbar() {
+	$('filter').oninput = renderOutput;
+	for (const box of document.querySelectorAll('[data-level]')) box.onchange = renderOutput;
+	$('follow').onchange = renderOutput;
+	$('stop').onclick = () => api(`/api/jobs/${selected}/stop`, {}).catch((e) => showError(e.message));
+	$('close').onclick = async () => {
+		const id = selected;
+		try {
+			await api(`/api/jobs/${id}/remove`, {});
+		} catch (error) {
+			showError(error.message);
+			return;
+		}
+		const job = jobs.get(id);
+		if (job && job.source) job.source.close();
+		jobs.delete(id);
+		const remaining = [...jobs.keys()];
+		select(remaining.length ? remaining[remaining.length - 1] : null);
+	};
+	$('save').onclick = () => {
+		const job = jobs.get(selected);
+		if (!job) return;
+		const blob = new Blob([job.lines.map((l) => l.text).join('\n') + '\n'], {type: 'text/plain'});
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(blob);
+		link.download = `${job.summary.title.replace(/\s+/g, '_')}_${job.summary.id}.log`;
+		link.click();
+		URL.revokeObjectURL(link.href);
+	};
+	//Scrolling up stops following; scrolling back to the bottom starts it again
+	$('output').addEventListener('scroll', () => {
+		const out = $('output');
+		$('follow').checked = out.scrollHeight - out.scrollTop - out.clientHeight < 30;
+	});
+}
+
+async function init() {
+	try {
+		config = await api('/api/config');
+	} catch (error) {
+		showError('cannot reach the gui server: ' + error.message);
+		return;
+	}
+	buildControls();
+	wireToolbar();
+	//Jobs started before a page reload keep running on the server; show them again
+	const existing = await api('/api/jobs');
+	for (const summary of existing) addJob(summary);
+	select(existing.length ? existing[existing.length - 1].id : null);
+}
+
+init();
