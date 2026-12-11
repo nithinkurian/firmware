@@ -16,7 +16,7 @@
  * so they sit behind a mutex: this is the demo's mutex user.
  * Implemented in src/app/status.c.
  *
- * Docs: readme.md "Logs and LEDs"; docs/notes/custom_rtos.md "Stacks".
+ * Docs: docs/guides/logs.md "Log lines"; docs/design/custom_rtos.md "Stacks".
  */
 
 #include "rtos.h"

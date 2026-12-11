@@ -4,7 +4,7 @@
  * Target h7-free. The kernel itself (tasks.c, queue.c, timers.c, port.c...) is upstream FreeRTOS,
  * unchanged; its settings are in FreeRTOSConfig.h and its hooks in freertos_hook.c.
  *
- * Docs: docs/rtos/FreeRTOS/FreeRTOS.txt; README.md in this folder (upstream);
+ * Docs: docs/reference/freertos/FreeRTOS.txt; README.md in this folder (upstream);
  *       https://www.freertos.org/a00106.html (API reference).
  */
 

@@ -5,7 +5,7 @@
  * Entry point of the DEMO=<name> experiments, implemented in src/app/demo.c (board parts in
  * src/bsp/<board>/hal_demo.c). Keeps every experiment out of main.c.
  *
- * Docs: readme.md "Demos".
+ * Docs: docs/guides/demos.md.
  */
 
 //Runs the experiment chosen with ./build.sh DEMO=<name> (list in SConstruct). Called by main()

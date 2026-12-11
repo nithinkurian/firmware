@@ -4,7 +4,7 @@
  * ENTRY only marks the ELF entry point (used by GDB 'load' and the debugger);
  * the hardware starts from the vector table at 0x08000000.
  *
- * Docs: docs/notes/memory_and_startup.md "Memory regions in the linker script"; RM0433 "Memory
+ * Docs: docs/design/memory_and_startup.md "Memory regions in the linker script"; RM0433 "Memory
  *       map" (address of each RAM); 'info ld' or the GNU ld manual (MEMORY, SECTIONS, AT>, KEEP).
  *       See the result in build/scons/<target>/firmware.map.
  */

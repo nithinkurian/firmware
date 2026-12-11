@@ -18,7 +18,7 @@
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
  *
- * Docs: src/README.md "2. main()" and "3. What the tasks do"; readme.md "Logs and LEDs" (what the
+ * Docs: src/README.md "2. main()" and "3. What the tasks do"; docs/guides/logs.md (what the
  *       output and LEDs should look like); src/os/include/rtos.h (every RTOS call used here).
  */
 
@@ -99,17 +99,25 @@ int main(void)
 	enable_processor_faults();
 
 	//4. LEDs, with all three flashed once: a visible sign that the board (re)started
-	led_init();
+	bool leds_ok = led_init();
 	led_lamp_test();
 
-	//5. Console UART; log lines before this point are dropped on the board
-	serial_init();
+	//5. Console UART; log lines before this point are dropped on the board. Without it nothing
+	//can be logged, so the red LED says it instead.
+	if(!serial_init())
+	{
+		turn_on_led(RED);
+	}
 
 	//6. Boot banner: what is running (board, RTOS, build ID for './build.sh decode', git revision)
 	//and why it started; an unexpected watchdog or brown-out reset shows up here
 	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
 			hal_build_id(), GIT_REV, __DATE__, __TIME__);
 	LOG_INF("boot", "reset cause: %s, clock: %s", hal_reset_cause(), hal_clock_name());
+	if(!leds_ok)
+	{
+		LOG_ERR("boot", "GPIO driver failed: no LEDs");
+	}
 
 	//7. DEMO= experiments (nothing in a normal build). Fault demos never return from here.
 	demo_start();

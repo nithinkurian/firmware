@@ -2,7 +2,7 @@
 # src/bsp/h7, implemented with stdout, logging and sleeps. Called by SConstruct; built into
 # build/scons/libs/bsp/pc.
 #
-# Docs: readme.md "Code map"; docs/scons/scons-user.pdf.
+# Docs: README.md "Code map"; docs/reference/scons/scons-user.pdf.
 import os
 from Environments import *
 

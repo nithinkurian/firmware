@@ -15,7 +15,7 @@
  * Callers keep the list consistent: in the custom RTOS every call is inside a critical section
  * (PRIMASK) or in SysTick_Handler, which PRIMASK masks.
  *
- * Docs: docs/notes/custom_rtos.md "Timeouts and the tick wrap".
+ * Docs: docs/design/custom_rtos.md "Timeouts and the tick wrap".
  */
 
 #include <stdbool.h>

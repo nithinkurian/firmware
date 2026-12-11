@@ -5,7 +5,7 @@
  * The board's three user LEDs, by role rather than by pin. Implemented in src/services/led.c on
  * top of hal_gpio.h, so the same calls work on the board and on the PC.
  *
- * Docs: readme.md "Logs and LEDs"; src/README.md "7. When something goes wrong"; UM1974 "LEDs".
+ * Docs: docs/guides/logs.md "LEDs"; src/README.md "7. When something goes wrong"; UM1974 "LEDs".
  */
 
 #include <stdint.h>
@@ -25,8 +25,9 @@ typedef enum
 	LED_COUNT	//number of LEDs, not an LED
 } led_t;
 
-//Sets up the LED pins (all off). Call once at startup, before any other LED call.
-void led_init(void);
+//Initializes and starts the GPIO driver: LED pins (all off) and the user button. Call once at
+//startup; LED calls before it do nothing. false if the driver failed.
+bool led_init(void);
 //Switch one LED; values outside led_t are ignored. Safe from tasks, main() and fault handlers.
 void turn_on_led(led_t led);
 void turn_off_led(led_t led);

@@ -3,7 +3,7 @@
  * get_task_name() (rtos.h) and kernel_fatal() (kernel.h). Task creation and scheduling are per
  * backend, in src/os/rtos/task_scheduler.c and src/os/pthread/task_scheduler.c.
  *
- * Docs: docs/notes/custom_rtos.md "Tasks and TCBs".
+ * Docs: docs/design/custom_rtos.md "Tasks and TCBs".
  */
 
 #include "kernel.h"

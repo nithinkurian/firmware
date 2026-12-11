@@ -2,7 +2,7 @@
  * The three user LEDs of the Nucleo-144 board (LD1-LD3 on PB0, PB7, PB14), on top of the GPIO HAL.
  * The same port/pin numbers reach the PC HAL, which only logs them. API and LED roles: led.h.
  *
- * Docs: readme.md "Logs and LEDs" (what each LED means); UM1974 "LEDs"; MB1137 schematic.
+ * Docs: docs/guides/logs.md "LEDs" (what each LED means); UM1974 "LEDs"; MB1137 schematic.
  */
 
 #include "led.h"
@@ -26,9 +26,10 @@ static const led_pin_t led_pins[LED_COUNT] =
 	[RED]    = {PORT_B, 14},
 };
 
-void led_init(void)
+bool led_init(void)
 {
-	hal_gpio_init();	//configures the LED pins as outputs (and the user button)
+	//LED pins as outputs, all off, and the user button
+	return (driver_init(&hal_gpio, NULL) == DRIVER_OK) && (driver_start(&hal_gpio) == DRIVER_OK);
 }
 
 void turn_on_led(led_t led)

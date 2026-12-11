@@ -2,7 +2,7 @@
 # report. The same sources for every board; lib_type ('h7' or 'pc', from SConstruct) picks the
 # compiler. Built into build/scons/libs/app/<lib_type>.
 #
-# Docs: src/README.md "Folders"; docs/scons/scons-user.pdf.
+# Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf.
 from Environments import *
 
 sources = []

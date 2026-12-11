@@ -1,15 +1,17 @@
-# SCons script for the services library (libservices.a): logging, the serial port wrapper and
-# the LEDs. Used by the application, the OS backends and the board's fault handlers alike.
+# SCons script for the services library (libservices.a): logging, the serial port wrapper, the
+# LEDs and the driver lifecycle every HAL driver goes through (driver.c). Used by the
+# application, the OS backends and the board code alike.
 # lib_type ('h7' or 'pc', from SConstruct) picks the compiler. Built into
 # build/scons/libs/services/<lib_type>.
 #
-# Docs: src/README.md "Folders"; docs/scons/scons-user.pdf.
+# Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf.
 from Environments import *
 
 sources = []
 sources.append('log.c')
 sources.append('serial.c')
 sources.append('led.c')
+sources.append('driver.c')
 
 #From SConstruct: LOG_LEVEL and LOG_COLOUR are used by log.c
 Import('lib_type', 'app_defines')

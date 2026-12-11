@@ -6,7 +6,7 @@
  * custom RTOS scheduler needs from the core. Implemented in src/bsp/h7/hal_cpu.c (Cortex-M7) and
  * src/bsp/pc/hal_cpu.c (stubs).
  *
- * Docs: docs/notes/custom_rtos.md "Critical sections", "Context switch"; PM0253 (PRIMASK, SysTick,
+ * Docs: docs/design/custom_rtos.md "Critical sections", "Context switch"; PM0253 (PRIMASK, SysTick,
  *       SHPR exception priorities).
  */
 

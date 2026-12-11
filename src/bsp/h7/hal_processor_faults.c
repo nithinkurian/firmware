@@ -11,7 +11,7 @@
  * whose GNU build ID matches the "build" line (so firmware.elf vs firmware_semi.elf, or a stale
  * build, can't be mixed up).
  *
- * Docs: docs/notes/memory_and_startup.md "Faults"; readme.md "Demos" (DEMO=fault_* to trigger one);
+ * Docs: docs/design/memory_and_startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* to trigger one);
  *       PM0253 "Fault handling" (CFSR bit meanings, MMFAR, BFAR, HFSR); ARMv7-M ARM (stack frame).
  */
 

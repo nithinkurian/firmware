@@ -8,7 +8,8 @@ This guide walks through `src/` in the order the code runs. Every file also has 
 src/
   app/              the application: main() and its tasks, DEMO= experiments, status report;
                     the same on every target (headers in app/include)
-  services/         used by every layer: logging, LEDs, the serial port wrapper
+  services/         used by every layer: logging, LEDs, the serial port wrapper, the driver
+                    lifecycle (driver.c)
                     (headers in services/include)
   os/
     include/rtos.h  the RTOS API the application calls; every backend implements all of it
@@ -52,8 +53,8 @@ On the PC, the host OS loads the program and calls `main()` directly.
 1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
 2. `initialise_monitor_handles()`: semihosting setup in `firmware_semi.elf` only.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
-4. `led_init()` and `led_lamp_test()`: all LEDs on for 300 ms (`services/led.c`).
-5. `serial_init()`: USART3 at 115200 baud (`bsp/h7/hal_usart.c`).
+4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`).
+5. `serial_init()`: initializes and starts the console driver `hal_usart_console`, USART3 at 115200 baud (`bsp/h7/hal_usart.c`). If it fails, the red LED goes on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
 6. Boot banner: two `LOG_INF` lines.
 7. `demo_start()`: only does something in `DEMO=` builds (`app/demo.c`).
 8. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
@@ -86,7 +87,7 @@ The stack line reads like this. `blink 912/2048 (44%)` means the blink task has 
 1. `include/log.h`: the macro becomes `log_write(LOG_LEVEL_INF, "rx", "got %s", data)`.
 2. `services/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `write(1, line, length)`.
 3. newlib routes `write` to `_write`:
-   - `firmware.elf`: `bsp/h7/startup/syscalls.c` `_write` calls `hal_usart_transmit`.
+   - `firmware.elf`: `bsp/h7/startup/syscalls.c` `_write` calls `driver_write(&hal_usart_console, ...)`, which checks the driver is running and calls `usart_write_op` in `bsp/h7/hal_usart.c`.
    - `firmware_semi.elf`: rdimon's `_write` hands the buffer to the debugger (semihosting), and OpenOCD prints it.
    - PC: the host `write` prints it to the terminal.
 4. `bsp/h7/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
@@ -119,13 +120,14 @@ The pthread backend runs the same `queue.c`. Its `port_wait` is `pthread_cond_ti
    - it loads that task's stack pointer and pops its registers
 4. The exception return pops the rest. The other task continues exactly where it was interrupted.
 
-More detail: `docs/notes/custom_rtos.md`.
+More detail: `docs/design/custom_rtos.md`.
 
 ## 7. When something goes wrong
 
 | Symptom | Where it comes from |
 |---|---|
 | Red LED on, an `E` line | Any `LOG_ERR` (`services/log.c`) |
+| Red LED on, no output at all | `serial_init()` failed: the console driver didn't start (`app/main.c`) |
 | Red LED blinking 1-4 times, `fault` lines | A CPU fault, `bsp/h7/hal_processor_faults.c`. Decode with `./build.sh decode h7-rtos`. |
 | `stack overflow in task X` | Custom RTOS canary check, `update_next_task()` in `os/rtos/task_scheduler.c` |
 | `W stack : X has used ...` | `app/status.c`: a task is close to its stack size |
@@ -134,19 +136,19 @@ More detail: `docs/notes/custom_rtos.md`.
 
 ## Reference documents
 
-Every source file starts with a header comment that says what the file is for and ends with a `Docs:` line. The project notes are named by path. The manuals are named by these short names, and their PDFs are in `docs/boards/stm32h743zi-nucleo/`:
+Every source file starts with a header comment that says what the file is for and ends with a `Docs:` line. The project notes are named by path. The manuals are named by these short names, and their PDFs are in `docs/reference/` (index in [docs/README.md](../docs/README.md)):
 
 | Short name | What it is | File |
 |---|---|---|
-| RM0433 | STM32H743 reference manual: every peripheral register (RCC, GPIO, USART, FLASH, PWR, EXTI) | `stm32h743zi/reference_manual_stm32h7.pdf` |
-| Datasheet | STM32H743ZI pins, alternate functions, electrical limits | `stm32h743zi/datasheet_stm32h743zi.pdf` |
+| RM0433 | STM32H743 reference manual: every peripheral register (RCC, GPIO, USART, FLASH, PWR, EXTI) | `stm32h7/reference_manual_stm32h7.pdf` |
+| Datasheet | STM32H743ZI pins, alternate functions, electrical limits | `stm32h7/datasheet_stm32h743zi.pdf` |
 | PM0253 | Cortex-M7 programming manual: core registers, exceptions, SCB, SysTick, NVIC, FPU | `cortex-m7/programming_manual_cortex-m7_stm32h7_f7.pdf` |
-| ARMv7-M ARM | Architecture reference: exception entry and return, EXC_RETURN, stack frames, fault status | `Arm/reference_manual_armv7m_architecture.pdf` |
-| AAPCS | Procedure call standard: which registers a function may clobber, 8-byte stack alignment | `Arm/procedure_call_standard_arm.pdf` |
-| UM1974 | Nucleo-144 user manual: LEDs, button, ST-LINK virtual COM port, solder bridges | `stm32h743zi-nucleo/user_manual_stm32_nucleo_144_boards.pdf` |
-| MB1137 schematic | Nucleo-144 board schematic | `stm32h743zi-nucleo/MB1137 schematic.pdf` |
+| ARMv7-M ARM | Architecture reference: exception entry and return, EXC_RETURN, stack frames, fault status | `arm/reference_manual_armv7m_architecture.pdf` |
+| AAPCS | Procedure call standard: which registers a function may clobber, 8-byte stack alignment | `arm/procedure_call_standard_arm.pdf` |
+| UM1974 | Nucleo-144 user manual: LEDs, button, ST-LINK virtual COM port, solder bridges | `nucleo-144/user_manual_stm32_nucleo_144_boards.pdf` |
+| MB1137 schematic | Nucleo-144 board schematic | `nucleo-144/MB1137 schematic.pdf` |
 
-Also useful: `docs/rtos/FreeRTOS/FreeRTOS.txt`, `docs/gdb/` (GDB and OpenOCD commands), `docs/scons/` (SCons manuals), `docs/compiler/arm_compiler_tool_chain.txt`.
+Also useful: `docs/reference/freertos/FreeRTOS.txt`, `docs/reference/gdb/` (GDB and OpenOCD commands), `docs/reference/scons/` (SCons manuals), `docs/reference/compiler/arm_compiler_tool_chain.txt`.
 
 ## Terms used in the comments
 

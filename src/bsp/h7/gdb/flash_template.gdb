@@ -5,7 +5,7 @@
 # OpenOCD has to keep running, because it answers every semihosting call (each log line).
 # Used by './build.sh load', 'loadsemi' and 'semi' (run.sh).
 #
-# Docs: docs/notes/flash_debug_semihosting.md "Generated GDB scripts"; docs/gdb/OpenOCD GDB Commands.txt
+# Docs: docs/guides/flashing_and_debugging.md "Generated GDB scripts"; docs/reference/gdb/OpenOCD GDB Commands.txt
 target remote localhost:3333
 monitor reset init
 load

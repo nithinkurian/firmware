@@ -1,7 +1,7 @@
 /*
  * newlib's system calls for a board with no OS underneath. printf, write, malloc and friends end
  * in these functions. Only two really do something here:
- *   _write   stdout/stderr bytes -> hal_usart_transmit (USART3).
+ *   _write   stdout/stderr bytes -> driver_write(&hal_usart_console) (USART3).
  *   _sbrk    grows the heap for malloc from 'end' (after .bss in AXI SRAM, stm32_ls.ld) up to
  *            MAIN_STACK_BYTES below the top of that SRAM, where the initial MSP stack is.
  * The rest are stubs that fail politely (no files, no processes).
@@ -9,7 +9,7 @@
  * system calls send the output to the debugger (semihosting).
  * Started from the STM32CubeIDE file below (licence kept).
  *
- * Docs: src/README.md "4. How a log line gets out"; docs/notes/flash_debug_semihosting.md
+ * Docs: src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
  *       "Where output goes"; newlib libc manual "System Calls" (what each stub must return).
  */
 
@@ -124,10 +124,11 @@ return len;
 }
 
 //stdout/stderr (printf, write) go to the console UART. The whole buffer is handed over in one
-//call, so hal_usart_transmit can queue a log line in one piece.
+//call, so the console driver can queue a log line in one piece. Before serial_init() the
+//driver isn't running and the bytes are dropped, but still reported as written.
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
-	hal_usart_transmit((uint8_t *)ptr, (uint16_t)len);
+	(void)driver_write(&hal_usart_console, ptr, (uint32_t)len, NULL);
 	return len;
 }
 

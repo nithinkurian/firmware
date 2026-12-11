@@ -21,7 +21,7 @@ API (JSON):
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
 
-Docs: docs/notes/flash_debug_semihosting.md (what load/semi/uart do); build.sh help.
+Docs: docs/guides/flashing_and_debugging.md (what load/semi/uart do); build.sh help.
 """
 
 import argparse

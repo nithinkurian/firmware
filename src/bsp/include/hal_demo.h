@@ -6,7 +6,7 @@
  * call them. Implemented in src/bsp/h7/hal_demo.c; src/bsp/pc/hal_demo.c returns false for the
  * board-only ones.
  *
- * Docs: readme.md "Demos" (the list and what to expect); docs/notes/memory_and_startup.md "Faults".
+ * Docs: docs/guides/demos.md (the list and what to expect); docs/design/memory_and_startup.md "Faults".
  */
 
 #include <stdbool.h>

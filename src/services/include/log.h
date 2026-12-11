@@ -17,7 +17,7 @@
  * ANSI colours. Both are applied in log.c, so changing them only rebuilds the app and services libraries.
  * Usable from tasks, from main() before the scheduler, and from fault handlers.
  *
- * Docs: src/README.md "4. How a log line gets out"; readme.md "Logs and LEDs", "UART tool".
+ * Docs: src/README.md "4. How a log line gets out"; docs/guides/logs.md "Log lines", "UART tool".
  */
 
 //Level numbers: a line is printed when its level <= the LOG= level

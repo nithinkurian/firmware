@@ -35,6 +35,11 @@ jobs:
           gcc -Wall -Wextra -Werror -Isrc/os/rtos/include test/test_timeout_list.c -o /tmp/test_timeout_list
           /tmp/test_timeout_list
 
+      - name: Driver lifecycle tests
+        run: |
+          gcc -Wall -Wextra -Werror -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/test_driver
+          /tmp/test_driver
+
   build:
     name: Build (scons)
     runs-on: ubuntu-latest

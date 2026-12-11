@@ -3,7 +3,7 @@
  * SysTick, PendSV, exception priorities and the initial stack frame of a task.
  * Interface: hal_cpu.h. The scheduler that uses them: src/os/rtos/task_scheduler.c.
  *
- * Docs: docs/notes/custom_rtos.md (how these fit together, the fake first frame);
+ * Docs: docs/design/custom_rtos.md (how these fit together, the fake first frame);
  *       PM0253 (PRIMASK, SysTick registers, SCB SHPR/ICSR); ARMv7-M ARM (exception stack frame).
  */
 
@@ -64,7 +64,7 @@ uint32_t get_interrupt_nesting(void)
 void cpu_halt(void)
 {
 	__asm volatile ("cpsid i" : : : "memory");
-	hal_usart_flush();
+	(void)driver_ioctl(&hal_usart_console, HAL_USART_IOCTL_FLUSH, NULL);
 	while(1)
 	{
 	}

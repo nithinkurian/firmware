@@ -5,7 +5,7 @@
  * API: rtos.h. Built into the custom RTOS (h7-rtos) and pthread (pc) backends, not FreeRTOS.
  *
  * Docs: src/README.md "5. How a queue send works"; kernel.h for the port rules;
- *       docs/notes/custom_rtos.md "Layers".
+ *       docs/design/custom_rtos.md "Layers".
  */
 
 #include "kernel.h"

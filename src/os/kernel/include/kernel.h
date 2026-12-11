@@ -15,7 +15,7 @@
  *   so callers re-check their condition in a loop and wait again for the time that is left.
  * - Only tasks block; nothing here may be called from an interrupt handler.
  *
- * Docs: src/README.md "5. How a queue send works"; docs/notes/custom_rtos.md "Layers",
+ * Docs: src/README.md "5. How a queue send works"; docs/design/custom_rtos.md "Layers",
  *       "Timeouts and the tick wrap", "Critical sections".
  */
 

@@ -4,8 +4,8 @@
 # "monitor arm semihosting enable" for debug_semi.gdb and is empty for debug.gdb.
 # Used by './build.sh debug' and 'debugsemi' (run.sh).
 #
-# Docs: docs/notes/flash_debug_semihosting.md "Generated GDB scripts"; docs/gdb/GDB Cheat Sheet.pdf,
-#       docs/gdb/OpenOCD GDB Commands.txt
+# Docs: docs/guides/flashing_and_debugging.md "Generated GDB scripts"; docs/reference/gdb/GDB Cheat Sheet.pdf,
+#       docs/reference/gdb/OpenOCD GDB Commands.txt
 target remote localhost:3333
 monitor reset init
 load

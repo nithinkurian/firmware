@@ -12,8 +12,8 @@
  * Everything here is for tasks only, not interrupt handlers.
  * The target picks the backend (SConstruct: h7-rtos, h7-free, pc); the application never does.
  *
- * Docs: src/README.md "Folders" and "3. What the tasks do"; docs/notes/custom_rtos.md;
- *       docs/rtos/FreeRTOS/FreeRTOS.txt for the FreeRTOS calls these map to.
+ * Docs: src/README.md "Folders" and "3. What the tasks do"; docs/design/custom_rtos.md;
+ *       docs/reference/freertos/FreeRTOS.txt for the FreeRTOS calls these map to.
  */
 
 #include <stdint.h>

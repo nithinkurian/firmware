@@ -12,7 +12,7 @@
  * src/bsp/h7/hal_cpu.c. Target h7-rtos.
  *
  * Docs: src/README.md "5. How a queue send works", "6. How a task switch happens";
- *       docs/notes/custom_rtos.md (all of it); ARMv7-M ARM "exception entry and return" for the
+ *       docs/design/custom_rtos.md (all of it); ARMv7-M ARM "exception entry and return" for the
  *       hardware frame and EXC_RETURN; PM0253 for PendSV, SysTick, CONTROL and PSP/MSP.
  */
 
@@ -114,7 +114,7 @@ taskhandle_t get_timer_task(void)
 	return &user_tasks[TIMER_SLOT];
 }
 
-//Runs when no other task is ready, so it must never block. A WFI here would let the core sleep until the next interrupt (see docs/todo.md).
+//Runs when no other task is ready, so it must never block. A WFI here would let the core sleep until the next interrupt (see docs/roadmap.md).
 static void idle_task(void* parameters)
 {
 	while(1);

@@ -5,7 +5,7 @@
  * while a high priority task waits (priority inversion). FreeRTOS mutexes do inherit.
  * API: rtos.h. Used by status.c to protect the message counters.
  *
- * Docs: queue.c (the wait loop); docs/notes/custom_rtos.md "Known limitations" (priority inheritance
+ * Docs: queue.c (the wait loop); docs/design/custom_rtos.md "Known limitations" (priority inheritance
  *       is listed as an exercise).
  */
 

@@ -47,4 +47,4 @@ It picks `firmware.elf` or `firmware_semi.elf` by build ID and warns if neither 
 With a debugger attached you can do the same by hand: `info symbol 0x08001d16` or `list *0x08001d16` in GDB.
 For IMPRECISERR the stacked PC is a few instructions after the store that failed. INVPC, UNSTKERR and STKERR usually mean a corrupted or overflowed stack: check for a `stack overflow in task` line first.
 
-Use `./build.sh DEMO=fault_*` to trigger each fault (see the readme). `fault_div0_task` faults inside a demo task, which exercises the PSP path.
+Use `./build.sh DEMO=fault_*` to trigger each fault (see [Demos](../guides/demos.md)). `fault_div0_task` faults inside a demo task, which exercises the PSP path.

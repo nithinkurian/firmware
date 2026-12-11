@@ -3,7 +3,7 @@
  * except the FPU one, which still exercises the task switching with a float across a delay.
  * Interface: hal_demo.h.
  *
- * Docs: readme.md "Demos"; src/bsp/h7/hal_demo.c for what the board versions do.
+ * Docs: docs/guides/demos.md; src/bsp/h7/hal_demo.c for what the board versions do.
  */
 
 #include "hal_demo.h"

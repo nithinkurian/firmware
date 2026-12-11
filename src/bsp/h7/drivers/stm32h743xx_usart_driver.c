@@ -2,7 +2,7 @@
  * Register-level USART driver for the STM32H743: peripheral clock, frame format and baud rate
  * setup, polled send, NVIC setup. API and option values: stm32h743xx_usart_driver.h.
  * hal_usart.c uses usart_init() and the NVIC calls, and does the interrupt-driven transmit itself.
- * The receive and the _it/_fifo/_dma functions are empty placeholders (see docs/todo.md).
+ * The receive and the _it/_fifo/_dma functions are empty placeholders (see docs/roadmap.md).
  *
  * Docs: RM0433 USART chapter (CR1, CR2, CR3, BRR, ISR, TDR, baud rate formula); PM0253 NVIC.
  */
@@ -361,7 +361,7 @@ void usart_irq_priorityconfig(uint8_t irq_number,uint32_t irq_priority)
 /*
  * usart_irq_handling()
  * Not implemented: the USART3 interrupt is handled directly by USART3_IRQHandler in
- * hal_usart.c. Kept for a future receive path (docs/todo.md, UART RX shell).
+ * hal_usart.c. Kept for a future receive path (docs/roadmap.md, UART RX shell).
  */
 void usart_irq_handling(uint8_t pin_number)
 {
