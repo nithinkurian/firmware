@@ -54,6 +54,6 @@ All documents are listed in [docs/README.md](docs/README.md). The main ones:
 | Logging, LEDs, serial port wrapper | `src/services/` |
 | HAL services used by app, services and OS (CPU, clock, board, faults, demos) | `src/bsp/include/hal_*.h` |
 | Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/*.py`, `src/**/lib_*.py` |
-| Tests (no board) | `test/`: script lint, UART tool, kernel timeouts, driver lifecycle, PC smoke test, GUI server |
+| Tests (no board) | `./build.sh test [suite]` (`test/run_tests.sh`), also the GUI's Tests section: script lint, UART and SWO tools, consoles, kernel timeouts, driver lifecycle, PC smoke test, GUI server |
 | GDB script templates | `src/bsp/h7/gdb/flash_template.gdb`, `src/bsp/h7/gdb/debug_template.gdb` |
 | Web GUI | `scripts/gui/` |

@@ -78,6 +78,9 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo'])
 		self.assertIn('swo', config['actions'])
 		self.assertNotIn('loadsemi', config['actions'])
+		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
+		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())
+		self.assertIn('driver', config['test_suites'])
 
 	def test_rejects_bad_requests(self):
 		for body in ({'action': 'rm'},
@@ -88,10 +91,21 @@ class GuiServerTest(unittest.TestCase):
 				{'action': 'load'},
 				{'action': 'build', 'options': {'CLOCK': 'turbo'}},
 				{'action': 'build', 'options': {'CC': 'evil'}},
-				{'action': 'decode', 'target': 'h7-rtos', 'text': 'no dump here'}):
+				{'action': 'decode', 'target': 'h7-rtos', 'text': 'no dump here'},
+				{'action': 'test', 'suite': 'rm -rf'},
+				{'action': 'test', 'suite': 'nonexistent'}):
 			status, reply = self.request('/api/jobs', body)
 			self.assertEqual(status, 400, body)
 			self.assertIn('error', reply)
+
+	def test_run_one_test_suite(self):
+		status, job = self.request('/api/jobs', {'action': 'test', 'suite': 'driver'})
+		self.assertEqual(status, 201, job)
+		self.assertTrue(job['command'].endswith('build.sh test driver'), job['command'])
+		self.assertEqual(job['title'], 'test driver')
+		lines, end = self.stream(job['id'])
+		self.assertEqual(end['state'], 'ok', '\n'.join(lines))
+		self.assertTrue(any('PASS driver' in l for l in lines), '\n'.join(lines))
 
 	def test_decode_from_saved_log(self):
 		if not (REPO_ROOT / 'build' / 'scons' / 'h7-rtos' / 'firmware.elf').is_file():

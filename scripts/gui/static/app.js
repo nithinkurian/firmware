@@ -244,6 +244,12 @@ function buildControls() {
 	$('log-args').value = localStorage.getItem('log-args') || '';
 	$('log-args').onchange = () => localStorage.setItem('log-args', $('log-args').value);
 
+	const suites = $('test-suite');
+	for (const suite of config.test_suites) suites.add(new Option(suite, suite));
+	suites.value = localStorage.getItem('test-suite') || 'all';
+	if (!config.test_suites.includes(suites.value)) suites.value = 'all';
+	suites.onchange = () => localStorage.setItem('test-suite', suites.value);
+
 	for (const button of document.querySelectorAll('aside button[data-action]')) {
 		button.onclick = () => start(button.dataset.action, button.dataset.scope);
 	}
@@ -262,6 +268,7 @@ async function start(action, scope, extra = {}) {
 		request.target = target;
 	}
 	if (['uart', 'semi', 'swo'].includes(action)) request.args = $('log-args').value;
+	if (action === 'test') request.suite = $('test-suite').value;
 	try {
 		const summary = await api('/api/jobs', request);
 		addJob(summary);

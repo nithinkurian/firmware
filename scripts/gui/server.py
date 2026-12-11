@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web front end for build.sh: build, clean, flash, run and collect logs from a browser.
+"""Local web front end for build.sh: build, clean, flash, run, test and collect logs from a browser.
 
 Every button runs a ./build.sh command (shown above its output), so the command line stays the
 one source of truth and anything the page does can be repeated in a terminal. Commands run in a
@@ -11,11 +11,12 @@ Python standard library only. Listens on 127.0.0.1, so only this machine can rea
   ./build.sh gui [--port 8765] [--no-browser]
 
 API (JSON):
-  GET  /api/config            targets and option values, read from SConstruct
+  GET  /api/config            targets and option values, read from SConstruct; test suites from test/run_tests.sh
   GET  /api/logs              saved logs in build/logs, newest first
   GET  /api/jobs              all jobs: id, title, command, state, exit code
   POST /api/jobs              {"action", "target", "options": {...}, "args": "...",
-                               "text": "..." or "log": "<name in build/logs>" (decode)}
+                               "text": "..." or "log": "<name in build/logs>" (decode),
+                               "suite": "all" or one of config test_suites (test)}
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
@@ -63,7 +64,9 @@ ACTIONS = {
 	'swo':      (True,  True,  True),
 	'decode':   (True,  True,  False),
 	'analyzer': (False, False, True),
+	'test':     (False, False, False),
 }
+TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
 BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'OPT': 'opt_levels',
 	'DEMO': 'demos', 'COLOUR': None}
@@ -98,7 +101,13 @@ def read_config():
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},
 	}
 	actions = {name: {'target': t, 'board': b, 'long': l} for name, (t, b, l) in ACTIONS.items()}
-	return {'targets': targets, 'options': options, 'actions': actions}
+	return {'targets': targets, 'options': options, 'actions': actions, 'test_suites': test_suites()}
+
+
+def test_suites():
+	"""Suite names from test/run_tests.sh --list, "all" first, so the page offers what the script runs."""
+	result = subprocess.run(['bash', str(TEST_SCRIPT), '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
+	return ['all'] + result.stdout.split() if result.returncode == 0 else ['all']
 
 
 class Job:
@@ -298,6 +307,12 @@ def command_for(request, config):
 		argv += ['decode', target, path]
 		cleanup = lambda: os.unlink(path)
 		title = 'decode ' + target + (' ' + str(request['source'])[:40] if request.get('source') else '')
+	elif action == 'test':
+		suite = str(request.get('suite') or 'all')
+		if suite not in config['test_suites']:
+			raise BadRequest('unknown test suite: %r (one of %s)' % (suite, config['test_suites']))
+		argv += ['test'] + ([] if suite == 'all' else [suite])
+		title = 'test ' + suite
 	else:
 		argv.append(action)
 		if target:

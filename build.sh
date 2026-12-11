@@ -33,6 +33,8 @@ Commands:
                           (log build/logs/swo_*); stop other openocd first
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
+  test [suite...]       - the tests that need no board (default all): lint uart swo consoles kernel
+                          driver smoke gui; see test/run_tests.sh
   gui [--port N] [--no-browser] - web page (http://127.0.0.1:8765) with buttons for all of the
                           above, a log view per command (colours, level filter, save); Ctrl-C stops it
   help                  - show this message
@@ -136,6 +138,10 @@ while [[ $# -gt 0 ]]; do
 		gui)
 			shift
 			exec "$PYTHON" "${SCRIPT_DIR}/scripts/gui/server.py" "$@"
+			;;
+		test)
+			shift
+			exec bash "${SCRIPT_DIR}/test/run_tests.sh" "$@"
 			;;
 		openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"

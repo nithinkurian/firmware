@@ -23,7 +23,7 @@ jobs:
         run: bash test/lint_scripts.sh
 
       - name: Shellcheck test scripts
-        run: shellcheck test/lint_scripts.sh test/smoke_pc.sh
+        run: shellcheck test/lint_scripts.sh test/smoke_pc.sh test/run_tests.sh
 
       - name: UART tool tests (pseudo-terminal, no board)
         run: python3 test/test_uart_tool.py
