@@ -1,6 +1,6 @@
 # Memory map and startup (STM32H743ZI)
 
-Code: `src/bsp/h7/stm32_ls.ld` and `stm32_startup.c`.
+Code: `src/bsp/h7/startup/stm32_ls.ld` and `stm32_startup.c`.
 
 ## Memory regions in the linker script
 | Region | Address | Size | Used for |
@@ -41,7 +41,7 @@ It picks `firmware.elf` or `firmware_semi.elf` by build ID and warns if neither 
 ```text
   PC    0x08001d16  hal_demo_fault_divide_by_zero at src/bsp/h7/hal_demo.c:39
           volatile int result = 10 / divisor;
-  LR    0x08000f07  fault_task at src/common/demo.c:34
+  LR    0x08000f07  fault_task at src/app/demo.c:34
           report(hal_demo_fault_divide_by_zero());
 ```
 With a debugger attached you can do the same by hand: `info symbol 0x08001d16` or `list *0x08001d16` in GDB.

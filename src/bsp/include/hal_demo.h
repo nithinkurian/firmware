@@ -2,7 +2,7 @@
 #define HAL_DEMO_H
 
 /*
- * Board experiments for the DEMO=<name> builds (src/common/demo.c picks one). Normal builds don't
+ * Board experiments for the DEMO=<name> builds (src/app/demo.c picks one). Normal builds don't
  * call them. Implemented in src/bsp/h7/hal_demo.c; src/bsp/pc/hal_demo.c returns false for the
  * board-only ones.
  *

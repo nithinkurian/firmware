@@ -37,23 +37,24 @@ Editor navigation (go to definition, errors as you type): every build also write
 # Code map
 | Topic | Where |
 |---|---|
-| Application (tasks, queue, timer, semaphore, mutex) | `src/common/main.c` |
-| `DEMO=` experiments | `src/common/demo.c`, board parts in `src/bsp/<board>/hal_demo.c` |
+| Application (tasks, queue, timer, semaphore, mutex) | `src/app/main.c` |
+| `DEMO=` experiments | `src/app/demo.c`, board parts in `src/bsp/<board>/hal_demo.c` |
 | RTOS API shared by all backends | `src/os/include/rtos.h` |
 | Queue, semaphore, mutex, notification, delay, timers (custom RTOS and pthread) | `src/os/kernel/`, port in `kernel.h` |
 | Custom RTOS scheduler, SysTick, PendSV context switch | `src/os/rtos/task_scheduler.c`, `src/bsp/h7/hal_cpu.c` |
 | FreeRTOS kernel and wrapper | `src/os/free/`, wrapper in `freertos.c` |
 | pthread port for the PC build | `src/os/pthread/task_scheduler.c` |
 | System clock (HSI or PLL1 400 MHz) | `src/bsp/h7/hal_clock.c` |
-| Vector table, Reset_Handler, SystemInit | `src/bsp/h7/stm32_startup.c` |
-| Linker script and memory map | `src/bsp/h7/stm32_ls.ld` |
-| newlib syscalls (`_write`, `_sbrk`) | `src/bsp/h7/syscalls.c` |
+| Vector table, Reset_Handler, SystemInit | `src/bsp/h7/startup/stm32_startup.c` |
+| Linker script and memory map | `src/bsp/h7/startup/stm32_ls.ld` |
+| newlib syscalls (`_write`, `_sbrk`) | `src/bsp/h7/startup/syscalls.c` |
 | Fault enable and handlers | `src/bsp/h7/hal_processor_faults.c` |
-| Register-level GPIO and USART drivers | `src/bsp/h7/stm32h743xx_*_driver.c` |
-| HAL used by common code (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
+| Register-level GPIO and USART drivers | `src/bsp/h7/drivers/` |
+| Logging, LEDs, serial port wrapper | `src/services/` |
+| HAL used by app, services and OS (LED, serial, CPU) | `src/bsp/include/hal_*.h` |
 | Build setup (targets, toolchain flags) | `SConstruct`, `target_*.py`, `site_scons/*.py`, `src/**/lib_*.py` |
 | Tests (no board) | `test/`: script lint, UART tool, kernel timeouts, PC smoke test |
-| GDB script templates | `src/flash_template.gdb`, `src/debug_template.gdb` |
+| GDB script templates | `src/bsp/h7/gdb/flash_template.gdb`, `src/bsp/h7/gdb/debug_template.gdb` |
 
 Notes:
 - [Reading the source](src/README.md): the code in the order it runs, from reset to a log line on the UART
@@ -63,7 +64,7 @@ Notes:
 - [To do](docs/todo.md): planned work (WFI idle, watchdog, UART shell, tools download)
 
 # Demos
-`./build.sh DEMO=<name>` compiles one experiment from `src/common/demo.c`. `main()` calls `demo_start()` after the boot banner: fault demos fire there, the task demos create their own tasks next to the normal application. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers log CFSR/HFSR and the stacked registers (on the ST-LINK serial port at 115200 with `load`, or in the OpenOCD terminal with `loadsemi`), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. Paste the dump into `./build.sh decode h7-rtos` to get the function, file:line and source line for PC, LR and the call chain (see [memory and startup](docs/notes/memory_and_startup.md#faults)).
+`./build.sh DEMO=<name>` compiles one experiment from `src/app/demo.c`. `main()` calls `demo_start()` after the boot banner: fault demos fire there, the task demos create their own tasks next to the normal application. The setting is not remembered: the next build without `DEMO` goes back to the normal firmware. The fault handlers log CFSR/HFSR and the stacked registers (on the ST-LINK serial port at 115200 with `load`, or in the OpenOCD terminal with `loadsemi`), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. Paste the dump into `./build.sh decode h7-rtos` to get the function, file:line and source line for PC, LR and the call chain (see [memory and startup](docs/notes/memory_and_startup.md#faults)).
 
 | DEMO | What it does |
 |---|---|
@@ -78,7 +79,7 @@ Notes:
 On the PC target the board demos log "not supported" and are skipped; `fpu_tasks` runs with a plain float.
 
 # Logs and LEDs
-Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s two status lines follow: the message counters, and the stack use of each task.
+Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first two lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), and the system clock. Every 5 s two status lines follow: the message counters, and the stack use of each task.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
 00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI)

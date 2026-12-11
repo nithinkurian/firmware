@@ -1,0 +1,21 @@
+# SCons script for the services library (libservices.a): logging, the serial port wrapper and
+# the LEDs. Used by the application, the OS backends and the board's fault handlers alike.
+# lib_type ('h7' or 'pc', from SConstruct) picks the compiler. Built into
+# build/scons/libs/services/<lib_type>.
+#
+# Docs: src/README.md "Folders"; docs/scons/scons-user.pdf.
+from Environments import *
+
+sources = []
+sources.append('log.c')
+sources.append('serial.c')
+sources.append('led.c')
+
+#From SConstruct: LOG_LEVEL and LOG_COLOUR are used by log.c
+Import('lib_type', 'app_defines')
+
+env = get_stm32_env() if lib_type == 'h7' else get_x86_64_env()
+env.Append(CPPPATH=['#src/services/include','#src/bsp/include','#src/os/include'])
+env.Append(CPPDEFINES=app_defines)
+source_obj = env.Object(sources)
+env.Library('services',source_obj)

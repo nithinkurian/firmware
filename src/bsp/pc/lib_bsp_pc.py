@@ -20,6 +20,6 @@ Import('bsp_defines')
 
 env = get_x86_64_env()
 env.Append(CPPDEFINES=bsp_defines)
-env.Append(CPPPATH=['#src/include','#src/bsp/include','#src/os/include'])
+env.Append(CPPPATH=['#src/services/include','#src/bsp/include','#src/os/include'])
 source_obj = env.Object(source)
 env.Library('bsp',source_obj)

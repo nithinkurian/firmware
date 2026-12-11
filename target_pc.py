@@ -11,12 +11,14 @@ env.Append(BOARD_NAME=board)
 env.Append(TARGET_NAME=target_name)
 env.Append(LINKFLAGS='-Wl,-Map=build/scons/'+'${TARGET_NAME}'+'/firmware.map')
 
-firmware = env.Program('firmware.elf',[],	
-	LIBS=['common','bsp','os'],
-	LIBPATH=['#build/scons/libs/common/'+'${BOARD_NAME}',
-			'#build/scons/libs/bsp/'+'${BOARD_NAME}',
-			'#build/scons/libs/os/'+'${OS_NAME}'])
-env.Depends(firmware, '#build/scons/libs/common/'+'${BOARD_NAME}'+'/libcommon.a')
-env.Depends(firmware, '#build/scons/libs/bsp/'+'${BOARD_NAME}'+'/libbsp.a')
-env.Depends(firmware, '#build/scons/libs/os/'+'${OS_NAME}'+'/libos.a')
+#Libraries the program links (built by SConstruct's libs list); bsp and os choose the board and OS
+LIBS = ['app', 'services', 'bsp', 'os']
+LIBPATH = ['#build/scons/libs/app/${BOARD_NAME}',
+		'#build/scons/libs/services/${BOARD_NAME}',
+		'#build/scons/libs/bsp/${BOARD_NAME}',
+		'#build/scons/libs/os/${OS_NAME}']
+
+firmware = env.Program('firmware.elf', [], LIBS=LIBS, LIBPATH=LIBPATH)
+for lib, path in zip(LIBS, LIBPATH):
+	env.Depends(firmware, path + '/lib' + lib + '.a')
 env.SideEffect('firmware.map', firmware)

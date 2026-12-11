@@ -10,7 +10,7 @@ All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_D
 GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to `arm-none-eabi-gdb` on `PATH`. Override it with `ARM_GCC_GDB`, or with `build.sh -g <gdb>` / `-t <toolchain bin dir>`.
 
 ## Generated GDB scripts
-Built from `src/flash_template.gdb` and `src/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise. `##Exit##` (flash template only) becomes `monitor exit` for `flash.gdb` and is empty for `flash_semi.gdb`.
+Built from `src/bsp/h7/gdb/flash_template.gdb` and `src/bsp/h7/gdb/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for the `_semi` images and is empty otherwise. `##Exit##` (flash template only) becomes `monitor exit` for `flash.gdb` and is empty for `flash_semi.gdb`.
 ```
 target remote localhost:3333
 monitor reset init
@@ -31,7 +31,7 @@ quit
 | `firmware.elf` (`--specs=nano.specs`, `syscalls.c`) | USART3: `_write` passes the buffer to `hal_usart_transmit`, which queues it for the TX interrupt | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
 | `firmware_semi.elf` (`--specs=rdimon.specs`) | Semihosting: appears in the **OpenOCD** terminal | USART3 as above |
 
-`log_write` (`src/common/log.c`) formats a whole line and calls `write()`, which reaches the same `_write` as `printf` but skips stdio buffering.
+`log_write` (`src/services/log.c`) formats a whole line and calls `write()`, which reaches the same `_write` as `printf` but skips stdio buffering.
 Output before `serial_init()` is dropped in the normal build; the lamp test covers that window.
 `hal_usart_transmit` copies each buffer into a 1 KB ring in one go (interrupts off for a few microseconds) and `USART3_IRQHandler` sends it byte by byte. Lines from different tasks therefore never mix, which they did when every byte was sent by polling and a 1 ms tick could switch tasks mid-line. In handler mode or with interrupts masked (fault handlers, PendSV, critical sections) it drains the ring and sends by polling, so fault dumps still come out in order.
 The semihosting image doesn't need this: the core is halted for each semihosting call, so a line can't be interrupted.

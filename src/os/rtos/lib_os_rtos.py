@@ -11,6 +11,6 @@ source = []
 source.append('task_scheduler.c')
 
 env = get_stm32_env()
-env.Append(CPPPATH=['#src/os/include','#src/os/rtos/include','#src/bsp/include','#src/include'])
+env.Append(CPPPATH=['#src/os/include','#src/os/rtos/include','#src/bsp/include','#src/services/include'])
 source_obj = env.Object(source) + kernel_objects(env)
 env.Library('os',source_obj)

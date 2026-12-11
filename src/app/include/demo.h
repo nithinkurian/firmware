@@ -2,7 +2,7 @@
 #define DEMO_H
 
 /*
- * Entry point of the DEMO=<name> experiments, implemented in src/common/demo.c (board parts in
+ * Entry point of the DEMO=<name> experiments, implemented in src/app/demo.c (board parts in
  * src/bsp/<board>/hal_demo.c). Keeps every experiment out of main.c.
  *
  * Docs: readme.md "Demos".

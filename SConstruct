@@ -11,7 +11,7 @@ fw_targets = [
 	('pc',      'pc', 'pthread'),
 ]
 
-#DEMO=<name> on the command line selects an experiment in src/common/demo.c
+#DEMO=<name> on the command line selects an experiment in src/app/demo.c
 demos = {
 	'none':           None,
 	'fault_undef':    'DEMO_FAULT_UNDEFINED_INSTRUCTION',
@@ -25,7 +25,7 @@ demo = ARGUMENTS.get('DEMO', 'none')
 if demo not in demos:
 	print('Unknown DEMO=' + demo + ', choose one of: ' + ', '.join(demos))
 	Exit(2)
-#LOG=err|wrn|inf|dbg sets the log level, COLOUR=0 turns off ANSI colours (see src/include/log.h)
+#LOG=err|wrn|inf|dbg sets the log level, COLOUR=0 turns off ANSI colours (see src/services/include/log.h)
 log_levels = {'err': 1, 'wrn': 2, 'inf': 3, 'dbg': 4}
 log = ARGUMENTS.get('LOG', 'dbg')	#default: everything, debug lines included
 if log not in log_levels:
@@ -38,18 +38,18 @@ if ARGUMENTS.get('OPT', '0') not in opt_levels:
 	print('Unknown OPT=' + ARGUMENTS.get('OPT') + ', choose one of: ' + ', '.join(opt_levels))
 	Exit(2)
 
-#Defines for the common library only (main.c, log.c)
-common_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
+#Defines for the app and services libraries only (main.c, demo.c, log.c...)
+app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1')]
 if demos[demo]:
-	common_defines.append(demos[demo])
-	common_defines.append('DEMO_NAME=\\"' + demo + '\\"')
+	app_defines.append(demos[demo])
+	app_defines.append('DEMO_NAME=\\"' + demo + '\\"')
 #Git revision for the boot banner; "-dirty" means uncommitted changes were built
 try:
 	git_rev = subprocess.check_output(['git', 'describe', '--always', '--dirty'], stderr=subprocess.DEVNULL, text=True).strip()
 except (OSError, subprocess.CalledProcessError):
 	git_rev = 'unknown'
-common_defines.append('GIT_REV=\\"' + git_rev + '\\"')
-Export('common_defines')
+app_defines.append('GIT_REV=\\"' + git_rev + '\\"')
+Export('app_defines')
 
 #CLOCK=pll400|hsi selects the board's system clock (src/bsp/h7/hal_clock.c), board libraries only
 clocks = {'hsi': 'CLOCK_HSI', 'pll400': 'CLOCK_PLL400'}
@@ -73,25 +73,30 @@ AddPostAction(run_script, Chmod('$TARGET', 0o755))
 
 Alias('libs', 'build/scons/libs/')
 
-#Each lib is built by <src_dir>/lib_<lib>_<lib_type>.py into build/scons/libs/<lib>/<lib_type>
+#Each lib is built by its script into build/scons/libs/<lib>/<lib_type>. Board-independent
+#libraries (app, services) have one script for every board; lib_type picks the compiler.
+#Board and OS libraries have one script per variant (lib_<lib>_<lib_type>.py).
 libs = [
-	{"src_dir":"src/common",     "lib":"common", "lib_type":"pc"},
-	{"src_dir":"src/common",     "lib":"common", "lib_type":"h7"},
-	{"src_dir":"src/bsp/pc",     "lib":"bsp",    "lib_type":"pc"},
-	{"src_dir":"src/bsp/h7",     "lib":"bsp",    "lib_type":"h7"},
-	{"src_dir":"src/os/pthread", "lib":"os",     "lib_type":"pthread"},
-	{"src_dir":"src/os/free",    "lib":"os",     "lib_type":"free"},
-	{"src_dir":"src/os/rtos",    "lib":"os",     "lib_type":"rtos"},
+	{"src_dir":"src/app",        "lib":"app",      "lib_type":"pc",      "script":"lib_app.py"},
+	{"src_dir":"src/app",        "lib":"app",      "lib_type":"h7",      "script":"lib_app.py"},
+	{"src_dir":"src/services",   "lib":"services", "lib_type":"pc",      "script":"lib_services.py"},
+	{"src_dir":"src/services",   "lib":"services", "lib_type":"h7",      "script":"lib_services.py"},
+	{"src_dir":"src/bsp/pc",     "lib":"bsp",      "lib_type":"pc",      "script":"lib_bsp_pc.py"},
+	{"src_dir":"src/bsp/h7",     "lib":"bsp",      "lib_type":"h7",      "script":"lib_bsp_h7.py"},
+	{"src_dir":"src/os/pthread", "lib":"os",       "lib_type":"pthread", "script":"lib_os_pthread.py"},
+	{"src_dir":"src/os/free",    "lib":"os",       "lib_type":"free",    "script":"lib_os_free.py"},
+	{"src_dir":"src/os/rtos",    "lib":"os",       "lib_type":"rtos",    "script":"lib_os_rtos.py"},
 ]
 
 for lib in libs:
-	SConscript(lib['src_dir']+'/lib_'+lib['lib']+'_'+lib['lib_type']+'.py', 
+	SConscript(lib['src_dir']+'/'+lib['script'],
 		variant_dir='build/scons/libs/'+lib['lib']+'/'+lib['lib_type'],
-		src_dir=lib['src_dir'], duplicate=False)
+		src_dir=lib['src_dir'], duplicate=False,
+		exports={'lib_type': lib['lib_type']})
 
 #compile_commands.json in the top folder, for clangd (go to definition, errors as you type).
 #SCons records every compile in build/compile_commands_all.json; some files are compiled more than
-#once (src/common for pc and h7, src/os/kernel for rtos and pthread, syscalls.c per h7 target), and
+#once (src/app and src/services for pc and h7, src/os/kernel for rtos and pthread, syscalls.c per h7 target), and
 #clangd wants one entry per file, so the board build is kept: h7-rtos first, then FreeRTOS, then PC.
 #The ARM compiler is written with its full path so clangd (--query-driver) can ask it for newlib's
 #include folders; the build itself finds it through PATH.

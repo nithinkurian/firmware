@@ -54,7 +54,7 @@ Board workflow:
 
 Build options (passed to scons):
   DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
-                          fault_div0_task, fpu_tasks, mco2 (see src/common/demo.c)
+                          fault_div0_task, fpu_tasks, mco2 (see src/app/demo.c)
   LOG=err|wrn|inf|dbg   - log level (default dbg, which also logs LED changes on the PC; inf for quieter output)
   COLOUR=0              - no ANSI colours in log lines
   OPT=0|g|1|2|s         - optimisation level for everything (default 0)

@@ -1,5 +1,5 @@
 /*
- * Board experiments for the DEMO=<name> builds, see src/common/demo.c: deliberate faults
+ * Board experiments for the DEMO=<name> builds, see src/app/demo.c: deliberate faults
  * (undefined instruction, invalid state, divide by zero), the MCO2 clock output, and the FPU
  * register check. Interface: hal_demo.h.
  *

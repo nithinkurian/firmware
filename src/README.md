@@ -6,8 +6,10 @@ This guide walks through `src/` in the order the code runs. Every file also has 
 
 ```text
 src/
-  include/          headers for the application layer (log, led, serial, status, demo)
-  common/           application: main.c and the small modules it uses; the same on every target
+  app/              the application: main() and its tasks, DEMO= experiments, status report;
+                    the same on every target (headers in app/include)
+  services/         used by every layer: logging, LEDs, the serial port wrapper
+                    (headers in services/include)
   os/
     include/rtos.h  the RTOS API the application calls; every backend implements all of it
     kernel/         queues, semaphores, mutexes, notifications, delays, software timers,
@@ -16,16 +18,19 @@ src/
     pthread/        PC backend: host threads, the port with a mutex + condition variable
     free/           FreeRTOS kernel (upstream files) + freertos.c, the wrapper to rtos.h
   bsp/
-    include/hal_*.h hardware API used by common/ and os/ (CPU, GPIO, UART, clock, board, demo)
-    h7/             STM32H743 Nucleo-144: startup, linker script, HAL, register-level drivers
+    include/hal_*.h hardware API used by app/, services/ and os/ (CPU, GPIO, UART, clock, board, demo)
+    h7/             STM32H743 Nucleo-144
+      hal_*.c       the HAL for this board
+      drivers/      register-level GPIO and USART drivers; register headers in drivers/include
+      startup/      vector table and Reset_Handler, newlib syscalls, linker script
+      gdb/          flash/debug templates, turned into build/scons/<target>/*.gdb by the build
     pc/             the same HAL for the PC: prints instead of LEDs, stdout instead of the UART
-  flash_template.gdb, debug_template.gdb   turned into build/scons/<target>/*.gdb by the build
 ```
 
 Every layer only calls the layer below it through its header:
 
 ```text
-common/main.c ──> rtos.h ──> os/<backend>/ ──> hal_cpu.h ──> bsp/<board>/
+app/main.c ──> rtos.h ──> os/<backend>/ ──> hal_cpu.h ──> bsp/<board>/
        └────────> led.h, log.h ──> hal_gpio.h, hal_usart.h ──> bsp/<board>/
 ```
 
@@ -36,21 +41,21 @@ Which backend and board get linked is decided by the target (`h7-rtos`, `h7-free
 | Step | Where | What happens |
 |---|---|---|
 | 1 | hardware | The core reads two words from `0x08000000`: the initial MSP (`vectors[0]` = end of AXI SRAM) and the reset handler address (`vectors[1]`). |
-| 2 | `bsp/h7/stm32_startup.c` `Reset_Handler` | Calls `SystemInit`: enables the FPU (CPACR), sets safe flash wait states, puts the clocks back to their reset state. |
+| 2 | `bsp/h7/startup/stm32_startup.c` `Reset_Handler` | Calls `SystemInit`: enables the FPU (CPACR), sets safe flash wait states, puts the clocks back to their reset state. |
 | 3 | same | Copies `.data` (initialised globals) from flash to SRAM and zeroes `.bss`. The linker script `stm32_ls.ld` defines where those are (`_sdata`, `_la_data`, `_sbss`, ...). |
 | 4 | same | Calls `__libc_init_array` (newlib constructors), then `main()`. |
 
 On the PC, the host OS loads the program and calls `main()` directly.
 
-## 2. main() (`common/main.c`)
+## 2. main() (`app/main.c`)
 
 1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
 2. `initialise_monitor_handles()`: semihosting setup in `firmware_semi.elf` only.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
-4. `led_init()` and `led_lamp_test()`: all LEDs on for 300 ms (`common/led.c`).
+4. `led_init()` and `led_lamp_test()`: all LEDs on for 300 ms (`services/led.c`).
 5. `serial_init()`: USART3 at 115200 baud (`bsp/h7/hal_usart.c`).
 6. Boot banner: two `LOG_INF` lines.
-7. `demo_start()`: only does something in `DEMO=` builds (`common/demo.c`).
+7. `demo_start()`: only does something in `DEMO=` builds (`app/demo.c`).
 8. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
 9. `run_scheduler()`: tasks start, and this call never returns on the board.
 
@@ -65,7 +70,7 @@ timer task ──"Welcome to queue"──> data queue ──> rx task ──DATA
                                                      blink task <── blink semaphore
 ```
 
-The timer callback also logs the status lines (`common/status.c`; the numbers are an illustration):
+The timer callback also logs the status lines (`app/status.c`; the numbers are an illustration):
 
 ```text
 I status : messages sent=2 received=1
@@ -79,9 +84,9 @@ The stack line reads like this. `blink 912/2048 (44%)` means the blink task has 
 `LOG_INF("rx", "got %s", data)` in a task:
 
 1. `include/log.h`: the macro becomes `log_write(LOG_LEVEL_INF, "rx", "got %s", data)`.
-2. `common/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `write(1, line, length)`.
+2. `services/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `write(1, line, length)`.
 3. newlib routes `write` to `_write`:
-   - `firmware.elf`: `bsp/h7/syscalls.c` `_write` calls `hal_usart_transmit`.
+   - `firmware.elf`: `bsp/h7/startup/syscalls.c` `_write` calls `hal_usart_transmit`.
    - `firmware_semi.elf`: rdimon's `_write` hands the buffer to the debugger (semihosting), and OpenOCD prints it.
    - PC: the host `write` prints it to the terminal.
 4. `bsp/h7/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
@@ -120,10 +125,10 @@ More detail: `docs/notes/custom_rtos.md`.
 
 | Symptom | Where it comes from |
 |---|---|
-| Red LED on, an `E` line | Any `LOG_ERR` (`common/log.c`) |
+| Red LED on, an `E` line | Any `LOG_ERR` (`services/log.c`) |
 | Red LED blinking 1-4 times, `fault` lines | A CPU fault, `bsp/h7/hal_processor_faults.c`. Decode with `./build.sh decode h7-rtos`. |
 | `stack overflow in task X` | Custom RTOS canary check, `update_next_task()` in `os/rtos/task_scheduler.c` |
-| `W stack : X has used ...` | `common/status.c`: a task is close to its stack size |
+| `W stack : X has used ...` | `app/status.c`: a task is close to its stack size |
 | `kernel : ...` and a stop | `kernel_fatal()`: a kernel object was misused (NULL handle, blocking with interrupts off) |
 | Yellow heartbeat stops | The scheduler or the blink task is stuck |
 

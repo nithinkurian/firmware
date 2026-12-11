@@ -12,7 +12,7 @@
  */
 
 #include <stdint.h>
-#include "common.h"
+#include "reg_bits.h"
 
 
 /*****************************Base Address of Core Hardware******************************/

@@ -3,7 +3,7 @@
 
 /*
  * Pin-level GPIO for the application (led.c). A pin is named by port number and pin number,
- * e.g. PORT_B, 7 = PB7, so common code needs no register addresses.
+ * e.g. PORT_B, 7 = PB7, so code above the HAL needs no register addresses.
  * Implemented in src/bsp/h7/hal_gpio.c (GPIOA..GPIOK) and src/bsp/pc/hal_gpio.c (logs LED changes).
  *
  * Docs: RM0433 GPIO chapter; UM1974 "LEDs" and "Push-buttons" (which pins the board uses).

@@ -1,5 +1,5 @@
-#ifndef COMMON_H
-#define COMMON_H
+#ifndef REG_BITS_H
+#define REG_BITS_H
 
 /*
  * Small helpers shared by the board's register-level code (stm32h743xx.h, cortexm7.h and the
@@ -39,4 +39,4 @@
 
 
 
-#endif // COMMON_H
+#endif // REG_BITS_H

@@ -2,7 +2,7 @@
 #define LED_H
 
 /*
- * The board's three user LEDs, by role rather than by pin. Implemented in src/common/led.c on
+ * The board's three user LEDs, by role rather than by pin. Implemented in src/services/led.c on
  * top of hal_gpio.h, so the same calls work on the board and on the PC.
  *
  * Docs: readme.md "Logs and LEDs"; src/README.md "7. When something goes wrong"; UM1974 "LEDs".

@@ -14,7 +14,7 @@
  * per message), DBG the detail behind it (task start, every notification, LED and IRQ events).
  *
  * Build options (scons): LOG=err|wrn|inf|dbg sets the level (default dbg), COLOUR=0 drops the
- * ANSI colours. Both are applied in log.c, so changing them only rebuilds the common library.
+ * ANSI colours. Both are applied in log.c, so changing them only rebuilds the app and services libraries.
  * Usable from tasks, from main() before the scheduler, and from fault handlers.
  *
  * Docs: src/README.md "4. How a log line gets out"; readme.md "Logs and LEDs", "UART tool".

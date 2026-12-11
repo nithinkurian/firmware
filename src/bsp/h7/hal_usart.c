@@ -163,7 +163,7 @@ void hal_usart_flush(void)
     }
 }
 
-//The board's console UART (USART3 here); common code doesn't need to know which instance it is.
+//The board's console UART (USART3 here); code above the HAL doesn't need to know which instance it is.
 //Also the target of newlib's _write (syscalls.c), so printf and log_write end up here.
 //Output before hal_usart_init() is dropped. Bytes are sent unchanged.
 void hal_usart_transmit(uint8_t *buffer,uint16_t length)
