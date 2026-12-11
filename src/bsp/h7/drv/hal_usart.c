@@ -198,7 +198,8 @@ static uint32_t usart_div(uint32_t baud, bool over8)
  * Clock on, then the frame with UE clear (most CR bits are only writable while UE is 0).
  * CR1/CR2/CR3 = 0 means 8 data bits, no parity, 1 stop bit, no flow control; on top of that
  * the FIFOs (FIFOEN, writable only while UE is 0), the FIFO thresholds, the receiver timeout, the
- * directions, the receive (RX FIFO threshold, timeout) and error interrupts, OVER8 and BRR. With OVER8, BRR
+ * transmitter, the receive (RX FIFO threshold, timeout) and error interrupts, OVER8 and BRR. The
+ * receiver (RE) is turned on by usart_init_op once the RX pin is connected. With OVER8, BRR
  * holds USARTDIV with its low 4 bits shifted right by one and bit 3 clear.
  */
 static void usart_configure(usart_t *u, uint32_t div, bool over8)
@@ -209,7 +210,7 @@ static void usart_configure(usart_t *u, uint32_t div, bool over8)
     u->regs->CR3 = USART_CR3_EIE | USART_CR3_TXFTCFG_HALF | USART_CR3_RXFTCFG_HALF | USART_CR3_RXFTIE;
     u->regs->RTOR = RX_TIMEOUT_BITS;
     u->regs->BRR = over8 ? ((div & 0xFFF0U) | ((div & 0xFU) >> 1)) : div;
-    u->regs->CR1 = USART_CR1_FIFOEN | USART_CR1_TE | USART_CR1_RE | USART_CR1_RTOIE | USART_CR1_PEIE |
+    u->regs->CR1 = USART_CR1_FIFOEN | USART_CR1_TE | USART_CR1_RTOIE | USART_CR1_PEIE |
                    (over8 ? USART_CR1_OVER8 : 0U);
     u->regs->CR1 |= USART_CR1_UE;
 }
@@ -244,6 +245,9 @@ static void pin_init(const hal_usart_pin_t *pin)
 //The USART is enabled before the pins are switched to it, so TX is already idle (high) when it
 //reaches the pin. Muxing first lets the line drop low for a moment, and the PC side reads that
 //as a start bit: a garbage byte before the first message.
+//The receiver the other way round: RE only once RX is on the pin. Before that the USART's RX
+//input is low, which it takes as a start bit: a 0x00 byte with a framing error in front of the
+//first line typed (the shell showed it as "?help").
 static driver_status_t usart_init_op(driver_t *drv, const void *config)
 {
     static const hal_usart_config_t defaults = {0};
@@ -286,6 +290,7 @@ static driver_status_t usart_init_op(driver_t *drv, const void *config)
     usart_configure(u, div, cfg->oversampling_8);
     pin_init(&pins->tx);
     pin_init(&pins->rx);
+    u->regs->CR1 |= USART_CR1_RE;	//RE and TE may change while UE is set
     nvic_set_priority(u->irq, priority);
     return DRIVER_OK;
 }

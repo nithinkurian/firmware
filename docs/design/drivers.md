@@ -146,7 +146,7 @@ Exact rates have no error (for example 1, 2 and 4 Mbit/s by 16, 8 Mbit/s by 8); 
 | | h7 (`bsp/h7/drv/hal_usart.c`) | pc (`bsp/pc/drv/hal_usart.c`) |
 |---|---|---|
 | config | as above | `baud_rate` (for GET_BAUD), `read_timeout_ms` and `on_receive`, per instance; the rest is ignored |
-| init | the USART's clock, 8N1, the FIFOs, oversampling, the receive and error interrupts, then the pins, IRQ priority | none |
+| init | the USART's clock, 8N1, the FIFOs, oversampling, the receive and error interrupts, the transmitter, then the pins, then the receiver (so a low RX input before the pin is connected isn't read as a byte), IRQ priority | none |
 | start | the USART's IRQ on | the console instance starts a reader thread on stdin (once): it stores into a 256-byte ring, counts `rx_dropped` when full, then calls `on_receive`, as the interrupt does; it ends at end of file. The other instances receive nothing |
 | read | copy from the receive ring (the RX FIFO emptied first); wait for the first byte only with `read_timeout_ms` | copy from the ring; waits only with `read_timeout_ms` (on a condition variable the reader signals) |
 | write | queue into the instance's ring for the TX interrupt, waiting at most `write_timeout_ms` for room; poll in handlers or with interrupts off | `write()` to stdout, every instance; never waits |
