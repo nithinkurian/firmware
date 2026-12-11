@@ -143,7 +143,7 @@ function openStream(job) {
 }
 
 function addJob(summary) {
-	const job = {summary, lines: [], source: null, closeWhenDone: false};
+	const job = {summary, lines: [], source: null, closeWhenDone: false, closeArmed: null};
 	jobs.set(summary.id, job);
 	openStream(job);
 	return job;
@@ -164,9 +164,10 @@ function renderTabs() {
 		name.title = s.command;
 		name.onclick = () => select(s.id);
 		const close = document.createElement('button');
-		close.className = 'tab-close';
-		close.textContent = '\u00d7';
-		close.title = s.state === 'running' ? 'stop the command and close this tab' : 'close this tab';
+		close.className = 'tab-close' + (job.closeArmed ? ' armed' : '');
+		close.textContent = job.closeArmed ? 'stop? \u00d7' : '\u00d7';
+		close.title = s.state !== 'running' ? 'close this tab' : job.closeArmed ?
+			'click again to stop the command and close this tab' : 'stop the command and close this tab (click twice)';
 		close.onclick = () => closeOrStop(job);
 		tab.append(name, close);
 		tabs.appendChild(tab);
@@ -226,7 +227,7 @@ function renderTasks(table) {
 		const stack = t.stack_size ? `${t.stack_used}/${t.stack_size} (${t.stack_percent}%)` : null;
 		return `<tr><td>${escapeHtml(t.name)}</td><td class="number">${t.priority ?? '-'}</td>` +
 			`<td><span class="state ${t.state || ''}">${escapeHtml(state)}</span></td>` +
-			`<td>${bar(t.cpu, t.cpu === null ? '-' : t.cpu.toFixed(1) + '%', '')}</td>` +
+			`<td>${bar(t.cpu, t.cpu_text || '-', '')}</td>` +
 			`<td>${bar(stack ? t.stack_percent : null, stack, stack ? stackColour(t.stack_percent) : '')}</td></tr>`;
 	}).join('');
 }
@@ -434,14 +435,25 @@ async function closeTab(id) {
 	else renderTabs();
 }
 
-//The tab's x: a running command is stopped first (like Stop) and the tab closes when it has ended
+//The tab's x: a running command is stopped first (like Stop) and the tab closes when it has ended.
+//That needs a second click within CONFIRM_MS, as with confirmed(); the state is kept on the job
+//because renderTabs() makes new buttons.
 function closeOrStop(job) {
 	const s = job.summary;
 	if (s.state !== 'running') {
 		closeTab(s.id);
 		return;
 	}
-	if (!confirm(`Stop "${s.command}" and close its tab?`)) return;
+	if (!job.closeArmed) {
+		job.closeArmed = setTimeout(() => {
+			job.closeArmed = null;
+			renderTabs();
+		}, CONFIRM_MS);
+		renderTabs();
+		return;
+	}
+	clearTimeout(job.closeArmed);
+	job.closeArmed = null;
 	job.closeWhenDone = true;
 	api(`/api/jobs/${s.id}/stop`, {}).catch((e) => showError(e.message));
 }

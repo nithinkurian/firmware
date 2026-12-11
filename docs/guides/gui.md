@@ -20,7 +20,7 @@ Each button runs a `./build.sh` command, and the command is shown above its outp
 Board-only buttons are disabled when `pc` is selected, and Run on PC when a board target is.
 
 ## Output tabs
-Every command gets a tab named after it, with a dot showing whether it is running, finished or failed, and a **×** that closes it. On a running tab the × asks first, stops the command and closes the tab when it has ended. In a tab:
+Every command gets a tab named after it, with a dot showing whether it is running, finished or failed, and a **×** that closes it. On a running tab the × needs a second click within 3 s (the first one turns it into "stop? ×"), then stops the command and closes the tab when it has ended. In a tab:
 - log colours as in a terminal; the commands run in a pseudo-terminal, so tools keep colours and print line by line
 - E/W/I/D level filter and a text filter
 - follow: scrolling up stops following, scrolling to the bottom starts it again

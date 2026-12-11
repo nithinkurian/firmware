@@ -35,7 +35,7 @@ class TaskTrackerTest(unittest.TestCase):
 00:00:05.000 I shell  : > tasks
 \x1b[32m00:00:05.000 I shell  : task       pri  state        cpu  stack used/size\x1b[0m
 00:00:05.000 I shell  : idle         0  ready      91.2%  96/256 (37%)
-00:00:05.000 I shell  : timer        7  blocked     0.4%  400/2048 (19%)
+00:00:05.000 I shell  : timer        7  blocked    <0.1%  400/2048 (19%)
 00:00:05.000 I shell  : console      2  running     8.4%  1600/2048 (78%)
 00:00:05.000 I shell  : cpu over the last 2000 ms''')
 		summary = tracker.summary()
@@ -43,7 +43,8 @@ class TaskTrackerTest(unittest.TestCase):
 		self.assertEqual(summary['window'], 'cpu over the last 2000 ms')
 		self.assertEqual([t['name'] for t in summary['tasks']], ['idle', 'timer', 'console'])
 		self.assertEqual(summary['tasks'][2], {'name': 'console', 'priority': 2, 'state': 'running', 'cpu': 8.4,
-			'stack_used': 1600, 'stack_size': 2048, 'stack_percent': 78})
+			'cpu_text': '8.4%', 'stack_used': 1600, 'stack_size': 2048, 'stack_percent': 78})
+		self.assertEqual((summary['tasks'][1]['cpu'], summary['tasks'][1]['cpu_text']), (0.05, '<0.1%'))
 		#The status report's stack line updates the stack bars and leaves the rest
 		self.feed(tracker, '00:00:10.000 I stack  : idle 100/256 (39%), timer 400/2048 (19%)')
 		summary = tracker.summary()
@@ -62,7 +63,7 @@ class TaskTrackerTest(unittest.TestCase):
 00:00:01.000 I shell  : ... and 2 more
 00:00:01.000 I shell  : cpu since the start''')
 		tasks = tracker.summary()['tasks']
-		self.assertEqual(tasks[0], {'name': 'timer', 'priority': 7, 'state': None, 'cpu': 0.0,
+		self.assertEqual(tasks[0], {'name': 'timer', 'priority': 7, 'state': None, 'cpu': 0.0, 'cpu_text': '0.0%',
 			'stack_used': None, 'stack_size': None, 'stack_percent': None})
 		self.assertEqual(len(tasks), 2)
 		#Rows without a trailer end at the next shell line; other tags in between don't matter

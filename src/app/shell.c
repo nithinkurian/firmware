@@ -160,8 +160,8 @@ static uint64_t previous_run_time(taskhandle_t handle)
 	return 0;	//new task: all of its run time is in this window
 }
 
-//"12.3%" of window, or "-" when the backend has no run time clock. Integer tenths: printf with
-//floats isn't linked in on the board.
+//"12.3%" of window, "<0.1%" for a task that ran but rounds to 0.0, or "-" when the backend has
+//no run time clock. Integer tenths: printf with floats isn't linked in on the board.
 static void format_cpu(char *out, size_t size, uint64_t used, uint64_t window)
 {
 	if(window == 0U)
@@ -170,6 +170,11 @@ static void format_cpu(char *out, size_t size, uint64_t used, uint64_t window)
 		return;
 	}
 	uint64_t tenths = (used * 1000U + window / 2U) / window;
+	if((tenths == 0U) && (used != 0U))
+	{
+		snprintf(out, size, "<0.1%%");
+		return;
+	}
 	snprintf(out, size, "%u.%u%%", (unsigned)(tenths / 10U), (unsigned)(tenths % 10U));
 }
 

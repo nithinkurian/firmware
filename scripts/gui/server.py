@@ -20,8 +20,9 @@ API (JSON):
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
   GET  /api/jobs/<id>/tasks   the last task table in the output (the shell's tasks command, the status
                               stack line): {"updated": firmware time, "window": what cpu covers,
-                              "tasks": [{name, priority, state, cpu %, stack_used, stack_size,
-                              stack_percent}]}, null where not known; cleared at a boot banner
+                              "tasks": [{name, priority, state, cpu %, cpu_text as printed ("<0.1%"
+                              is cpu 0.05), stack_used, stack_size, stack_percent}]}, null where not
+                              known; cleared at a boot banner
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
@@ -129,8 +130,8 @@ def test_suites():
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 #"00:00:01.000 I shell  : text": time, level, tag, text (src/services/log.c)
 LOG_LINE = re.compile(r'(\d\d:\d\d:\d\d\.\d{3}) [EWID] (\w+) *: (.*?)\s*$')
-#A row of the shell's tasks command: name, priority, state, cpu ("12.3%" or "-"), stack
-TASK_ROW = re.compile(r'(\S+) +(\d+) +(\S+) +(\d+\.\d%|-) +(.*)$')
+#A row of the shell's tasks command: name, priority, state, cpu ("12.3%", "<0.1%" or "-"), stack
+TASK_ROW = re.compile(r'(\S+) +(\d+) +(\S+) +(\d+\.\d%|<0\.1%|-) +(.*)$')
 STACK_USE = re.compile(r'(\S+) (\d+)/(\d+) \((\d+)%\)')
 TASK_STATES = {'running', 'ready', 'blocked', 'suspended'}
 
@@ -172,7 +173,8 @@ class TaskTracker:
 			used = STACK_USE.match(name + ' ' + stack)
 			self.pending.append({'name': name, 'priority': int(priority),
 				'state': state if state in TASK_STATES else None,
-				'cpu': float(cpu[:-1]) if cpu != '-' else None,
+				'cpu': None if cpu == '-' else 0.05 if cpu.startswith('<') else float(cpu[:-1]),
+				'cpu_text': None if cpu == '-' else cpu,
 				'stack_used': int(used.group(2)) if used else None,
 				'stack_size': int(used.group(3)) if used else None,
 				'stack_percent': int(used.group(4)) if used else None})
@@ -188,7 +190,7 @@ class TaskTracker:
 		for name, used, size, percent in STACK_USE.findall(text):
 			task = next((t for t in self.tasks if t['name'] == name), None)
 			if task is None:
-				task = {'name': name, 'priority': None, 'state': None, 'cpu': None}
+				task = {'name': name, 'priority': None, 'state': None, 'cpu': None, 'cpu_text': None}
 				self.tasks.append(task)
 			task.update(stack_used=int(used), stack_size=int(size), stack_percent=int(percent))
 			found = True

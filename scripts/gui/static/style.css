@@ -57,6 +57,7 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 .tab.stopped .tab-name::before { color: var(--warn); }
 .tab .tab-close { padding: 0.25em 0.5em; color: var(--muted); line-height: 1; }
 .tab .tab-close:hover { color: var(--fail); }
+.tab .tab-close.armed { color: var(--warn); }
 .tab.selected { border-color: var(--accent); background: var(--panel); }
 
 #job-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }

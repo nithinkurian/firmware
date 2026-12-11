@@ -172,13 +172,17 @@ int main(void)
 	CHECK(logged("I timer        7  blocked     7.5%  512/2048 (25%)"));
 	CHECK(logged("I console      2  running     2.5%  512/2048 (25%)"));
 	CHECK(logged("I cpu since the start"));
-	run_times[0] = 900 + 333; run_times[1] = 75 + 667; run_times[2] = 25;
-	fake_now = 2000; fake_tick = 350;
+	run_times[0] = 900 + 33300; run_times[1] = 75 + 66690; run_times[2] = 25 + 10;
+	fake_now = 1000 + 100000; fake_tick = 350;
 	run("tasks");
 	CHECK(logged("I idle         0  ready      33.3%  -"));
 	CHECK(logged("I timer        7  blocked    66.7%  512/2048 (25%)"));
-	CHECK(logged("I console      2  running     0.0%  512/2048 (25%)"));
+	CHECK(logged("I console      2  running    <0.1%  512/2048 (25%)"));	//ran, but under 0.05%
 	CHECK(logged("I cpu over the last 250 ms"));
+	run_times[0] += 100;
+	fake_now += 100;
+	run("tasks");
+	CHECK(logged("I console      2  running     0.0%  512/2048 (25%)"));	//didn't run at all
 	fake_now = 0;	//a backend without a run time clock
 	run("tasks");
 	CHECK(logged("I idle         0  ready          -  -"));
