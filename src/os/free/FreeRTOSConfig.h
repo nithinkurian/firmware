@@ -52,7 +52,17 @@
 #if defined(__ICCARM__) || defined(__CC_ARM) || defined(__GNUC__)
   #include <stdint.h>
   extern uint32_t SystemCoreClock;
+  extern uint64_t cpu_cycles(void);	//hal_cpu.h
 #endif
+
+/* Run time stats for the shell's tasks command (CPU use per task): each task's ulRunTimeCounter
+ * adds up the CPU cycles it ran, read at every task switch. 64 bits, because the cycle counter
+ * passes 2^32 every 10.7 s at 400 MHz; cpu_cycles() extends it as long as a switch comes at
+ * least that often (the 1 s heartbeat task makes sure). */
+#define configGENERATE_RUN_TIME_STATS			1
+#define configRUN_TIME_COUNTER_TYPE				uint64_t
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()	( ( void ) cpu_cycles() )
+#define portGET_RUN_TIME_COUNTER_VALUE()		cpu_cycles()
 
 #define configUSE_PREEMPTION					1	//a higher priority task that becomes ready runs at once
 #define configSUPPORT_STATIC_ALLOCATION			1	//idle and timer task memory from freertos_hook.c

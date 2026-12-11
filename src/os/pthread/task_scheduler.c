@@ -100,6 +100,18 @@ taskhandle_t get_timer_task(void)
 	return &user_tasks[TIMER_SLOT];
 }
 
+//CPU time the host gave a thread, in ns (its per-thread CPU clock); 0 if it can't be read
+static uint64_t thread_cpu_ns(pthread_t thread)
+{
+	clockid_t clock;
+	struct timespec used;
+	if((pthread_getcpuclockid(thread, &clock) != 0) || (clock_gettime(clock, &used) != 0))
+	{
+		return 0;
+	}
+	return (uint64_t)used.tv_sec * 1000000000U + (uint64_t)used.tv_nsec;
+}
+
 //Slots from TIMER_SLOT on (no idle task). The TCBs don't change once the threads run, so no lock.
 //Only the caller's own state is known: the host decides about the other threads.
 uint32_t get_task_list(task_info_t *list, uint32_t max)
@@ -112,8 +124,21 @@ uint32_t get_task_list(task_info_t *list, uint32_t max)
 		list[i].name = tcb->k.name;
 		list[i].priority = tcb->k.priority;
 		list[i].state = (tcb == self) ? TASK_STATE_RUNNING : TASK_STATE_UNKNOWN;
+		list[i].run_time = thread_cpu_ns(tcb->thread);
 	}
 	return count;
+}
+
+static uint64_t tick_start_ms;
+
+//Wall time in ns since tick 0 (about when the program started): a thread's CPU time over this
+//is its share of one host core
+uint64_t get_run_time_now(void)
+{
+	(void)get_rtos_tick_count();	//sets tick_start_ms on the first call
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000000000U + (uint64_t)now.tv_nsec - tick_start_ms * 1000000U;
 }
 
 //Entry point of every thread: records which task this thread is, then runs the task function
@@ -161,7 +186,7 @@ static uint64_t monotonic_ms(void)
 	return (uint64_t)now.tv_sec * 1000U + (uint64_t)now.tv_nsec / 1000000U;
 }
 
-static uint64_t tick_start_ms;	//monotonic_ms() at tick 0
+//tick_start_ms: monotonic_ms() at tick 0, declared above get_run_time_now()
 static void set_tick_start(void)
 {
 	tick_start_ms = monotonic_ms();

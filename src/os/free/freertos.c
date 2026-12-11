@@ -142,6 +142,7 @@ uint32_t get_task_list(task_info_t *list, uint32_t max)
 		list[i].handle = status[i].xHandle;
 		list[i].name = status[i].pcTaskName;
 		list[i].priority = (uint8_t)status[i].uxCurrentPriority;
+		list[i].run_time = status[i].ulRunTimeCounter;	//the running task's current slice not yet in it
 		switch(status[i].eCurrentState)
 		{
 			case eRunning:   list[i].state = TASK_STATE_RUNNING; break;
@@ -152,6 +153,11 @@ uint32_t get_task_list(task_info_t *list, uint32_t max)
 		}
 	}
 	return (uint32_t)count;
+}
+
+uint64_t get_run_time_now(void)
+{
+	return portGET_RUN_TIME_COUNTER_VALUE();
 }
 
 void rtos_delay_tick(uint32_t tick_count)

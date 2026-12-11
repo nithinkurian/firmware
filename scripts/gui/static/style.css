@@ -77,6 +77,25 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 #command-bar button { padding-left: 0.6em; padding-right: 0.6em; }
 #command-bar button.armed { border-color: var(--warn); color: var(--warn); }
 
+#task-panel { margin-bottom: 0.4em; }
+#task-panel[hidden], #task-panel.collapsed #task-table, #task-panel.collapsed #tasks-empty { display: none; }
+#task-table { border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 13px; }
+#task-table th { color: var(--muted); font-weight: normal; text-align: left; padding: 0 0.8em 0.2em 0; }
+#task-table td { padding: 0.1em 0.8em 0.1em 0; white-space: nowrap; }
+#task-table td.number { text-align: right; }
+.state { padding: 0 0.4em; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
+.state.running { border-color: var(--ok); color: var(--ok); }
+.state.ready { border-color: var(--accent); color: var(--accent); }
+.state.suspended { border-color: var(--warn); color: var(--warn); }
+.bar { position: relative; display: inline-block; width: 14em; height: 1.25em; vertical-align: middle;
+	background: #111318; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: 0.55; }
+.bar span.ok { background: var(--ok); }
+.bar span.warn { background: var(--warn); }
+.bar span.fail { background: var(--fail); }
+.bar em { position: relative; font-style: normal; padding-left: 0.4em; font-size: 12px; }
+.bar.none { border-style: dashed; color: var(--muted); }
+
 #output {
 	flex: 1; margin: 0; overflow: auto; padding: 0.6em; background: #111318; border: 1px solid var(--line);
 	border-radius: 4px; font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre-wrap;

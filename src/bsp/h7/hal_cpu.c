@@ -70,6 +70,28 @@ void cpu_halt(void)
 	}
 }
 
+//The high word counts how often CYCCNT went past 2^32 since the last call, assuming at most once.
+//Started on the first call (the USART driver may have started it already).
+uint64_t cpu_cycles(void)
+{
+	static uint32_t high;
+	static uint32_t last;
+	uint32_t primask = irq_save();
+	if((DWT->CTRL & 1U) == 0U)
+	{
+		cycle_counter_start();
+	}
+	uint32_t now = DWT->CYCCNT;
+	if(now < last)
+	{
+		high++;
+	}
+	last = now;
+	uint64_t cycles = ((uint64_t)high << 32) | now;
+	irq_restore(primask);
+	return cycles;
+}
+
 //AIRCR (PM0253): writes need VECTKEY in the top half or they are ignored; PRIGROUP is kept.
 //SYSRESETREQ resets the whole chip, not just the core, and RCC_RSR then has SFTRSTF set.
 #define AIRCR_VECTKEY		(0x05FAU << 16)

@@ -63,19 +63,26 @@ bool hal_demo_fault_invalid_state(void) { fault_called = "invstate"; return faul
 bool hal_demo_fault_divide_by_zero(void) { fault_called = "div0"; return fault_supported; }
 
 static int dummy_tasks[3];
+static uint64_t run_times[3];	//per task, in the same unit as fake_now
+static uint64_t fake_now;
+static uint32_t fake_tick;
 uint32_t get_task_list(task_info_t *list, uint32_t max)
 {
 	static const task_info_t all[] = {
-		{ &dummy_tasks[0], "idle", 0, TASK_STATE_READY },
-		{ &dummy_tasks[1], "timer", 7, TASK_STATE_BLOCKED },
-		{ &dummy_tasks[2], "console", 2, TASK_STATE_RUNNING },
+		{ &dummy_tasks[0], "idle", 0, TASK_STATE_READY, 0 },
+		{ &dummy_tasks[1], "timer", 7, TASK_STATE_BLOCKED, 0 },
+		{ &dummy_tasks[2], "console", 2, TASK_STATE_RUNNING, 0 },
 	};
 	for(uint32_t i = 0; i < 3 && i < max; i++)
 	{
 		list[i] = all[i];
+		list[i].run_time = run_times[i];
 	}
 	return 3;
 }
+uint64_t get_run_time_now(void) { return fake_now; }
+uint32_t get_rtos_tick_count(void) { return fake_tick; }
+char *get_rtos_name() { return "test"; }
 bool get_task_stack_usage(taskhandle_t task, uint32_t *used, uint32_t *size)
 {
 	if(task == &dummy_tasks[0])
@@ -154,12 +161,28 @@ int main(void)
 	run("led red");
 	CHECK(logged("W usage: led <yellow|blue|red> <on|off>"));
 
-	//tasks: a header and one line per task; "-" where the stack isn't measured
+	//tasks: a header, one line per task ("-" where the stack isn't measured) and the cpu window.
+	//The first call measures from the start, later ones from the previous call.
+	run_times[0] = 900; run_times[1] = 75; run_times[2] = 25;
+	fake_now = 1000; fake_tick = 100;
 	run("tasks");
-	CHECK(line_count == 5);
-	CHECK(logged("I idle         0  ready      -"));
-	CHECK(logged("I timer        7  blocked    512/2048 (25%)"));
-	CHECK(logged("I console      2  running    512/2048 (25%)"));
+	CHECK(line_count == 6);
+	CHECK(logged("I task       pri  state        cpu  stack used/size"));
+	CHECK(logged("I idle         0  ready      90.0%  -"));
+	CHECK(logged("I timer        7  blocked     7.5%  512/2048 (25%)"));
+	CHECK(logged("I console      2  running     2.5%  512/2048 (25%)"));
+	CHECK(logged("I cpu since the start"));
+	run_times[0] = 900 + 333; run_times[1] = 75 + 667; run_times[2] = 25;
+	fake_now = 2000; fake_tick = 350;
+	run("tasks");
+	CHECK(logged("I idle         0  ready      33.3%  -"));
+	CHECK(logged("I timer        7  blocked    66.7%  512/2048 (25%)"));
+	CHECK(logged("I console      2  running     0.0%  512/2048 (25%)"));
+	CHECK(logged("I cpu over the last 250 ms"));
+	fake_now = 0;	//a backend without a run time clock
+	run("tasks");
+	CHECK(logged("I idle         0  ready          -  -"));
+	CHECK(logged("I cpu not measured on test"));
 
 	//errors: shows, clears, and says so when the output has no counters
 	run("errors");

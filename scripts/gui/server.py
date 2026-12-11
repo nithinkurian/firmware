@@ -18,6 +18,10 @@ API (JSON):
                                "text": "..." or "log": "<name in build/logs>" (decode),
                                "suite": "all" or one of config test_suites (test)}
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
+  GET  /api/jobs/<id>/tasks   the last task table in the output (the shell's tasks command, the status
+                              stack line): {"updated": firmware time, "window": what cpu covers,
+                              "tasks": [{name, priority, state, cpu %, stack_used, stack_size,
+                              stack_percent}]}, null where not known; cleared at a boot banner
   POST /api/jobs/<id>/stop    Ctrl-C (SIGINT) to the command's process group, then SIGTERM, SIGKILL
   POST /api/jobs/<id>/clear   drop the output kept so far (the command keeps running)
   POST /api/jobs/<id>/remove  forget a finished job
@@ -35,6 +39,7 @@ import fcntl
 import json
 import os
 import pty
+import re
 import shlex
 import signal
 import struct
@@ -121,6 +126,79 @@ def test_suites():
 	return ['all'] + result.stdout.split() if result.returncode == 0 else ['all']
 
 
+ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
+#"00:00:01.000 I shell  : text": time, level, tag, text (src/services/log.c)
+LOG_LINE = re.compile(r'(\d\d:\d\d:\d\d\.\d{3}) [EWID] (\w+) *: (.*?)\s*$')
+#A row of the shell's tasks command: name, priority, state, cpu ("12.3%" or "-"), stack
+TASK_ROW = re.compile(r'(\S+) +(\d+) +(\S+) +(\d+\.\d%|-) +(.*)$')
+STACK_USE = re.compile(r'(\S+) (\d+)/(\d+) \((\d+)%\)')
+TASK_STATES = {'running', 'ready', 'blocked', 'suspended'}
+
+
+class TaskTracker:
+	"""The last task table the firmware printed, read from its output (src/app/shell.c tasks and
+	the "stack" line of src/app/status.c), so the page can draw it without parsing log text."""
+
+	def __init__(self):
+		self.reset()
+
+	def reset(self):
+		self.tasks = []
+		self.updated = None	#firmware time of the last table or stack line
+		self.window = None	#what the cpu column covers: the shell's trailer line
+		self.pending = None	#rows of a table still being printed
+
+	def add(self, line):
+		match = LOG_LINE.search(ANSI.sub('', line))
+		if not match:
+			return
+		time_text, tag, text = match.groups()
+		if tag == 'boot' and text.startswith('reset cause'):
+			self.reset()	#the firmware started again: its old table is gone
+		elif tag == 'shell':
+			self.shell_line(time_text, text)
+		elif tag == 'stack':
+			self.stack_line(time_text, text)
+
+	def shell_line(self, time_text, text):
+		if text.split()[:3] == ['task', 'pri', 'state']:
+			self.pending = []
+			return
+		if self.pending is None:
+			return
+		row = TASK_ROW.match(text)
+		if row:
+			name, priority, state, cpu, stack = row.groups()
+			used = STACK_USE.match(name + ' ' + stack)
+			self.pending.append({'name': name, 'priority': int(priority),
+				'state': state if state in TASK_STATES else None,
+				'cpu': float(cpu[:-1]) if cpu != '-' else None,
+				'stack_used': int(used.group(2)) if used else None,
+				'stack_size': int(used.group(3)) if used else None,
+				'stack_percent': int(used.group(4)) if used else None})
+			return
+		if text.startswith('... and '):
+			return
+		#The trailer, or any other shell line if the table was cut short
+		self.tasks, self.pending, self.updated = self.pending, None, time_text
+		self.window = text if text.startswith('cpu ') else None
+
+	def stack_line(self, time_text, text):
+		found = False
+		for name, used, size, percent in STACK_USE.findall(text):
+			task = next((t for t in self.tasks if t['name'] == name), None)
+			if task is None:
+				task = {'name': name, 'priority': None, 'state': None, 'cpu': None}
+				self.tasks.append(task)
+			task.update(stack_used=int(used), stack_size=int(size), stack_percent=int(percent))
+			found = True
+		if found:
+			self.updated = time_text
+
+	def summary(self):
+		return {'updated': self.updated, 'window': self.window, 'tasks': self.tasks}
+
+
 class Job:
 	"""One build.sh command: its process, its output lines and the readers waiting for more."""
 
@@ -140,6 +218,7 @@ class Job:
 		self.process = None
 		self.master_fd = None
 		self.takes_input = (request or {}).get('action') in INPUT_ACTIONS
+		self.task_tracker = TaskTracker()
 
 	def start(self):
 		master, slave = pty.openpty()
@@ -156,6 +235,7 @@ class Job:
 	def _add(self, text):
 		with self.changed:
 			self.lines.append(text)
+			self.task_tracker.add(text)
 			if len(self.lines) > MAX_LINES:
 				drop = len(self.lines) - MAX_LINES
 				del self.lines[:drop]
@@ -194,6 +274,7 @@ class Job:
 				return False
 			self.first_line += len(self.lines)
 			self.lines = []
+			self.task_tracker.reset()
 			self.argv = argv
 			self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
 			self.cleanup = cleanup
@@ -224,7 +305,12 @@ class Job:
 		with self.changed:
 			self.first_line += len(self.lines)
 			self.lines = []
+			self.task_tracker.reset()
 			self.changed.notify_all()
+
+	def tasks(self):
+		with self.changed:
+			return self.task_tracker.summary()
 
 	def stop(self):
 		"""Like Ctrl-C in a terminal: semi and uart clean up (stop OpenOCD, close the log) on SIGINT."""
@@ -430,6 +516,10 @@ class Handler(BaseHTTPRequestHandler):
 			job = self.job_from_path(parts)
 			if job:
 				self.stream(job)
+		elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] == 'tasks':
+			job = self.job_from_path(parts)
+			if job:
+				self.send_json(job.tasks())
 		else:
 			self.static(path)
 

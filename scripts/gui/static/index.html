@@ -157,6 +157,27 @@
 			</span>
 			<button class="secondary" data-command="reset" data-confirm title="click twice: the board restarts">reset</button>
 		</div>
+		<div id="task-panel" hidden>
+			<div class="toolbar">
+				<button id="tasks-toggle" class="secondary" title="show or hide the task table">&#x25BE; tasks</button>
+				<span id="tasks-updated" class="hint"></span>
+				<span class="spacer"></span>
+				<label title="send tasks to the firmware every few seconds; each answer also shows in the output">
+					<input type="checkbox" id="tasks-auto"> refresh every
+					<select id="tasks-interval">
+						<option value="2000">2 s</option>
+						<option value="5000" selected>5 s</option>
+						<option value="10000">10 s</option>
+					</select>
+				</label>
+				<button id="tasks-refresh" class="secondary" title="send tasks once">Refresh</button>
+			</div>
+			<table id="task-table">
+				<thead><tr><th>task</th><th>pri</th><th>state</th><th>cpu</th><th>stack used</th></tr></thead>
+				<tbody></tbody>
+			</table>
+			<p id="tasks-empty" class="hint">No task table yet: press Refresh (it sends the shell's tasks command).</p>
+		</div>
 		<pre id="output"></pre>
 	</div>
 	<p id="empty" class="hint">No commands yet. Pick a target and press a button.</p>

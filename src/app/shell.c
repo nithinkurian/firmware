@@ -45,7 +45,7 @@ static void cmd_reset(int argc, char *argv[]);
 static const command_t commands[] =
 {
 	{ "help",   "help",                           "this list",                                  0, 0, cmd_help },
-	{ "tasks",  "tasks",                          "every task: priority, state, stack use",     0, 0, cmd_tasks },
+	{ "tasks",  "tasks",                          "every task: priority, state, cpu, stack",    0, 0, cmd_tasks },
 	{ "led",    "led <yellow|blue|red> <on|off>", "switch an LED (the tasks also drive them)",   2, 2, cmd_led },
 	{ "fault",  "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
 	{ "errors", "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
@@ -136,15 +136,56 @@ static const char *state_name(task_state_t state)
 	}
 }
 
-//One line per task. The caller (the console task) is the running one.
+//CPU use is measured from one tasks command to the next: the run time counters and the clock
+//from the previous call are kept here (the first call measures from the start). Only the
+//console task runs commands, so no lock.
+static struct
+{
+	taskhandle_t handle;
+	uint64_t run_time;
+} previous[SHELL_MAX_TASKS];
+static uint64_t previous_now;
+static uint32_t previous_tick;
+static bool measured_before;
+
+static uint64_t previous_run_time(taskhandle_t handle)
+{
+	for(int i = 0; i < SHELL_MAX_TASKS; i++)
+	{
+		if(previous[i].handle == handle)
+		{
+			return previous[i].run_time;
+		}
+	}
+	return 0;	//new task: all of its run time is in this window
+}
+
+//"12.3%" of window, or "-" when the backend has no run time clock. Integer tenths: printf with
+//floats isn't linked in on the board.
+static void format_cpu(char *out, size_t size, uint64_t used, uint64_t window)
+{
+	if(window == 0U)
+	{
+		snprintf(out, size, "-");
+		return;
+	}
+	uint64_t tenths = (used * 1000U + window / 2U) / window;
+	snprintf(out, size, "%u.%u%%", (unsigned)(tenths / 10U), (unsigned)(tenths % 10U));
+}
+
+//One line per task. The caller (the console task) is the running one. On the board the idle
+//task's cpu is the free CPU time.
 static void cmd_tasks(int argc, char *argv[])
 {
 	(void)argc;
 	(void)argv;
 	task_info_t list[SHELL_MAX_TASKS];
 	uint32_t count = get_task_list(list, SHELL_MAX_TASKS);
+	uint64_t now = get_run_time_now();
+	uint32_t tick = get_rtos_tick_count();
 	uint32_t shown = (count < SHELL_MAX_TASKS) ? count : SHELL_MAX_TASKS;
-	LOG_INF(TAG, "%-10s %3s  %-9s  %s", "task", "pri", "state", "stack used/size");
+	uint64_t window = (now != 0U) ? now - previous_now : 0U;
+	LOG_INF(TAG, "%-10s %3s  %-9s %6s  %s", "task", "pri", "state", "cpu", "stack used/size");
 	for(uint32_t i = 0; i < shown; i++)
 	{
 		char stack[32] = "-";	//pthread, or a FreeRTOS task whose size isn't known
@@ -153,12 +194,35 @@ static void cmd_tasks(int argc, char *argv[])
 		{
 			snprintf(stack, sizeof(stack), "%"PRIu32"/%"PRIu32" (%"PRIu32"%%)", used, size, used * 100U / size);
 		}
-		LOG_INF(TAG, "%-10s %3u  %-9s  %s", list[i].name, (unsigned)list[i].priority, state_name(list[i].state), stack);
+		char cpu[12];
+		format_cpu(cpu, sizeof(cpu), list[i].run_time - previous_run_time(list[i].handle), window);
+		LOG_INF(TAG, "%-10s %3u  %-9s %6s  %s", list[i].name, (unsigned)list[i].priority,
+				state_name(list[i].state), cpu, stack);
 	}
 	if(count > shown)
 	{
 		LOG_INF(TAG, "... and %"PRIu32" more", count - shown);
 	}
+	if(now == 0U)
+	{
+		LOG_INF(TAG, "cpu not measured on %s", get_rtos_name());
+	}
+	else if(measured_before)
+	{
+		LOG_INF(TAG, "cpu over the last %"PRIu32" ms", tick - previous_tick);
+	}
+	else
+	{
+		LOG_INF(TAG, "cpu since the start");
+	}
+	for(uint32_t i = 0; i < SHELL_MAX_TASKS; i++)
+	{
+		previous[i].handle = (i < shown) ? list[i].handle : NULL;
+		previous[i].run_time = (i < shown) ? list[i].run_time : 0U;
+	}
+	previous_now = now;
+	previous_tick = tick;
+	measured_before = true;
 }
 
 static void cmd_led(int argc, char *argv[])

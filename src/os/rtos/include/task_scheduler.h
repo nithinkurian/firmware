@@ -55,6 +55,7 @@ typedef struct
 	void (*task_handler)(void* parameters);	//the task function given to create_task()
 	uint32_t *stack_limit;		//lowest address of the stack, holds the overflow canary
 	uint32_t stack_size;		//bytes
+	uint64_t run_time;			//CPU cycles spent running, added up at each switch-out (cpu_cycles)
 }TCB_t;
 
 #define MAX_TASKS           8	//idle + timer + 6 tasks

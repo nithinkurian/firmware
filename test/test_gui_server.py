@@ -18,6 +18,62 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SERVER = REPO_ROOT / 'scripts' / 'gui' / 'server.py'
+sys.path.insert(0, str(SERVER.parent))
+import server	#noqa: E402, for TaskTracker
+
+
+class TaskTrackerTest(unittest.TestCase):
+	"""The task table read from firmware output: lines as each backend prints them."""
+
+	def feed(self, tracker, text):
+		for line in text.strip('\n').split('\n'):
+			tracker.add(line + '\r')	#log lines end in \r\n; the server keeps the \r
+
+	def test_custom_rtos_table_then_stack_line(self):
+		tracker = server.TaskTracker()
+		self.feed(tracker, '''
+00:00:05.000 I shell  : > tasks
+\x1b[32m00:00:05.000 I shell  : task       pri  state        cpu  stack used/size\x1b[0m
+00:00:05.000 I shell  : idle         0  ready      91.2%  96/256 (37%)
+00:00:05.000 I shell  : timer        7  blocked     0.4%  400/2048 (19%)
+00:00:05.000 I shell  : console      2  running     8.4%  1600/2048 (78%)
+00:00:05.000 I shell  : cpu over the last 2000 ms''')
+		summary = tracker.summary()
+		self.assertEqual(summary['updated'], '00:00:05.000')
+		self.assertEqual(summary['window'], 'cpu over the last 2000 ms')
+		self.assertEqual([t['name'] for t in summary['tasks']], ['idle', 'timer', 'console'])
+		self.assertEqual(summary['tasks'][2], {'name': 'console', 'priority': 2, 'state': 'running', 'cpu': 8.4,
+			'stack_used': 1600, 'stack_size': 2048, 'stack_percent': 78})
+		#The status report's stack line updates the stack bars and leaves the rest
+		self.feed(tracker, '00:00:10.000 I stack  : idle 100/256 (39%), timer 400/2048 (19%)')
+		summary = tracker.summary()
+		self.assertEqual(summary['updated'], '00:00:10.000')
+		self.assertEqual((summary['tasks'][0]['stack_used'], summary['tasks'][0]['cpu']), (100, 91.2))
+		#A new boot banner: the old table is gone
+		self.feed(tracker, '00:00:00.300 I boot   : reset cause: software reset')
+		self.assertEqual(tracker.summary(), {'updated': None, 'window': None, 'tasks': []})
+
+	def test_pc_and_cut_short_tables(self):
+		tracker = server.TaskTracker()
+		self.feed(tracker, '''
+00:00:01.000 I shell  : task       pri  state        cpu  stack used/size
+00:00:01.000 I shell  : timer        7  -           0.0%  -
+00:00:01.000 I shell  : console      2  running     0.0%  -
+00:00:01.000 I shell  : ... and 2 more
+00:00:01.000 I shell  : cpu since the start''')
+		tasks = tracker.summary()['tasks']
+		self.assertEqual(tasks[0], {'name': 'timer', 'priority': 7, 'state': None, 'cpu': 0.0,
+			'stack_used': None, 'stack_size': None, 'stack_percent': None})
+		self.assertEqual(len(tasks), 2)
+		#Rows without a trailer end at the next shell line; other tags in between don't matter
+		self.feed(tracker, '''
+00:00:02.000 I shell  : task       pri  state        cpu  stack used/size
+00:00:02.000 I shell  : idle         0  ready          -  -
+00:00:02.000 D gpio   : YELLOW on
+00:00:02.100 I shell  : > help''')
+		summary = tracker.summary()
+		self.assertEqual(([t['name'] for t in summary['tasks']], summary['tasks'][0]['cpu'], summary['window']),
+			(['idle'], None, None))
 
 
 class GuiServerTest(unittest.TestCase):
@@ -229,6 +285,14 @@ class GuiServerTest(unittest.TestCase):
 		plain = strip(lines)
 		self.assertTrue(any(re.search(r'shell +: > led blue on\s*$', l) for l in plain), '\n'.join(plain))
 		self.assertTrue(any(answer.search(l) for l in plain), '\n'.join(plain))
+		#The tasks command fills the job's task table
+		status, reply = self.request('/api/jobs/%d/input' % job['id'], {'text': 'tasks\n'})
+		self.assertEqual(status, 200, reply)
+		self.stream(job['id'], until=lambda ls: any('cpu since the start' in l for l in ls), timeout=15)
+		status, table = self.request('/api/jobs/%d/tasks' % job['id'])
+		self.assertEqual(status, 200)
+		self.assertEqual(table['window'], 'cpu since the start')
+		self.assertIn('console', [t['name'] for t in table['tasks']])
 		for body in ({'text': ''}, {'text': 7}, {}, {'text': 'x' * 5000}):
 			status, _ = self.request('/api/jobs/%d/input' % job['id'], body)
 			self.assertEqual(status, 400, body)

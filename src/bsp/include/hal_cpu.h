@@ -36,6 +36,10 @@ void cpu_reset(void) __attribute__((noreturn));
 void init_systick_timer(uint32_t tick_hz);
 //PendSV and SysTick at the lowest priority, so a task switch never interrupts another handler
 void init_scheduler_exception_priorities(void);
+//CPU clock cycles since the counter started (DWT CYCCNT, extended to 64 bits). Interrupt safe.
+//Must be called at least once per 2^32 cycles (10.7 s at 400 MHz) to see every wrap: the
+//schedulers call it on every task switch. Per-task CPU use in both board RTOS backends.
+uint64_t cpu_cycles(void);
 //Builds a new task's first stack frame below psp_value, as if the task had been switched out just
 //before task_handler's first instruction. Returns the PSP to store in the TCB.
 uint32_t task_stack_init(uint32_t psp_value, void (*task_handler)(void* parameters));

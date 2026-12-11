@@ -51,6 +51,8 @@ uint32_t next_task_start = FIRST_STACK_START;
 uint8_t next_task_index = 2;
 //Set just before SysTick starts: blocking calls and port_current_task() need a running scheduler
 static bool scheduler_running = false;
+//cpu_cycles() when current_task was switched in; its run_time grows by the difference at switch-out
+static uint64_t switched_in;
 //Tasks blocked with a time limit, soonest first (timeout_list.h). KERNEL_WAIT_FOREVER waits aren't on it.
 static timeout_node_t *timeout_list = NULL;
 
@@ -126,9 +128,11 @@ uint32_t get_task_list(task_info_t *list, uint32_t max)
 		list[i].handle = (taskhandle_t)tcb;
 		list[i].name = tcb->k.name;
 		list[i].priority = tcb->k.priority;
+		list[i].run_time = tcb->run_time;
 		if(i == current_task)
 		{
 			list[i].state = TASK_STATE_RUNNING;
+			list[i].run_time += cpu_cycles() - switched_in;	//the slice running now
 		}
 		else
 		{
@@ -137,6 +141,11 @@ uint32_t get_task_list(task_info_t *list, uint32_t max)
 	}
 	port_exit_critical();
 	return count;
+}
+
+uint64_t get_run_time_now(void)
+{
+	return cpu_cycles();
 }
 
 //Runs when no other task is ready, so it must never block. A WFI here would let the core sleep until the next interrupt (see docs/roadmap.md).
@@ -167,6 +176,7 @@ void run_scheduler()
 	switch_sp_to_psp();
 
 	//Start the tick last: a PendSV before the switch to PSP would save context to PSP = 0
+	switched_in = cpu_cycles();
 	scheduler_running = true;
 	init_systick_timer(TICK_HZ);
 
@@ -188,6 +198,7 @@ static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name,
 	tcb->wait_object = NULL;
 	tcb->timeout.next = NULL;
 	tcb->timeout.listed = false;
+	tcb->run_time = 0;
 	paint_stack(tcb, stack_top, stack_size);
 	tcb->psp_value = task_stack_init(stack_top, task_handler);
 }
@@ -356,6 +367,12 @@ void update_next_task(void)
 		LOG_ERR("sched", "stack overflow in task %s (stack bottom %p)", user_tasks[current_task].k.name, (void *)user_tasks[current_task].stack_limit);
 		cpu_halt();
 	}
+
+	//CPU use: the slice that ends here belongs to the task switched out (SysTick pends PendSV
+	//every tick, so this runs at least once a ms and cpu_cycles() sees every wrap)
+	uint64_t now = cpu_cycles();
+	user_tasks[current_task].run_time += now - switched_in;
+	switched_in = now;
 
 	uint32_t next = IDLE_SLOT;
 	for(uint32_t n = 1; n <= next_task_index; n++)

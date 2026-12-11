@@ -184,6 +184,8 @@ function renderTabs() {
 		$('close').disabled = s.state === 'running';
 		$('input-bar').hidden = !(s.input && s.state === 'running');
 		$('command-bar').hidden = $('input-bar').hidden;
+		$('task-panel').hidden = !s.input;
+		$('tasks-refresh').disabled = s.state !== 'running';
 	}
 }
 
@@ -191,6 +193,100 @@ function select(id) {
 	selected = id;
 	renderTabs();
 	renderOutput();
+	renderTasks(null);
+	pollTasks();
+}
+
+//Task panel ---------------------------------------------------------------------------------------
+//The server reads the table from the output (the shell's tasks command, the status stack line);
+//the page asks it for the table and draws it. Only Refresh and auto refresh send anything.
+
+const TASKS_POLL_MS = 1000;
+let autoRefreshTimer = null;
+
+function bar(percent, text, colour) {
+	if (percent === null || percent === undefined) return '<span class="bar none"><em>-</em></span>';
+	const width = Math.max(0, Math.min(100, percent));
+	return `<span class="bar"><span class="${colour}" style="width:${width}%"></span><em>${escapeHtml(text)}</em></span>`;
+}
+
+function stackColour(percent) {
+	return percent >= 75 ? 'fail' : percent >= 50 ? 'warn' : 'ok';
+}
+
+//table: the server's {updated, window, tasks}, or null to show nothing until the next poll
+function renderTasks(table) {
+	const tasks = table ? table.tasks : [];
+	$('task-table').hidden = !tasks.length;
+	$('tasks-empty').hidden = tasks.length > 0;
+	$('tasks-updated').textContent = table && table.updated ?
+		`at ${table.updated}${table.window ? ', ' + table.window : ''}` : '';
+	$('task-table').tBodies[0].innerHTML = tasks.map((t) => {
+		const state = t.state || '-';
+		const stack = t.stack_size ? `${t.stack_used}/${t.stack_size} (${t.stack_percent}%)` : null;
+		return `<tr><td>${escapeHtml(t.name)}</td><td class="number">${t.priority ?? '-'}</td>` +
+			`<td><span class="state ${t.state || ''}">${escapeHtml(state)}</span></td>` +
+			`<td>${bar(t.cpu, t.cpu === null ? '-' : t.cpu.toFixed(1) + '%', '')}</td>` +
+			`<td>${bar(stack ? t.stack_percent : null, stack, stack ? stackColour(t.stack_percent) : '')}</td></tr>`;
+	}).join('');
+}
+
+async function pollTasks() {
+	const job = jobs.get(selected);
+	if (!job || !job.summary.input || $('task-panel').classList.contains('collapsed')) return;
+	let table;
+	try {
+		table = await api(`/api/jobs/${job.summary.id}/tasks`);
+	} catch (error) {
+		//The job was just removed (the next poll looks at the new selection), or the server
+		//predates the endpoint: the page is read again on reload, server.py only on restart
+		if (job.summary.id === selected && jobs.has(job.summary.id)) {
+			$('tasks-empty').textContent = `No task table: ${error.message}. If the server was started before ` +
+				'the task panel was added, restart ./build.sh gui.';
+		}
+		return;
+	}
+	if (job.summary.id === selected) {
+		$('tasks-empty').textContent = 'No task table yet: press Refresh (it sends the shell\'s tasks command).';
+		renderTasks(table);
+	}
+}
+
+function startAutoRefresh() {
+	clearInterval(autoRefreshTimer);
+	autoRefreshTimer = null;
+	if (!$('tasks-auto').checked) return;
+	autoRefreshTimer = setInterval(() => {
+		const job = jobs.get(selected);
+		if (job && job.summary.input && job.summary.state === 'running') sendCommand('tasks');
+	}, Number($('tasks-interval').value));
+}
+
+function wireTaskPanel() {
+	const panel = $('task-panel');
+	const setCollapsed = (collapsed) => {
+		panel.classList.toggle('collapsed', collapsed);
+		$('tasks-toggle').innerHTML = (collapsed ? '&#x25B8;' : '&#x25BE;') + ' tasks';
+		localStorage.setItem('tasks-collapsed', collapsed ? '1' : '');
+	};
+	setCollapsed(Boolean(localStorage.getItem('tasks-collapsed')));
+	$('tasks-toggle').onclick = () => {
+		setCollapsed(!panel.classList.contains('collapsed'));
+		pollTasks();
+	};
+	$('tasks-refresh').onclick = () => sendCommand('tasks');
+	$('tasks-interval').value = localStorage.getItem('tasks-interval') || '5000';
+	$('tasks-auto').checked = Boolean(localStorage.getItem('tasks-auto'));
+	$('tasks-auto').onchange = () => {
+		localStorage.setItem('tasks-auto', $('tasks-auto').checked ? '1' : '');
+		startAutoRefresh();
+	};
+	$('tasks-interval').onchange = () => {
+		localStorage.setItem('tasks-interval', $('tasks-interval').value);
+		startAutoRefresh();
+	};
+	startAutoRefresh();
+	setInterval(pollTasks, TASKS_POLL_MS);
 }
 
 //Controls ----------------------------------------------------------------------------------------
@@ -502,6 +598,7 @@ async function init() {
 	}
 	buildControls();
 	wireToolbar();
+	wireTaskPanel();
 	wireDecode();
 	refreshLogs();
 	//Jobs started before a page reload keep running on the server; show them again

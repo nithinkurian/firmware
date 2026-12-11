@@ -72,12 +72,17 @@ typedef struct
 	const char *name;
 	uint8_t priority;
 	task_state_t state;
+	uint64_t run_time;		//time spent running so far, in get_run_time_now() units
 } task_info_t;
 
 //Every task, the idle and timer tasks included (pthread has no idle task), in the order they were
 //created. Fills at most max entries and returns how many tasks there are, which may be more.
 //Call from a task, once the scheduler runs.
 uint32_t get_task_list(task_info_t *list, uint32_t max);
+//Clock for task_info_t.run_time: CPU use of a task = its run_time growth / this clock's growth.
+//Board: CPU cycles (interrupt time counts for the task they interrupted). PC: ns of host time,
+//run_time being the thread's CPU time. 0 if the backend can't measure it.
+uint64_t get_run_time_now(void);
 //Starts the tasks (and the timer manager task). Never returns on the board; on the PC it returns
 //only when every thread has ended, which the demo's tasks never do.
 void run_scheduler();
