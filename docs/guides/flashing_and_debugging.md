@@ -32,9 +32,9 @@ With `LOG_OUT=semi` OpenOCD must keep running, because it answers every semihost
 
 | `LOG_OUT` | Driver | Where it appears |
 |---|---|---|
-| `uart` (default) | `hal_usart_console` (`bsp/h7/hal_usart.c`) | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
-| `semi` | `hal_semihosting` (`bsp/h7/hal_semihosting.c`) | Semihosting `SYS_WRITE` to `:tt`: the **OpenOCD** terminal |
-| `swo` | `hal_swo` (`bsp/h7/hal_swo.c`) | ITM stimulus port 0 on the SWO pin (PB3), 2 Mbit/s NRZ, captured by OpenOCD through the ST-LINK |
+| `uart` (default) | `hal_usart_console` (`bsp/h7/drv/hal_usart.c`) | USART3 on PD8/PD9, the ST-LINK virtual COM port, 115200 8N1 |
+| `semi` | `hal_semihosting` (`bsp/h7/drv/hal_semihosting.c`) | Semihosting `SYS_WRITE` to `:tt`: the **OpenOCD** terminal |
+| `swo` | `hal_swo` (`bsp/h7/drv/hal_swo.c`) | ITM stimulus port 0 on the SWO pin (PB3), 2 Mbit/s NRZ, captured by OpenOCD through the ST-LINK |
 
 Only the selected driver is started, and the boot banner names it (`log output: semi`). The PC build has stand-ins for all three that write to stdout.
 `log_write` formats a whole line and hands it over in one call, skipping stdio buffering. Output before `log_output_init()` is dropped by the driver state check; the lamp test covers that window. If the driver fails to start, the red LED goes on.

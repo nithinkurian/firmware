@@ -1,16 +1,16 @@
 /*
- * GPIO HAL for the board (hal_gpio.h): the driver hal_gpio sets up the pins in its config table,
- * owns their EXTI interrupts and logs each edge with the pin's name. Port numbers PORT_A..PORT_K
- * map to the register blocks here; the register work is done by ll_gpio.c and ll_nvic.h.
+ * GPIO HAL for the board (drv/hal_gpio.h): the driver hal_gpio sets up the pins in its config
+ * table, owns their EXTI interrupts and logs each edge with the pin's name. Port numbers
+ * PORT_A..PORT_K map to the register blocks here. Pin setup is shared with the other drivers
+ * (gpio_pins.c); reading, writing and the EXTI lines are only done here.
  *
- * Docs: docs/design/drivers.md; RM0433 GPIO chapter (MODER, OTYPER, PUPDR, BSRR), EXTI and SYSCFG
- *       chapters (interrupt pins); PM0253 NVIC.
+ * Docs: docs/design/drivers.md; RM0433 GPIO chapter (IDR, BSRR), EXTI chapter (FTSR1, RTSR1,
+ *       CPUIMR1, CPUPR1), SYSCFG chapter (EXTICR: which port drives an EXTI line); PM0253 NVIC.
  */
 
-#include "hal_gpio.h"
+#include "drv/hal_gpio.h"
 #include "stm32h743xx.h"
-#include "ll_gpio.h"
-#include "ll_nvic.h"
+#include "gpio_pins.h"
 #include "log.h"
 #include <stddef.h>
 
@@ -34,6 +34,46 @@ static bool is_irq(const hal_gpio_pin_t *pin)
 	return pin->mode >= HAL_GPIO_IRQ_FALLING;
 }
 
+//BSRR sets or clears just that pin in one write, so it is safe against an interrupt changing
+//another pin of the same port (a read-modify-write of ODR is not)
+static void pin_write(const hal_gpio_pin_t *pin, bool high)
+{
+	port_of(pin)->BSRR = high ? (1UL << pin->pin) : (1UL << (pin->pin + 16U));
+}
+
+//EXTI line n is pin n of whichever port SYSCFG_EXTICR selected. Lines 0-4 have one NVIC
+//interrupt each, 5-9 and 10-15 share one.
+static uint8_t exti_irq_number(uint8_t line)
+{
+	if(line <= 4U)
+	{
+		return (uint8_t)(IRQ_NO_EXTI0 + line);
+	}
+	return (line <= 9U) ? IRQ_NO_EXTI9_5 : IRQ_NO_EXTI15_10;
+}
+
+//Edge selection (FTSR1/RTSR1), port select (SYSCFG_EXTICR, 4 bits per line) and unmask (CPUIMR1)
+static void exti_setup(const hal_gpio_pin_t *pin)
+{
+	uint8_t line = pin->pin;
+	bool falling = (pin->mode == HAL_GPIO_IRQ_FALLING) || (pin->mode == HAL_GPIO_IRQ_BOTH);
+	bool rising  = (pin->mode == HAL_GPIO_IRQ_RISING) || (pin->mode == HAL_GPIO_IRQ_BOTH);
+	WRITE_REG(EXTI->FTSR1, line, falling ? 1U : 0U, 0x1);
+	WRITE_REG(EXTI->RTSR1, line, rising ? 1U : 0U, 0x1);
+
+	SYSCFG_PERI_CLK_EN();
+	WRITE_REG(SYSCFG->EXTICR[line / 4], 4 * (line % 4), GPIO_PORT_INDEX(port_of(pin)), 0xF);
+
+	SET_BIT(EXTI->CPUIMR1, line);
+}
+
+static void exti_disable(uint8_t line)
+{
+	CLEAR_BIT(EXTI->CPUIMR1, line);
+	CLEAR_BIT(EXTI->FTSR1, line);
+	CLEAR_BIT(EXTI->RTSR1, line);
+}
+
 //The pin at index, if the driver runs and has one there
 static const hal_gpio_pin_t *running_pin(uint8_t index)
 {
@@ -44,13 +84,12 @@ static const hal_gpio_pin_t *running_pin(uint8_t index)
 	return &pins_config->pins[index];
 }
 
-//The driver writes BSRR: one store sets or clears the pin, no read-modify-write of ODR
 void hal_gpio_set(uint8_t index)
 {
 	const hal_gpio_pin_t *pin = running_pin(index);
 	if((pin != NULL) && (pin->mode == HAL_GPIO_OUTPUT))
 	{
-		ll_gpio_pin_write(port_of(pin), pin->pin, true);
+		pin_write(pin, true);
 	}
 }
 
@@ -59,14 +98,14 @@ void hal_gpio_clear(uint8_t index)
 	const hal_gpio_pin_t *pin = running_pin(index);
 	if((pin != NULL) && (pin->mode == HAL_GPIO_OUTPUT))
 	{
-		ll_gpio_pin_write(port_of(pin), pin->pin, false);
+		pin_write(pin, false);
 	}
 }
 
 bool hal_gpio_read(uint8_t index)
 {
 	const hal_gpio_pin_t *pin = running_pin(index);
-	return (pin != NULL) && ll_gpio_pin_read(port_of(pin), pin->pin);
+	return (pin != NULL) && (((port_of(pin)->IDR >> pin->pin) & 1U) != 0U);
 }
 
 static void outputs_low(void)
@@ -76,7 +115,7 @@ static void outputs_low(void)
 		const hal_gpio_pin_t *pin = &pins_config->pins[i];
 		if(pin->mode == HAL_GPIO_OUTPUT)
 		{
-			ll_gpio_pin_write(port_of(pin), pin->pin, false);
+			pin_write(pin, false);
 		}
 	}
 }
@@ -89,14 +128,14 @@ static void exti_irqs(bool enable)
 		const hal_gpio_pin_t *pin = &pins_config->pins[i];
 		if(is_irq(pin))
 		{
-			uint8_t irq = ll_exti_irq_number(pin->pin);
+			uint8_t irq = exti_irq_number(pin->pin);
 			if(enable)
 			{
-				ll_nvic_enable(irq);
+				nvic_enable_irq(irq);
 			}
 			else
 			{
-				ll_nvic_disable(irq);
+				nvic_disable_irq(irq);
 			}
 		}
 	}
@@ -117,13 +156,6 @@ static driver_status_t gpio_init_op(driver_t *drv, const void *config)
 		[HAL_GPIO_PULL_UP]   = GPIO_PIN_PU,
 		[HAL_GPIO_PULL_DOWN] = GPIO_PIN_PD,
 	};
-	static const uint8_t moder[] = {
-		[HAL_GPIO_OUTPUT]      = GPIO_MODE_OUT,
-		[HAL_GPIO_INPUT]       = GPIO_MODE_IN,
-		[HAL_GPIO_IRQ_FALLING] = GPIO_MODE_IT_FT,
-		[HAL_GPIO_IRQ_RISING]  = GPIO_MODE_IT_RT,
-		[HAL_GPIO_IRQ_BOTH]    = GPIO_MODE_IT_RFT,
-	};
 	for(uint8_t i = 0; i < gpio_config->count; i++)
 	{
 		const hal_gpio_pin_t *pin = &gpio_config->pins[i];
@@ -131,7 +163,7 @@ static driver_status_t gpio_init_op(driver_t *drv, const void *config)
 			.pGPIOx = port_of(pin),
 			.gpio_pin_config = {
 				.gpio_pin_number = pin->pin,
-				.gpio_pin_mode = moder[pin->mode],
+				.gpio_pin_mode = (pin->mode == HAL_GPIO_OUTPUT) ? GPIO_MODE_OUT : GPIO_MODE_IN,
 				.gpio_pin_speed = GPIO_OP_SPEED_FAST,
 				.gpio_pin_pupd_control = pupd[pin->pull],
 				.gpio_pin_op_type = GPIO_OP_TYPE_PP,
@@ -140,13 +172,14 @@ static driver_status_t gpio_init_op(driver_t *drv, const void *config)
 		//An output is set low before MODER makes it an output, so it starts without a glitch
 		if(pin->mode == HAL_GPIO_OUTPUT)
 		{
-			ll_gpio_clock_enable(handle.pGPIOx);
-			ll_gpio_pin_write(handle.pGPIOx, pin->pin, false);
+			gpio_port_clock_enable(handle.pGPIOx);
+			pin_write(pin, false);
 		}
-		ll_gpio_init(&handle);
+		gpio_pin_init(&handle);
 		if(is_irq(pin))
 		{
-			ll_nvic_set_priority(ll_exti_irq_number(pin->pin), EXTI_IRQ_PRIORITY);
+			exti_setup(pin);
+			nvic_set_priority(exti_irq_number(pin->pin), EXTI_IRQ_PRIORITY);
 		}
 	}
 	return DRIVER_OK;
@@ -182,7 +215,7 @@ static driver_status_t gpio_deinit_op(driver_t *drv)
 		const hal_gpio_pin_t *pin = &pins_config->pins[i];
 		if(is_irq(pin))
 		{
-			ll_exti_disable(pin->pin);
+			exti_disable(pin->pin);
 		}
 		GPIO_Handle_t handle = {
 			.pGPIOx = port_of(pin),
@@ -192,7 +225,7 @@ static driver_status_t gpio_deinit_op(driver_t *drv)
 				.gpio_pin_pupd_control = GPIO_PIN_NO_PUPD,
 			},
 		};
-		ll_gpio_init(&handle);
+		gpio_pin_init(&handle);
 	}
 	pins_config = NULL;
 	return DRIVER_OK;
@@ -212,12 +245,14 @@ DRIVER_DEFINE(hal_gpio, "gpio", &gpio_ops);
 //interrupt would re-enter at once, forever. Lines 5-9 and 10-15 share one interrupt each.
 static void exti_handle_lines(uint8_t first, uint8_t last)
 {
-	uint32_t pending = ll_exti_pending();
+	uint32_t pending = EXTI->CPUPR1;
 	for(uint8_t line = first; line <= last; line++)
 	{
 		if(pending & (1UL << line))
 		{
-			ll_exti_clear(line);
+			//Write-1-to-clear: a plain write. SET_BIT (|=) would write back every pending bit
+			//it read and clear the other lines' interrupts too.
+			EXTI->CPUPR1 = 1UL << line;
 			const char *name = "?";
 			for(uint8_t i = 0; (pins_config != NULL) && (i < pins_config->count); i++)
 			{

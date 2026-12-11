@@ -437,7 +437,7 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 
 /**********************Clock Enable Macros for Peripherals************************/
 //Set the peripheral's RCC enable bit. A peripheral ignores register writes while its clock is off.
-//GPIO ports and USARTs are enabled by ll_gpio.c and ll_usart.c from the port index / a table.
+//GPIO ports are enabled by gpio_pins.c from the port index, USART3 by drv/hal_usart.c.
 #define SYSCFG_PERI_CLK_EN()         SET_BIT(RCC->APB4ENR,1)
 
 /*******************************MISC MACROS*********************************/
@@ -488,5 +488,26 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 #define NVIC_IRQ_PRIORITY13         13
 #define NVIC_IRQ_PRIORITY14         14
 #define NVIC_IRQ_PRIORITY15         15
+
+/*
+ *  NVIC helpers for one IRQ_NO_* interrupt. ISER/ICER are write-1-to-act: a plain write, because
+ *  reading ICER returns every enabled interrupt and a read-modify-write would disable all of them.
+ *  Docs: PM0253 NVIC (ISER, ICER, IPR).
+ */
+static inline void nvic_enable_irq(uint8_t irq_number)
+{
+    NVIC->ISER[irq_number / 32U] = 1UL << (irq_number % 32U);
+}
+
+static inline void nvic_disable_irq(uint8_t irq_number)
+{
+    NVIC->ICER[irq_number / 32U] = 1UL << (irq_number % 32U);
+}
+
+//priority NVIC_IRQ_PRIORITY0..15; one byte per IRQ, only its top NO_PR_BITS_IMPLEMENTED bits exist
+static inline void nvic_set_priority(uint8_t irq_number, uint32_t priority)
+{
+    NVIC->IP[irq_number] = (uint8_t)((priority & 0xFU) << (8U - NO_PR_BITS_IMPLEMENTED));
+}
 
  #endif // STM32H743XX_H

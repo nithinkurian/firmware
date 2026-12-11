@@ -7,15 +7,15 @@ import os
 from Environments import *
 
 source = []
-source.append('hal_gpio.c')
-source.append('hal_usart.c')
+source.append('drv/hal_gpio.c')
+source.append('drv/hal_usart.c')
 source.append('hal_cpu.c')
 source.append('hal_board.c')
 source.append('hal_clock.c')
 source.append('hal_processor_faults.c')
 source.append('hal_demo.c')
-source.append('hal_semihosting.c')
-source.append('hal_swo.c')
+source.append('drv/hal_semihosting.c')
+source.append('drv/hal_swo.c')
 
 Import('bsp_defines')
 

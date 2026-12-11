@@ -7,7 +7,7 @@
  */
 
 #include "led.h"
-#include "hal_gpio.h"
+#include "drv/hal_gpio.h"
 #include "hal_cpu.h"
 
 #define LAMP_TEST_MS	300		//how long led_lamp_test() keeps all LEDs on

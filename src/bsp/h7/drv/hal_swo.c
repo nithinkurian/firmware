@@ -12,9 +12,9 @@
  *       SWTF: CTRL); ARMv7-M ARM "ITM" (STIM, TER, TCR, LAR) and "Debug" (DEMCR.TRCENA);
  *       OpenOCD scripts/target/stm32h7x.cfg (the same DBGMCU and SWTF bits); UM1974 (SWO = PB3).
  */
-#include "hal_swo.h"
+#include "drv/hal_swo.h"
 #include "stm32h743xx.h"
-#include "ll_gpio.h"
+#include "gpio_pins.h"
 #include <stdbool.h>
 
 extern uint32_t SystemCoreClock;
@@ -63,7 +63,7 @@ static void swo_pin(uint8_t mode)
 	gpio_handle.gpio_pin_config.gpio_pin_op_type = GPIO_OP_TYPE_PP;
 	gpio_handle.gpio_pin_config.gpio_pin_pupd_control = GPIO_PIN_NO_PUPD;
 	gpio_handle.gpio_pin_config.gpio_pin_alt_fun_mode = 0;	//TRACESWO
-	ll_gpio_init(&gpio_handle);
+	gpio_pin_init(&gpio_handle);
 }
 
 static driver_status_t swo_init_op(driver_t *drv, const void *config)

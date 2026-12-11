@@ -7,7 +7,7 @@
  * Docs: docs/design/drivers.md; Arm "Semihosting for AArch32 and AArch64" (SYS_OPEN, SYS_WRITE);
  *       ARMv7-M ARM (DHCSR.C_DEBUGEN, BKPT); docs/guides/flashing_and_debugging.md.
  */
-#include "hal_semihosting.h"
+#include "drv/hal_semihosting.h"
 #include "cortexm7.h"
 #include <stdint.h>
 

@@ -2,9 +2,9 @@
 #define REG_BITS_H
 
 /*
- * Small helpers shared by the board's register-level code (stm32h743xx.h, cortexm7.h, ll/ and the
- * hal_*.c files): ENABLE/DISABLE, SET/RESET and the register bit macros below. Board-only; the
- * application doesn't include it.
+ * Small helpers shared by the board's register-level code (stm32h743xx.h, cortexm7.h, gpio_pins.c,
+ * hal_*.c and drv/hal_*.c): ENABLE/DISABLE, SET/RESET and the register bit macros below.
+ * Board-only; the application doesn't include it.
  *
  * Docs: RM0433 "Documentation conventions" (register access types: rw, rc_w1, w1c...).
  */

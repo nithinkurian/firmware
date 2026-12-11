@@ -19,10 +19,12 @@ src/
     pthread/        PC backend: host threads, the port with a mutex + condition variable
     free/           FreeRTOS kernel (upstream files) + freertos.c, the wrapper to rtos.h
   bsp/
-    include/hal_*.h hardware API used by app/, services/ and os/ (CPU, GPIO, UART, semihosting, SWO, clock, board, demo)
+    include/drv/hal_*.h  drivers (driver.h lifecycle): UART, semihosting, SWO, GPIO
+    include/hal_*.h      HAL services, plain functions: CPU, clock, board, processor faults, demo
     h7/             STM32H743 Nucleo-144
-      hal_*.c       the HAL for this board, including its drivers (driver.h lifecycle)
-      ll/           low-level register helpers (GPIO/EXTI, USART, NVIC): no state, no lifecycle
+      drv/          this board's drivers
+      hal_*.c       this board's HAL services
+      gpio_pins.c   pin setup shared by the drivers and hal_demo.c: no state, no lifecycle
       include/      register definitions: stm32h743xx.h (the chip), cortexm7.h (the core)
       startup/      vector table and Reset_Handler, newlib syscalls, linker script
       gdb/          flash/debug templates, turned into build/scons/<target>/*.gdb by the build
@@ -34,8 +36,8 @@ Every layer only calls the layer below it through its header:
 
 ```text
 app/main.c ──> rtos.h ──> os/<backend>/ ──> hal_cpu.h ──> bsp/<board>/
-       └────────> led.h, log.h ──> log_output.h ──> hal_usart.h | hal_semihosting.h | hal_swo.h ──> bsp/<board>/
-                  led.h ──> hal_gpio.h ──> bsp/<board>/
+       └────────> led.h, log.h ──> log_output.h ──> drv/hal_usart.h | drv/hal_semihosting.h | drv/hal_swo.h ──> bsp/<board>/
+                  led.h ──> drv/hal_gpio.h ──> bsp/<board>/
 ```
 
 Which backend and board get linked is decided by the target (`h7-rtos`, `h7-free`, `pc`) in `SConstruct`. No `#ifdef` in the application chooses between them. The log output is the one build-time choice inside the code: `LOG_OUT=` sets a define that only `services/log_output.c` reads.
@@ -54,9 +56,9 @@ On the PC, the host OS loads the program and calls `main()` directly.
 ## 2. main() (`app/main.c`)
 
 1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
-2. `log_output_init()`: initializes and starts the log output driver chosen with `LOG_OUT=` (`services/log_output.c`): the console UART `hal_usart_console` (USART3 at 115200 baud, `bsp/h7/hal_usart.c`), `hal_semihosting` or `hal_swo`. Log lines and `printf` before this are dropped.
+2. `log_output_init()`: initializes and starts the log output driver chosen with `LOG_OUT=` (`services/log_output.c`): the console UART `hal_usart_console` (USART3 at 115200 baud, `bsp/h7/drv/hal_usart.c`), `hal_semihosting` or `hal_swo`. Log lines and `printf` before this are dropped.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
-4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`). If step 2 failed, the red LED stays on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
+4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/drv/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`). If step 2 failed, the red LED stays on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
 5. Boot banner: two `LOG_INF` lines, the second naming the log output.
 6. `demo_start()`: only does something in `DEMO=` builds (`app/demo.c`).
 7. Create the three tasks, the queue, the semaphore and the status mutex. Nothing runs yet.
@@ -89,11 +91,11 @@ The stack line reads like this. `blink 912/2048 (44%)` means the blink task has 
 1. `include/log.h`: the macro becomes `log_write(LOG_LEVEL_INF, "rx", "got %s", data)`.
 2. `services/log.c` `log_write`: drops the line if its level is above `LOG=`, formats the timestamp, level letter, tag and message into one buffer on the stack, appends `\r\n`, and makes a single `log_output_write(line, length)`. (`printf` gets there too, through newlib's `_write` in `bsp/h7/startup/syscalls.c`.)
 3. `services/log_output.c` `log_output_write`: `driver_write` on the `LOG_OUT` driver, which checks the driver is running and calls its write operation:
-   - `uart`: `usart_write_op` in `bsp/h7/hal_usart.c` (step 4).
-   - `semi`: a semihosting `SYS_WRITE` (`bsp/h7/hal_semihosting.c`); the core halts while OpenOCD prints the line.
-   - `swo`: each byte into ITM stimulus port 0 (`bsp/h7/hal_swo.c`), out on the SWO pin; OpenOCD captures it and `scripts/swo.py` unpacks it.
+   - `uart`: `usart_write_op` in `bsp/h7/drv/hal_usart.c` (step 4).
+   - `semi`: a semihosting `SYS_WRITE` (`bsp/h7/drv/hal_semihosting.c`); the core halts while OpenOCD prints the line.
+   - `swo`: each byte into ITM stimulus port 0 (`bsp/h7/drv/hal_swo.c`), out on the SWO pin; OpenOCD captures it and `scripts/swo.py` unpacks it.
    - PC: all three write to stdout (`bsp/pc/`).
-4. `bsp/h7/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
+4. `bsp/h7/drv/hal_usart.c`: the whole line is copied into a 1 KB ring buffer with interrupts briefly off, so lines from different tasks never mix. `USART3_IRQHandler` then sends one byte per "transmit register empty" interrupt. In fault handlers or with interrupts off, it falls back to sending the bytes by polling.
 
 ## 5. How a queue send works (custom RTOS)
 
@@ -166,4 +168,4 @@ Also useful: `docs/reference/freertos/FreeRTOS.txt`, `docs/reference/gdb/` (GDB 
 | Tick | One period of the RTOS clock: 1 ms on every backend here |
 | High-water mark | The most stack a task has ever needed |
 | Port | The few backend functions the shared kernel code needs (`os/kernel/include/kernel.h`) |
-| HAL | Hardware abstraction layer: `bsp/include/hal_*.h`, one implementation per board |
+| HAL | Hardware abstraction layer: `bsp/include/hal_*.h` (services) and `bsp/include/drv/hal_*.h` (drivers), one implementation per board |

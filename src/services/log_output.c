@@ -8,15 +8,15 @@
 #include "driver.h"
 
 #if defined(LOG_OUT_SEMI)
-#include "hal_semihosting.h"
+#include "drv/hal_semihosting.h"
 #define LOG_DRIVER	hal_semihosting
 #define LOG_NAME	"semi"
 #elif defined(LOG_OUT_SWO)
-#include "hal_swo.h"
+#include "drv/hal_swo.h"
 #define LOG_DRIVER	hal_swo
 #define LOG_NAME	"swo"
 #else
-#include "hal_usart.h"
+#include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console
 #define LOG_NAME	"uart"
 #endif

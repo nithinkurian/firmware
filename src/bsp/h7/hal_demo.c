@@ -11,7 +11,7 @@
 #include "rtos.h"
 #include <stdint.h>
 #include "stm32h743xx.h"
-#include "ll_gpio.h"
+#include "gpio_pins.h"
 
 //A free word in DTCM, below the task stacks (they are carved down from the top of DTCM)
 #define DEMO_CODE_ADDRESS	0x20010000U
@@ -75,7 +75,7 @@ bool hal_demo_mco2_output(void)
 			.gpio_pin_alt_fun_mode = 0,	//MCO2
 		},
 	};
-	ll_gpio_init(&mco2);
+	gpio_pin_init(&mco2);
 	return true;
 }
 

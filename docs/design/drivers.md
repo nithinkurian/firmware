@@ -8,15 +8,30 @@ app/, services/        driver_init(&hal_usart_console, &config), driver_write(..
                               |
 services/driver.c      checks the state, calls the driver's operation, moves to the next state
                               |  driver_ops_t
-bsp/<board>/hal_*.c    the drivers: one instance each, its state, its operations (pc: stdout, logging)
+bsp/<board>/drv/       the drivers: one instance each, its state, its operations (pc: stdout, logging)
                               |
-bsp/h7/ll/             low-level register helpers: ll_gpio, ll_usart, ll_nvic; no state, no lifecycle
+bsp/h7/gpio_pins.c     pin setup shared by the drivers and hal_demo.c; no state, no lifecycle
                               |
-bsp/h7/include/        register definitions: stm32h743xx.h (the chip), cortexm7.h (the core), reg_bits.h
+bsp/h7/include/        register definitions: stm32h743xx.h (the chip, NVIC helpers), cortexm7.h (the core), reg_bits.h
 ```
-The interface is `src/services/include/driver.h`. Each HAL header (`hal_usart.h`, `hal_semihosting.h`, `hal_swo.h`, `hal_gpio.h`) declares its driver instance, its config struct and its ioctl requests.
+The interface is `src/services/include/driver.h`. Each driver header (`drv/hal_usart.h`, `drv/hal_semihosting.h`, `drv/hal_swo.h`, `drv/hal_gpio.h`) declares its driver instance, its config struct and its ioctl requests.
 
-The lifecycle belongs to a device: something that is set up once, runs, stops and is torn down, like "the console UART" or "the board's pins". The helpers in `ll/` are below that level. `ll_gpio_init()` configures one pin and `ll_usart_init()` one USART, and neither remembers anything, like ST's LL library. Giving them states of their own would only repeat what the driver above them already tracks. Only a few peripherals have an `ll_` file: the ones more than one driver uses (GPIO pins for the UART, SWO, the pin driver and MCO2; the NVIC) or whose setup is long (USART frame format). A driver that is the only user of a few registers writes them itself (SWO, semihosting, the clock in `hal_clock.c`).
+### Drivers and HAL services
+The HAL has two kinds of files, and the folder tells them apart:
+
+| Kind | Headers | Board code | Has |
+|---|---|---|---|
+| Driver | `src/bsp/include/drv/hal_*.h`: usart, semihosting, swo, gpio | `src/bsp/<board>/drv/` | a `driver_t` (`DRIVER_DEFINE`) and the lifecycle below; used through `driver_*()` plus typed functions where they help (`hal_gpio_set`) |
+| HAL service | `src/bsp/include/hal_*.h`: cpu, clock, board, processor_faults, demo | `src/bsp/<board>/hal_*.c` | plain functions, no state machine |
+
+Code includes a driver header as `"drv/hal_usart.h"`, so the kind also shows at every include. The lifecycle belongs to a device: something that is set up, runs, may be stopped and torn down, and moves data or owns pins, like "the console UART" or "the board's pins". The services aren't like that. The clock setup and the fault enable run once and nothing undoes them, the board functions are queries, and `hal_cpu.h` is the RTOS port (interrupts, SysTick, context switch). A stop or deinit for them would be fake.
+
+### Below the drivers
+Each driver writes its own registers. The only code shared under them is:
+- `gpio_pins.c`: `gpio_pin_init()` configures one pin and remembers nothing. Four places need pins in a given mode (the GPIO driver, USART3 on PD8/PD9, SWO on PB3, MCO2 on PC9), and the register order matters (pull, speed and alternate function before MODER, or an AF pin glitches), so it is written once. Reading, writing and EXTI are only done by the GPIO driver, so they are in `drv/hal_gpio.c`.
+- `nvic_enable_irq`, `nvic_disable_irq`, `nvic_set_priority`: inline in `include/stm32h743xx.h`, next to the IRQ numbers and priorities they take.
+
+A peripheral that one driver uses has no helper file: USART3, ITM/TPIU (SWO), the debug registers (semihosting), RCC/PWR/flash (`hal_clock.c`).
 
 Register addresses and layouts are only in `include/`; each struct's offsets are checked by `_Static_assert` against the manual, so a wrong reserved gap fails the build. Bit meanings that one file uses are defined in that file, next to the code that needs them.
 
@@ -80,7 +95,7 @@ Which operations each one has, and why the others are missing:
 
 GPIO has no `read` or `write` because those move a stream of bytes (a buffer and a length), and a pin is one bit. `hal_gpio_set(index)`, `hal_gpio_clear(index)` and `hal_gpio_read(index)` say what they do and can't be handed the wrong buffer.
 
-### Console UART: `hal_usart_console` (`hal_usart.h`)
+### Console UART: `hal_usart_console` (`drv/hal_usart.h`)
 | | h7 (`bsp/h7/hal_usart.c`) | pc (`bsp/pc/hal_usart.c`) |
 |---|---|---|
 | config | `hal_usart_config_t`: baud rate (`NULL` = 115200); BRR must be 16..65535 | baud kept for GET_BAUD only |
@@ -91,7 +106,7 @@ GPIO has no `read` or `write` because those move a stream of bytes (a buffer and
 | stop | send what is queued, IRQ off | none |
 | deinit | USART3 registers back to reset through RCC; the pins stay on the USART, idle high by pull-up | none |
 
-### Semihosting: `hal_semihosting` (`hal_semihosting.h`)
+### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
 | | h7 (`bsp/h7/hal_semihosting.c`) | pc (`bsp/pc/hal_semihosting.c`) |
 |---|---|---|
 | config | none (`NULL`) | none |
@@ -101,7 +116,7 @@ GPIO has no `read` or `write` because those move a stream of bytes (a buffer and
 
 The calls are made directly, with r0 = operation and r1 = argument block, so newlib's rdimon (and its `--specs=rdimon.specs` image) isn't needed.
 
-### SWO: `hal_swo` (`hal_swo.h`)
+### SWO: `hal_swo` (`drv/hal_swo.h`)
 | | h7 (`bsp/h7/hal_swo.c`) | pc (`bsp/pc/hal_swo.c`) |
 |---|---|---|
 | config | `hal_swo_config_t`: baud rate (`NULL` = `HAL_SWO_DEFAULT_BAUD`, 2 Mbit/s); `SystemCoreClock` must be a whole multiple of it, at most 8192 times | baud kept for GET_BAUD only |
@@ -126,7 +141,7 @@ Not yet tested on the board; the prescaler assumes the trace clock is the CPU cl
 
 The build only links the driver that is used: the others' code is in the library, but nothing references it.
 
-### GPIO pins: `hal_gpio` (`hal_gpio.h`)
+### GPIO pins: `hal_gpio` (`drv/hal_gpio.h`)
 | | h7 (`bsp/h7/hal_gpio.c`) | pc (`bsp/pc/hal_gpio.c`) |
 |---|---|---|
 | config | `hal_gpio_config_t`: a table of `hal_gpio_pin_t` (name, port, pin, mode, pull), up to 16 pins; required. Refused: bad port, pin, mode or pull, or two interrupt pins on one EXTI line. | same checks (`hal_gpio_config_valid`, shared in the header) |
@@ -140,8 +155,8 @@ The EXTI interrupt handlers are here too: they clear each pending line and log t
 Started by `led_init()` (`services/led.c`), whose table is the only place the board's LED and button pins are written down. The LEDs sit at their `led_t` index, so `turn_on_led(RED)` is `hal_gpio_set(RED)`; the user button comes after them. The pin functions do nothing (read false) unless the driver is running, and for an index outside the table or a pin of the wrong kind (`hal_gpio_set` on an input).
 
 ## Adding a driver
-1. In the HAL header: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.
-2. In each board's `hal_*.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply. On h7, use the `ll_` helpers for pins and interrupts, and add any new register addresses to `include/stm32h743xx.h` or `include/cortexm7.h` with an offset check, not to the driver.
+1. In `src/bsp/include/drv/hal_<name>.h`: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.
+2. In each board's `drv/hal_<name>.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply. On h7, use `gpio_pin_init()` for pins and the `nvic_*` helpers for interrupts, and add any new register addresses to `include/stm32h743xx.h` or `include/cortexm7.h` with an offset check, not to the driver.
 3. The user calls `driver_init` and `driver_start` once at startup and checks both results.
 4. Add the file to `src/bsp/<board>/lib_bsp_<board>.py` for every board.
 5. Add its fake to `test/test_driver.c` only if it adds rules to the lifecycle. The lifecycle itself is tested there, on the PC, with a fake driver.
