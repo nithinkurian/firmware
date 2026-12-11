@@ -60,6 +60,7 @@ python3 test/test_consoles.py                             # semi and swo console
 python3 test/test_gui_server.py                           # web GUI server: builds and runs pc through it
 bash test/smoke_pc.sh                                     # runs the pc build, checks its log lines
 gcc -Wall -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o /tmp/t && /tmp/t
+gcc -Wall -Isrc/os/kernel/include -Isrc/os/include test/test_notification.c src/os/kernel/notification.c -o /tmp/t && /tmp/t
 gcc -Wall -Isrc/os/rtos/include test/test_timeout_list.c -o /tmp/t && /tmp/t
 gcc -Wall -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/t && /tmp/t
 ```

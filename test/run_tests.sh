@@ -7,7 +7,7 @@
 #  uart      scripts/uart.py on a pseudo-terminal
 #  swo       scripts/swo.py decoder
 #  consoles  ./build.sh semi/swo with a fake openocd
-#  kernel    kernel timeouts and the timeout list (tick wrap-around)
+#  kernel    kernel timeouts and the timeout list (tick wrap-around), task notifications
 #  driver    driver lifecycle (services/driver.c)
 #  smoke     builds the pc target and checks its output with the UART tool
 #  gui       the web GUI's server API (builds and runs the pc target through it)
@@ -36,6 +36,8 @@ suite_consoles() { python3 test/test_consoles.py; }
 suite_kernel() {
 	gcc "${CFLAGS[@]}" -Isrc/os/kernel/include -Isrc/os/include test/test_kernel_timeout.c -o "$TMP/kernel_timeout" &&
 	"$TMP/kernel_timeout" &&
+	gcc "${CFLAGS[@]}" -Isrc/os/kernel/include -Isrc/os/include test/test_notification.c src/os/kernel/notification.c -o "$TMP/notification" &&
+	"$TMP/notification" &&
 	gcc "${CFLAGS[@]}" -Isrc/os/rtos/include test/test_timeout_list.c -o "$TMP/timeout_list" &&
 	"$TMP/timeout_list"
 }

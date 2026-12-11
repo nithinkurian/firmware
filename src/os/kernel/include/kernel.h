@@ -13,7 +13,8 @@
  *   section while the task sleeps and enters it again before returning.
  * - port_wait() may return before the object changed (another object was woken, spurious wake-up),
  *   so callers re-check their condition in a loop and wait again for the time that is left.
- * - Only tasks block; nothing here may be called from an interrupt handler.
+ * - Only tasks block; nothing here may be called from an interrupt handler, except
+ *   notify_task_setbit_from_isr() (notification.c), which doesn't wait.
  *
  * Docs: src/README.md "5. How a queue send works"; docs/design/custom_rtos.md "Layers",
  *       "Timeouts and the tick wrap", "Critical sections".
