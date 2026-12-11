@@ -56,7 +56,7 @@ On the PC, the host OS loads the program and calls `main()` directly.
 ## 2. main() (`app/main.c`)
 
 1. `hal_clock_init()`: the PLL at 400 MHz, or HSI 64 MHz with `CLOCK=hsi` (`bsp/h7/hal_clock.c`).
-2. `log_output_init()`: initializes and starts the log output driver chosen with `LOG_OUT=` (`services/log_output.c`): the console UART `hal_usart_console` (USART3 at 115200 baud, `bsp/h7/drv/hal_usart.c`), `hal_semihosting` or `hal_swo`. Log lines and `printf` before this are dropped.
+2. `log_output_init()`: initializes and starts the log output driver chosen with `LOG_OUT=` (`services/log_output.c`): the console UART `hal_usart_console` (a pointer to `hal_usart3`: USART3 at 115200 baud, `bsp/h7/drv/hal_usart.c`), `hal_semihosting` or `hal_swo`. Log lines and `printf` before this are dropped.
 3. `enable_processor_faults()`: separate handlers for MemManage, BusFault and UsageFault (`bsp/h7/hal_processor_faults.c`).
 4. `led_init()` and `led_lamp_test()`: `led_init` initializes and starts the GPIO driver `hal_gpio` (`bsp/h7/drv/hal_gpio.c`), then all LEDs go on for 300 ms (`services/led.c`). If step 2 failed, the red LED stays on. Both drivers follow the lifecycle in [Drivers](../docs/design/drivers.md).
 5. Boot banner: two `LOG_INF` lines, the second naming the log output.

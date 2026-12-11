@@ -4,7 +4,7 @@ Every driver goes through the same lifecycle, with the same states and the same 
 
 ## Layers
 ```text
-app/, services/        driver_init(&hal_usart_console, &config), driver_write(...), ...
+app/, services/        driver_init(&hal_usart2, &config), driver_write(...), ...
                               |
 services/driver.c      checks the state, calls the driver's operation, moves to the next state
                               |  driver_ops_t
@@ -88,26 +88,32 @@ Which operations each one has, and why the others are missing:
 
 | Driver | init | start | read | write | ioctl | stop | deinit |
 |---|---|---|---|---|---|---|---|
-| `hal_usart_console` | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD | yes | yes |
+| `hal_usart1` .. `hal_uart8` (console: `hal_usart_console`) | yes | yes | no: receive isn't written yet (roadmap: UART receive and a command shell) | yes | FLUSH, GET_BAUD | yes | yes |
 | `hal_semihosting` | yes | nothing to do | no: output only | yes | FLUSH | nothing to do | nothing to undo |
 | `hal_swo` | yes | yes | no: SWO is output only | yes | FLUSH, GET_BAUD | yes | yes |
 | `hal_gpio` | yes | yes | no: pins have typed functions | no: same | none yet | yes | yes |
 
 GPIO has no `read` or `write` because those move a stream of bytes (a buffer and a length), and a pin is one bit. `hal_gpio_set(index)`, `hal_gpio_clear(index)` and `hal_gpio_read(index)` say what they do and can't be handed the wrong buffer.
 
-### Console UART: `hal_usart_console` (`drv/hal_usart.h`)
-| | h7 (`bsp/h7/hal_usart.c`) | pc (`bsp/pc/hal_usart.c`) |
+### USART/UART ports: `hal_usart1`, `hal_usart2`, `hal_usart3`, `hal_uart4`, `hal_uart5`, `hal_usart6`, `hal_uart7`, `hal_uart8` (`drv/hal_usart.h`)
+One driver instance per peripheral, all sharing the same operations. Each instance's data (registers, RCC bits, IRQ number, default pins, transmit ring, baud rate) is a `usart_t` reached through `drv->ctx` (`DRIVER_DEFINE_CTX`), so several ports can run at once without sharing a buffer.
+
+`hal_usart_console` is a `driver_t *` to the instance the board wires to the PC: `hal_usart3` (PD8/PD9 to the ST-LINK virtual COM port) on both boards. The log output uses it with `LOG_OUT=uart`. To move the console, point it at another instance in `bsp/h7/drv/hal_usart.c` and give that instance default pins and the console ring size there.
+
+| | h7 (`bsp/h7/drv/hal_usart.c`) | pc (`bsp/pc/drv/hal_usart.c`) |
 |---|---|---|
-| config | `hal_usart_config_t`: baud rate (`NULL` = 115200); BRR must be 16..65535 | baud kept for GET_BAUD only |
-| init | USART3 8N1, PD8/PD9 AF7, IRQ priority | none |
-| start | USART3 IRQ on | none |
-| write | queue into the 1 KB ring for the TX interrupt; poll in handlers or with interrupts off | `write()` to stdout |
+| config | `hal_usart_config_t`: baud rate, BRR must be 16..65535; `pins` (TX and RX: port, pin, AF number from the datasheet). `NULL` config or `NULL` pins = 115200 and the instance's default pins; only USART3 has defaults, the others refuse init without pins (`DRIVER_ERR_PARAM`) | baud kept for GET_BAUD only, per instance |
+| init | the USART's clock, 8N1, then the pins, IRQ priority | none |
+| start | the USART's IRQ on | none |
+| write | queue into the instance's ring (1 KB for USART3, 256 bytes for the others) for the TX interrupt; poll in handlers or with interrupts off | `write()` to stdout, every instance |
 | ioctl | `DRIVER_IOCTL_FLUSH` (send all queued bytes by polling), `HAL_USART_IOCTL_GET_BAUD` (`uint32_t *`) | same, FLUSH does nothing |
 | stop | send what is queued, IRQ off | none |
-| deinit | USART3 registers back to reset through RCC; the pins stay on the USART, idle high by pull-up | none |
+| deinit | the USART's registers back to reset through RCC; the pins stay on the USART, idle high by pull-up | none |
+
+Every USART/UART runs from the 64 MHz HSI kernel clock (`hal_clock.c` sets both selector fields, USART16SEL and USART234578SEL), so the baud rate doesn't depend on `CLOCK=`. Not implemented yet: receive, error flags (overrun, framing, noise), other frame formats, flow control, FIFO, DMA, LPUART1. Nothing checks that two instances aren't given the same pins.
 
 ### Semihosting: `hal_semihosting` (`drv/hal_semihosting.h`)
-| | h7 (`bsp/h7/hal_semihosting.c`) | pc (`bsp/pc/hal_semihosting.c`) |
+| | h7 (`bsp/h7/drv/hal_semihosting.c`) | pc (`bsp/pc/drv/hal_semihosting.c`) |
 |---|---|---|
 | config | none (`NULL`) | none |
 | init | fails with `DRIVER_ERR_HW` unless a debugger is attached (`DHCSR.C_DEBUGEN`), because `BKPT` would HardFault; then `SYS_OPEN` of `:tt` for writing (the debugger's console) | none |
@@ -117,7 +123,7 @@ GPIO has no `read` or `write` because those move a stream of bytes (a buffer and
 The calls are made directly, with r0 = operation and r1 = argument block, so newlib's rdimon (and its `--specs=rdimon.specs` image) isn't needed.
 
 ### SWO: `hal_swo` (`drv/hal_swo.h`)
-| | h7 (`bsp/h7/hal_swo.c`) | pc (`bsp/pc/hal_swo.c`) |
+| | h7 (`bsp/h7/drv/hal_swo.c`) | pc (`bsp/pc/drv/hal_swo.c`) |
 |---|---|---|
 | config | `hal_swo_config_t`: baud rate (`NULL` = `HAL_SWO_DEFAULT_BAUD`, 2 Mbit/s); `SystemCoreClock` must be a whole multiple of it, at most 8192 times | baud kept for GET_BAUD only |
 | init | trace clocks (`DBGMCU_CR`), `DEMCR.TRCENA`, PB3 as TRACESWO (AF0), SWO funnel port 0, SWO unit NRZ with its prescaler, ITM on with trace bus ID 1 | none |
@@ -142,7 +148,7 @@ Not yet tested on the board; the prescaler assumes the trace clock is the CPU cl
 The build only links the driver that is used: the others' code is in the library, but nothing references it.
 
 ### GPIO pins: `hal_gpio` (`drv/hal_gpio.h`)
-| | h7 (`bsp/h7/hal_gpio.c`) | pc (`bsp/pc/hal_gpio.c`) |
+| | h7 (`bsp/h7/drv/hal_gpio.c`) | pc (`bsp/pc/drv/hal_gpio.c`) |
 |---|---|---|
 | config | `hal_gpio_config_t`: a table of `hal_gpio_pin_t` (name, port, pin, mode, pull), up to 16 pins; required. Refused: bad port, pin, mode or pull, or two interrupt pins on one EXTI line. | same checks (`hal_gpio_config_valid`, shared in the header) |
 | init | each pin as the table says; outputs low before they become outputs; interrupt pins on their EXTI line | keeps the table, for the names |
@@ -156,7 +162,7 @@ Started by `led_init()` (`services/led.c`), whose table is the only place the bo
 
 ## Adding a driver
 1. In `src/bsp/include/drv/hal_<name>.h`: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.
-2. In each board's `drv/hal_<name>.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`. Leave out what doesn't apply. On h7, use `gpio_pin_init()` for pins and the `nvic_*` helpers for interrupts, and add any new register addresses to `include/stm32h743xx.h` or `include/cortexm7.h` with an offset check, not to the driver.
+2. In each board's `drv/hal_<name>.c`: the operations as `static` functions, a `static const driver_ops_t`, and `DRIVER_DEFINE(<name>, "<short name>", &ops);`, or for a peripheral with several instances one `DRIVER_DEFINE_CTX` per instance with its data in `ctx` (see `drv/hal_usart.c`). Leave out what doesn't apply. On h7, use `gpio_pin_init()` for pins and the `nvic_*` helpers for interrupts, and add any new register addresses to `include/stm32h743xx.h` or `include/cortexm7.h` with an offset check, not to the driver.
 3. The user calls `driver_init` and `driver_start` once at startup and checks both results.
 4. Add the file to `src/bsp/<board>/lib_bsp_<board>.py` for every board.
 5. Add its fake to `test/test_driver.c` only if it adds rules to the lifecycle. The lifecycle itself is tested there, on the PC, with a fake driver.

@@ -16,17 +16,11 @@
 
 #define EXTI_IRQ_PRIORITY	NVIC_IRQ_PRIORITY15	//lowest: an edge only logs a line
 
-//Indexed by PORT_A..PORT_K: each GPIOx is the base address of that port's registers
-static GPIO_RegDef_t * const gpio_ports[] =
-{
-	GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH, GPIOI, GPIOJ, GPIOK,
-};
-
 static const hal_gpio_config_t *pins_config;	//set by init, cleared by deinit
 
 static GPIO_RegDef_t *port_of(const hal_gpio_pin_t *pin)
 {
-	return gpio_ports[pin->port];
+	return GPIO_PORT(pin->port);	//PORT_A..PORT_K are the port indexes 0..10
 }
 
 static bool is_irq(const hal_gpio_pin_t *pin)

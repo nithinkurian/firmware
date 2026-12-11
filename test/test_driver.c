@@ -239,6 +239,35 @@ static void test_bad_arguments_and_missing_ops(void)
 	CHECK(driver_deinit(&empty) == DRIVER_OK && empty.state == DRIVER_UNINIT);
 }
 
+//Each instance counts its own writes in drv->ctx
+static driver_status_t counting_write(driver_t *drv, const void *buffer, uint32_t length, uint32_t *done)
+{
+	(void)buffer;
+	(*(uint32_t *)drv->ctx) += length;
+	*done = length;
+	return DRIVER_OK;
+}
+
+static const driver_ops_t counting_ops = { .write = counting_write };
+
+//Two instances of one driver: the same ops, separate data through ctx
+static void test_instances_share_ops(void)
+{
+	uint32_t count_a = 0;
+	uint32_t count_b = 0;
+	DRIVER_DEFINE_CTX(a, "a", &counting_ops, &count_a);
+	DRIVER_DEFINE_CTX(b, "b", &counting_ops, &count_b);
+	DRIVER_DEFINE(plain, "plain", &counting_ops);
+	CHECK(plain.ctx == NULL);
+
+	CHECK(driver_init(&a, NULL) == DRIVER_OK && driver_start(&a) == DRIVER_OK);
+	CHECK(driver_init(&b, NULL) == DRIVER_OK && driver_start(&b) == DRIVER_OK);
+	CHECK(driver_write(&a, "abc", 3, NULL) == DRIVER_OK);
+	CHECK(driver_write(&b, "x", 1, NULL) == DRIVER_OK);
+	CHECK(count_a == 3 && count_b == 1);
+	CHECK(driver_stop(&a) == DRIVER_OK && b.state == DRIVER_RUNNING);	//one instance's state doesn't touch the other
+}
+
 static void test_names(void)
 {
 	CHECK(strcmp(driver_state_name(DRIVER_RUNNING), "RUNNING") == 0);
@@ -253,6 +282,7 @@ int main(void)
 	test_refused_in_wrong_state();
 	test_failures_go_to_error();
 	test_bad_arguments_and_missing_ops();
+	test_instances_share_ops();
 	test_names();
 	if(failures)
 	{

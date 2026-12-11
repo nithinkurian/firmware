@@ -10,8 +10,9 @@
  * then the PLL, the bus prescalers, and the switch last. Running from flash with too few wait
  * states, or at 400 MHz in VOS3, gives random hard faults rather than a clean error.
  *
- * In both cases USART3 is clocked from HSI (64 MHz kernel clock), not from APB1, so the
- * baud rate setting (USART_KER_CLK_PRES) is the same whatever the bus clocks are.
+ * In both cases every USART/UART is clocked from HSI (64 MHz kernel clock), not from its APB
+ * bus, so the baud rate setting (USART_KER_CLK in drv/hal_usart.c) is the same whatever the bus
+ * clocks are.
  *
  * The register sequence follows RM0433 (sections 6 PWR, 4 FLASH, 8 RCC); pll400 has not been
  * run on hardware yet.
@@ -46,12 +47,15 @@ extern uint32_t SystemCoreClock;
 #define RCC_CR_PLL1RDY		(1U << 25)	//PLL1 locked
 #define RCC_CFGR_SW_PLL1	3U			//SW/SWS value for PLL1 P as the system clock
 #define RCC_CFGR_SWS_Pos	3U			//SWS: the clock actually in use, follows SW once switched
-#define USART234578SEL_HSI	3U	//D2CCIP2R[2:0]
+#define USART234578SEL_Pos	0U	//D2CCIP2R[2:0]: USART2/3, UART4/5/7/8
+#define USART16SEL_Pos		3U	//D2CCIP2R[5:3]: USART1/6
+#define USARTSEL_HSI		3U	//value of either field for hsi_ker_ck
 
-//USART2/3/4/5/7/8 kernel clock = HSI, so the baud rate doesn't depend on the bus clocks
+//Every USART/UART kernel clock = HSI, so the baud rate doesn't depend on the bus clocks
 static void usart_clock_from_hsi(void)
 {
-	RCC->D2CCIP2R = (RCC->D2CCIP2R & ~0x7U) | USART234578SEL_HSI;
+	RCC->D2CCIP2R = (RCC->D2CCIP2R & ~((0x7UL << USART234578SEL_Pos) | (0x7UL << USART16SEL_Pos)))
+	              | (USARTSEL_HSI << USART234578SEL_Pos) | (USARTSEL_HSI << USART16SEL_Pos);
 }
 
 #if defined(CLOCK_PLL400)

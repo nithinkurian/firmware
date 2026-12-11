@@ -451,6 +451,8 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
  *  is both the port's RCC_AHB4ENR/AHB4RSTR bit and the value SYSCFG_EXTICR takes for that port.
  */
 #define GPIO_PORT_INDEX(x)          ((uint32_t)(((uint32_t)(x) - GPIOA_BASEADDR) / 0x400U))
+//The other way: GPIOx from a port index 0..10
+#define GPIO_PORT(index)            ((GPIO_RegDef_t*)(GPIOA_BASEADDR + (0x400U * (uint32_t)(index))))
 
 /*
  *  IRQ (Interrupt Request) Numbers: position in the vector table after the 16 Cortex-M system
@@ -464,8 +466,15 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 #define IRQ_NO_EXTI3                9
 #define IRQ_NO_EXTI4                10
 #define IRQ_NO_EXTI9_5              23
+#define IRQ_NO_USART1               37
+#define IRQ_NO_USART2               38
 #define IRQ_NO_USART3               39
 #define IRQ_NO_EXTI15_10            40
+#define IRQ_NO_UART4                52
+#define IRQ_NO_UART5                53
+#define IRQ_NO_USART6               71
+#define IRQ_NO_UART7                82
+#define IRQ_NO_UART8                83
 
 /*
  *  NVIC IRQ (Interrupt Request) Priority: 0 is the most urgent, 15 the least. A lower number

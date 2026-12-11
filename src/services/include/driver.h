@@ -78,10 +78,14 @@ struct driver
 {
 	const char *name;			//for log messages
 	const driver_ops_t *ops;
+	void *ctx;					//the instance's own data, for drivers with several instances; may be NULL
 	volatile driver_state_t state;
 };
 
-#define DRIVER_DEFINE(var, drv_name, drv_ops)	driver_t var = { .name = (drv_name), .ops = (drv_ops), .state = DRIVER_UNINIT }
+#define DRIVER_DEFINE(var, drv_name, drv_ops)	DRIVER_DEFINE_CTX(var, drv_name, drv_ops, NULL)
+//An instance of a driver that serves several (USART1, USART2...): the ops find their data in drv->ctx
+#define DRIVER_DEFINE_CTX(var, drv_name, drv_ops, drv_ctx) \
+	driver_t var = { .name = (drv_name), .ops = (drv_ops), .ctx = (drv_ctx), .state = DRIVER_UNINIT }
 
 //config is the driver's own struct (hal_usart_config_t, ...); NULL means its defaults.
 //UNINIT -> READY, or ERROR if the driver fails.

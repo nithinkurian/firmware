@@ -9,32 +9,32 @@
 
 #if defined(LOG_OUT_SEMI)
 #include "drv/hal_semihosting.h"
-#define LOG_DRIVER	hal_semihosting
+#define LOG_DRIVER	(&hal_semihosting)
 #define LOG_NAME	"semi"
 #elif defined(LOG_OUT_SWO)
 #include "drv/hal_swo.h"
-#define LOG_DRIVER	hal_swo
+#define LOG_DRIVER	(&hal_swo)
 #define LOG_NAME	"swo"
 #else
 #include "drv/hal_usart.h"
-#define LOG_DRIVER	hal_usart_console
+#define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
 #define LOG_NAME	"uart"
 #endif
 
 bool log_output_init(void)
 {
 	//NULL config: each driver's defaults (115200 baud, ...)
-	return (driver_init(&LOG_DRIVER, NULL) == DRIVER_OK) && (driver_start(&LOG_DRIVER) == DRIVER_OK);
+	return (driver_init(LOG_DRIVER, NULL) == DRIVER_OK) && (driver_start(LOG_DRIVER) == DRIVER_OK);
 }
 
 void log_output_write(const void *buffer, uint32_t length)
 {
-	(void)driver_write(&LOG_DRIVER, buffer, length, NULL);	//nowhere to report a failure to
+	(void)driver_write(LOG_DRIVER, buffer, length, NULL);	//nowhere to report a failure to
 }
 
 void log_output_flush(void)
 {
-	(void)driver_ioctl(&LOG_DRIVER, DRIVER_IOCTL_FLUSH, NULL);
+	(void)driver_ioctl(LOG_DRIVER, DRIVER_IOCTL_FLUSH, NULL);
 }
 
 const char *log_output_name(void)
