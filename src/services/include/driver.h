@@ -21,7 +21,7 @@
  * handler, as far as the driver itself allows (the console UART does).
  * Implemented in src/services/driver.c.
  *
- * Docs: docs/design/drivers.md.
+ * Docs: src/services/drivers.md.
  */
 
 #include <stdbool.h>

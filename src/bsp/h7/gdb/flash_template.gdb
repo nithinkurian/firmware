@@ -6,7 +6,7 @@
 #   swo   nothing and nothing: OpenOCD keeps running to capture the SWO pin
 # Used by './build.sh load', 'semi' and 'swo' (run.sh).
 #
-# Docs: docs/guides/flashing_and_debugging.md "Generated GDB scripts"; docs/reference/gdb/OpenOCD GDB Commands.txt
+# Docs: docs/guides/debug.md "Generated GDB scripts"; docs/reference/gdb/OpenOCD GDB Commands.txt
 target remote localhost:3333
 monitor reset init
 load

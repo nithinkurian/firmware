@@ -27,8 +27,8 @@
  * hal_usart_console is the instance the board wires to the PC (h7: USART3 to the ST-LINK
  * virtual COM port, /dev/ttyACM0); the log output uses it with LOG_OUT=uart.
  *
- * Docs: docs/design/drivers.md; src/README.md "4. How a log line gets out";
- *       docs/guides/flashing_and_debugging.md "Where output goes"; RM0433 USART chapter;
+ * Docs: src/services/drivers.md; src/walkthrough.md "4. How a log line gets out";
+ *       docs/guides/debug.md "Where output goes"; RM0433 USART chapter;
  *       UM1974 "USART communication" (virtual COM port); datasheet "Alternate functions" table
  *       (which pins and AF numbers each USART can use).
  */
@@ -92,7 +92,7 @@ typedef struct
 	//true: transmit by DMA (h7: only USART3, DMA1 stream 0), so the CPU doesn't copy each byte
 	//into the TX FIFO; the transmit ring must then be outside the DTCM and ITCM, which the DMA
 	//can't reach (DRIVER_ERR_PARAM otherwise). Handlers and critical sections still send by
-	//polling. The pc ignores it. Docs: docs/design/dma.md
+	//polling. The pc ignores it. Docs: src/bsp/h7/dma.md
 	bool tx_dma;
 	//true: receive by DMA (h7: only USART3, DMA1 stream 1, circular into the receive ring, which
 	//must exist, be outside the DTCM and ITCM, and be at most 32 KB). When the ring is full the

@@ -63,7 +63,7 @@ if baud in baud_untested:
 		'to carry; the console may show nothing or garbage')
 
 #UART_DMA=1|0: the console UART transmits and receives by DMA (1) or with its FIFO interrupts (0),
-#see docs/design/dma.md; board only, the PC ignores it
+#see src/bsp/h7/dma.md; board only, the PC ignores it
 uart_dma_values = ['1', '0']
 uart_dma = ARGUMENTS.get('UART_DMA', '1')
 if uart_dma not in uart_dma_values:

@@ -16,7 +16,7 @@
  *
  * Docs: RM0433 GPIO chapter (MODER, OTYPER, OSPEEDR, PUPDR, AFRL/AFRH), RCC chapter (AHB4ENR);
  *       Datasheet "Alternate functions" table (which AF number is which peripheral on each pin);
- *       docs/design/drivers.md "Layers".
+ *       src/services/drivers.md "Layers".
  */
 
 #include <stdint.h>

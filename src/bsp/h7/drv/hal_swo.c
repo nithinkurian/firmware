@@ -8,7 +8,7 @@
  * The SWO prescaler assumes the trace clock is the CPU clock (SystemCoreClock); this driver
  * hasn't been run on hardware yet, so check the rate there first if the output is garbage.
  *
- * Docs: docs/design/drivers.md; RM0433 "Debug infrastructure" (DBGMCU_CR, SWO: CODR, SPPR, LAR;
+ * Docs: src/services/drivers.md; RM0433 "Debug infrastructure" (DBGMCU_CR, SWO: CODR, SPPR, LAR;
  *       SWTF: CTRL); ARMv7-M ARM "ITM" (STIM, TER, TCR, LAR) and "Debug" (DEMCR.TRCENA);
  *       OpenOCD scripts/target/stm32h7x.cfg (the same DBGMCU and SWTF bits); UM1974 (SWO = PB3).
  */

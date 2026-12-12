@@ -11,7 +11,7 @@
  * ELF's GNU build ID against the "build" line, so a dump from another build (rebuilt with other
  * options, not reflashed) is reported instead of decoded wrongly.
  *
- * Docs: docs/design/memory_and_startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* to trigger one);
+ * Docs: src/bsp/h7/startup/startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* to trigger one);
  *       PM0253 "Fault handling" (CFSR bit meanings, MMFAR, BFAR, HFSR); ARMv7-M ARM (stack frame).
  */
 

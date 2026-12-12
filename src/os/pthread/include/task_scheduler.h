@@ -4,7 +4,7 @@
 /*
  * pthread backend internals: the TCB of a task (one host thread each). Private to src/os/pthread.
  *
- * Docs: ../task_scheduler.c header; docs/design/custom_rtos.md "Tasks and TCBs" (same slot layout).
+ * Docs: ../task_scheduler.c header; src/os/rtos/scheduler.md "Tasks and TCBs" (same slot layout).
  */
 
 #include <pthread.h>

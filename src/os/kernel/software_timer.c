@@ -7,7 +7,7 @@
  * API: rtos.h. Used by main.c: the 5 s timer that sends to the queue and logs the status lines.
  *
  * Docs: kernel.h (kernel_timeout_t, why times are compared as "elapsed" and not as deadlines);
- *       docs/design/custom_rtos.md "Timeouts and the tick wrap".
+ *       src/os/rtos/scheduler.md "Timeouts and the tick wrap".
  */
 
 #include "kernel.h"

@@ -2,7 +2,7 @@
  * hal_semihosting.h on the PC: there is no debugger to talk to, so the output goes to stdout,
  * like the PC console UART. A LOG_OUT=semi build of pc still exercises log_output.c's choice.
  *
- * Docs: src/bsp/include/drv/hal_semihosting.h; docs/design/drivers.md.
+ * Docs: src/bsp/include/drv/hal_semihosting.h; src/services/drivers.md.
  */
 #include "drv/hal_semihosting.h"
 #include <unistd.h>

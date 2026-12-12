@@ -18,7 +18,7 @@
  * OpenOCD must have semihosting enabled (flash.gdb does it for LOG_OUT=semi builds) and keep
  * running: a BKPT nobody answers leaves the core halted at the first log line.
  *
- * Docs: docs/design/drivers.md; docs/guides/flashing_and_debugging.md "Where output goes";
+ * Docs: src/services/drivers.md; docs/guides/debug.md "Where output goes";
  *       Arm "Semihosting for AArch32 and AArch64" (SYS_OPEN 0x01, SYS_WRITE 0x05);
  *       ARMv7-M ARM (DHCSR, BKPT).
  */

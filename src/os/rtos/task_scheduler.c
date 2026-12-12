@@ -11,8 +11,8 @@
  * and so on are in src/os/kernel. CPU details (PRIMASK, SysTick, first stack frame) are in
  * src/bsp/h7/hal_cpu.c. Target h7-rtos.
  *
- * Docs: src/README.md "5. How a queue send works", "6. How a task switch happens";
- *       docs/design/custom_rtos.md (all of it); ARMv7-M ARM "exception entry and return" for the
+ * Docs: src/walkthrough.md "5. How a queue send works", "6. How a task switch happens";
+ *       src/os/rtos/scheduler.md (all of it); ARMv7-M ARM "exception entry and return" for the
  *       hardware frame and EXC_RETURN; PM0253 for PendSV, SysTick, CONTROL and PSP/MSP.
  */
 

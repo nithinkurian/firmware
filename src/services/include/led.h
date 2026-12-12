@@ -5,7 +5,7 @@
  * The board's three user LEDs, by role rather than by pin. Implemented in src/services/led.c on
  * top of hal_gpio.h, so the same calls work on the board and on the PC.
  *
- * Docs: docs/guides/logs.md "LEDs"; src/README.md "7. When something goes wrong"; UM1974 "LEDs".
+ * Docs: docs/guides/console.md "LEDs"; src/walkthrough.md "7. When something goes wrong"; UM1974 "LEDs".
  */
 
 #include <stdint.h>

@@ -97,6 +97,6 @@ On FreeRTOS, nothing in this repository calls `disable_interrupt()`. The objects
 - `./build.sh DEMO=fault_div0_task`: divide by zero in a demo task, so the UsageFault dump comes from PSP.
 
 ## Known limitations (good exercises)
-- The idle task spins instead of sleeping with WFI (see [the roadmap](../roadmap.md#idle-task-sleeps-with-wfi)).
+- The idle task spins instead of sleeping with WFI (see [the roadmap](../../../docs/roadmap.md#idle-task-sleeps-with-wfi)).
 - No priority inheritance for mutexes.
 - Kernel objects can't be used from interrupt handlers: there are no `...FromISR` variants.

@@ -4,7 +4,7 @@
  *
  *   gcc -Wall -Wextra -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/t && /tmp/t
  *
- * Docs: docs/design/drivers.md.
+ * Docs: src/services/drivers.md.
  */
 #include "driver.h"
 #include <stdio.h>

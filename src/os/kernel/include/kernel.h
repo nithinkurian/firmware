@@ -16,7 +16,7 @@
  * - Only tasks block; nothing here may be called from an interrupt handler, except
  *   notify_task_setbit_from_isr() (notification.c), which doesn't wait.
  *
- * Docs: src/README.md "5. How a queue send works"; docs/design/custom_rtos.md "Layers",
+ * Docs: src/walkthrough.md "5. How a queue send works"; src/os/rtos/scheduler.md "Layers",
  *       "Timeouts and the tick wrap", "Critical sections".
  */
 

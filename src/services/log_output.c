@@ -2,7 +2,7 @@
  * The log output (log_output.h): picks the LOG_OUT driver (SConstruct defines LOG_OUT_UART, LOG_OUT_SEMI or
  * LOG_OUT_SWO) and sends every log line and printf through it.
  *
- * Docs: docs/design/drivers.md; docs/guides/logs.md (reading each output on the PC).
+ * Docs: src/services/drivers.md; docs/guides/console.md (reading each output on the PC).
  */
 #include "log_output.h"
 #include "driver.h"

@@ -3,7 +3,7 @@
  * (undefined instruction, invalid state, divide by zero), the MCO2 clock output, and the FPU
  * register check. Interface: hal_demo.h.
  *
- * Docs: docs/guides/demos.md; docs/design/memory_and_startup.md "Faults"; ARMv7-M ARM (UsageFault
+ * Docs: docs/guides/demos.md; src/bsp/h7/startup/startup.md "Faults"; ARMv7-M ARM (UsageFault
  *       causes); RM0433 RCC (MCO2); Datasheet (PC9 alternate functions).
  */
 

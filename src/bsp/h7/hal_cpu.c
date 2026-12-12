@@ -3,7 +3,7 @@
  * SysTick, PendSV, exception priorities and the initial stack frame of a task.
  * Interface: hal_cpu.h. The scheduler that uses them: src/os/rtos/task_scheduler.c.
  *
- * Docs: docs/design/custom_rtos.md (how these fit together, the fake first frame);
+ * Docs: src/os/rtos/scheduler.md (how these fit together, the fake first frame);
  *       PM0253 (PRIMASK, SysTick registers, SCB SHPR/ICSR); ARMv7-M ARM (exception stack frame).
  */
 

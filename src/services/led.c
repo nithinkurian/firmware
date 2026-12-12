@@ -3,7 +3,7 @@
  * The pin table below is hal_gpio's config: the only place the board's LED and button pins are
  * written down. The PC HAL gets the same table and logs the pin names. API and LED roles: led.h.
  *
- * Docs: docs/guides/logs.md "LEDs" (what each LED means); UM1974 "LEDs"; MB1137 schematic.
+ * Docs: docs/guides/console.md "LEDs" (what each LED means); UM1974 "LEDs"; MB1137 schematic.
  */
 
 #include "led.h"

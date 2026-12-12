@@ -23,7 +23,7 @@
  * Unlike semihosting, SWO never stops the core and works without a debugger (nobody reads it
  * then). It needs no debugger answer per line, so it is much faster.
  *
- * Docs: docs/design/drivers.md; docs/guides/logs.md "SWO console"; RM0433 "Debug infrastructure"
+ * Docs: src/services/drivers.md; docs/guides/console.md "SWO console"; RM0433 "Debug infrastructure"
  *       (DBGMCU_CR, SWO, SWTF); ARMv7-M ARM (ITM, DEMCR.TRCENA); UM1974 (SWO on PB3).
  */
 

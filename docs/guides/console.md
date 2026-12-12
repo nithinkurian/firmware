@@ -1,4 +1,4 @@
-# Logs, LEDs and the consoles
+# Console: logs, LEDs and tools
 
 ## Log lines
 Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), the system clock, and the log output (`LOG_OUT`). Every 5 s two status lines follow: the message counters, and the stack use of each task.
@@ -18,7 +18,7 @@ Levels: info says what happened, a few lines every 5 s. Debug adds the detail be
 
 Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. The boot lines are white on yellow, so a restart stands out when scrolling back. `COLOUR=0` turns colours off.
 
-Where the bytes go (USART3, semihosting or SWO, chosen with `LOG_OUT`, and why lines never mix) is in [Flashing and debugging](flashing_and_debugging.md#where-output-goes).
+Where the bytes go (USART3, semihosting or SWO, chosen with `LOG_OUT`, and why lines never mix) is in [Debug](debug.md#where-output-goes).
 
 ## LEDs
 | LED | Meaning |
@@ -28,7 +28,7 @@ Where the bytes go (USART3, semihosting or SWO, chosen with `LOG_OUT`, and why l
 | Blue | Short pulse for every message received from the queue |
 | Red | Errors only: turned on by any `LOG_ERR` and stays on; blinks the fault code in fault handlers |
 
-The pins are in [the board page](../board/stm32h743zi_nucleo.md).
+The pins are in [the board page](../../src/bsp/h7/board.md).
 
 ## UART tool
 `./build.sh uart` (`scripts/uart.py`, plain Python, no pyserial) finds the ST-LINK port, shows the output with colours and writes a clean copy with PC timestamps to `build/logs/`. Close gtkterm first: two programs on one port each get part of the bytes.
@@ -83,7 +83,7 @@ For an image built with `LOG_OUT=swo`. `./build.sh swo <target>` starts OpenOCD 
 ./build.sh swo h7-rtos --expect 'rx +: got'
 SWO_FREQ=1000000 ./build.sh swo h7-rtos     # if HAL_SWO_DEFAULT_BAUD was changed to match
 ```
-The OpenOCD command, the trace clock and newer OpenOCD versions are covered in [Flashing and debugging](flashing_and_debugging.md#swo-setup). `test/test_consoles.py` runs both consoles against fake `openocd` and `gdb` programs in CI.
+The OpenOCD command, the trace clock and newer OpenOCD versions are covered in [Debug](debug.md#swo-setup). `test/test_consoles.py` runs both consoles against fake `openocd` and `gdb` programs in CI.
 
 ## Decoding a fault
 A fault handler logs CFSR/HFSR, the stacked registers, a `build=` line and a `trace` of return addresses, then blinks the red LED (1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault). `./build.sh decode <target> [log]` turns that into function, file:line and source line for PC, LR and the call chain. It warns when `firmware.elf` doesn't have the dump's build ID (the board runs another build, for example one with other options that wasn't reflashed).
@@ -92,4 +92,4 @@ A fault handler logs CFSR/HFSR, the stacked registers, a `build=` line and a `tr
 ./build.sh decode h7-rtos build/logs/uart_*.log    # from a saved log
 ./build.sh uart --decode h7-rtos                   # live, as dumps arrive
 ```
-The GUI decodes from the selected tab, a saved log or pasted lines ([GUI](gui.md)). The dump format is described in [Memory map and startup](../design/memory_and_startup.md#faults).
+The GUI decodes from the selected tab, a saved log or pasted lines ([GUI](gui.md)). The dump format is described in [Startup](../../src/bsp/h7/startup/startup.md#faults).

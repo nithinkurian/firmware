@@ -9,7 +9,7 @@
  * newlib's rdimon isn't used.
  * Started from the STM32CubeIDE file below (licence kept).
  *
- * Docs: src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
+ * Docs: src/walkthrough.md "4. How a log line gets out"; docs/guides/debug.md
  *       "Where output goes"; newlib libc manual "System Calls" (what each stub must return).
  */
 

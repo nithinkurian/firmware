@@ -5,7 +5,7 @@
  * with the vector table at the start of flash (0x08000000, placed by stm32_ls.ld).
  * Reset_Handler: SystemInit, copy .data, clear .bss, newlib init, main().
  *
- * Docs: src/README.md "1. From reset to main()"; docs/design/memory_and_startup.md "Vector table",
+ * Docs: src/walkthrough.md "1. From reset to main()"; src/bsp/h7/startup/startup.md "Vector table",
  *       "Reset_Handler"; RM0433 "Interrupts and events" (the vector table, IRQ numbers);
  *       PM0253 "Exception model" (the first 16 entries).
  */

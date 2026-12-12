@@ -4,7 +4,7 @@
 # "monitor arm semihosting enable" for a LOG_OUT=semi build and is empty otherwise.
 # Used by './build.sh debug' (run.sh).
 #
-# Docs: docs/guides/flashing_and_debugging.md "Generated GDB scripts"; docs/reference/gdb/GDB Cheat Sheet.pdf,
+# Docs: docs/guides/debug.md "Generated GDB scripts"; docs/reference/gdb/GDB Cheat Sheet.pdf,
 #       docs/reference/gdb/OpenOCD GDB Commands.txt
 target remote localhost:3333
 monitor reset init

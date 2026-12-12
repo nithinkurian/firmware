@@ -7,8 +7,8 @@
  *   fpu_tasks                                 two tasks keep different values in S16 across switches
  *   mco2                                      system clock / 8 on PC9, then the normal application
  *
- * Docs: docs/guides/demos.md (how to build each one and what to expect); docs/design/memory_and_startup.md
- *       "Faults" (reading and decoding the fault dump); docs/design/custom_rtos.md "Testing on the board".
+ * Docs: docs/guides/demos.md (how to build each one and what to expect); src/bsp/h7/startup/startup.md
+ *       "Faults" (reading and decoding the fault dump); src/os/rtos/scheduler.md "Testing on the board".
  */
 
 #include "demo.h"

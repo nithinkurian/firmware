@@ -31,7 +31,7 @@ API (JSON):
   POST /api/jobs/<id>/input   {"text": "..."} to a running uart or run job's stdin, exactly as given
                               (the page adds the line ending it shows); uart.py sends it to the board
 
-Docs: docs/guides/gui.md; docs/guides/flashing_and_debugging.md (what load/semi/swo/uart do); build.sh help.
+Docs: docs/guides/gui.md; docs/guides/debug.md (what load/semi/swo/uart do); build.sh help.
 """
 
 import argparse

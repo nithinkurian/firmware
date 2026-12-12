@@ -1,6 +1,6 @@
 # STM32H743ZI Nucleo-144 (MB1137)
 
-What the firmware uses on the board. Pin functions are in the board user manual UM1974 and the MB1137 schematic in [`docs/reference/nucleo-144/`](../reference/nucleo-144/); the chip's registers are in RM0433 in [`docs/reference/stm32h7/`](../reference/stm32h7/).
+What the firmware uses on the board. Pin functions are in the board user manual UM1974 and the MB1137 schematic in [`docs/reference/nucleo-144/`](../../../docs/reference/nucleo-144/); the chip's registers are in RM0433 in [`docs/reference/stm32h7/`](../../../docs/reference/stm32h7/).
 
 ## Pins used
 | Function | Pin | Code |
@@ -14,7 +14,7 @@ What the firmware uses on the board. Pin functions are in the board user manual 
 | SWD to the on-board ST-LINK | PA13 / PA14 | used by OpenOCD |
 | SWO (TRACESWO, AF0) to the on-board ST-LINK, `LOG_OUT=swo` | PB3 | `src/bsp/h7/drv/hal_swo.c` |
 
-The LED roles are named after their use, not their colour; check the colours on your board revision in UM1974. What each LED shows is in [Logs, LEDs and the consoles](../guides/logs.md#leds).
+The LED roles are named after their use, not their colour; check the colours on your board revision in UM1974. What each LED shows is in [Console](../../../docs/guides/console.md#leds).
 
 ## Clocks
 Sources on the chip and board:

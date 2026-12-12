@@ -1,4 +1,4 @@
-# Building
+# Build
 
 ```sh
 ./build.sh                    # build all targets (toolchain and scons are in tools/)
@@ -27,8 +27,8 @@ Options are not remembered: give them on every build. A build without them goes 
 | `COLOUR=` | `0` turns ANSI colours off | `1` |
 | `OPT=` | `0`, `g`, `1`, `2`, `s` (`-O<level>` for every library) | `0` |
 | `CLOCK=` | `pll400` (400 MHz from PLL1, not yet run on hardware), `hsi` (64 MHz, the reset clock) | `pll400` |
-| `LOG_OUT=` | `uart` (USART3, ST-LINK serial port), `semi` (semihosting, through OpenOCD), `swo` (SWO pin, through OpenOCD); see [where output goes](flashing_and_debugging.md#where-output-goes) | `uart` |
-| `UART_DMA=` | `1`: the console UART transmits and receives by DMA; `0`: with its FIFO interrupts; see [DMA](../design/dma.md). The PC ignores it | `1` |
+| `LOG_OUT=` | `uart` (USART3, ST-LINK serial port), `semi` (semihosting, through OpenOCD), `swo` (SWO pin, through OpenOCD); see [where output goes](debug.md#where-output-goes) | `uart` |
+| `UART_DMA=` | `1`: the console UART transmits and receives by DMA; `0`: with its FIFO interrupts; see [DMA](../../src/bsp/h7/dma.md). The PC ignores it | `1` |
 
 ## Output
 Everything goes to `build/scons/<target>/`: `firmware.elf`, `.map` and `.list` files, and for board targets the generated `flash.gdb` and `debug.gdb` scripts and `build_info.txt` (the `LOG_OUT` and `CLOCK` the image was built with, read by the `semi` and `swo` consoles). The libraries are in `build/scons/libs/<lib>/<variant>/`. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
@@ -46,7 +46,7 @@ SCons compares file contents, not times. An unsaved editor buffer isn't seen, an
 - `src/**/lib_*.py`: one script per library. `app` and `services` have one script for every board (`lib_type` picks the compiler); `bsp` and `os` have one per board or backend.
 - `target_h7.py`, `target_pc.py`: link the libraries into the images, generate the GDB scripts.
 
-The libraries are `app`, `services`, `bsp` and `os`, linked as a group, so their order doesn't matter. See [Reading the source](../../src/README.md) for what is in each folder.
+The libraries are `app`, `services`, `bsp` and `os`, linked as a group, so their order doesn't matter. See [Reading the source](../../src/walkthrough.md) for what is in each folder.
 
 ## Editor navigation
 Every build also writes `compile_commands.json` in the top folder, with each file's flags from the board build (h7-rtos first, then h7-free, then pc). Install the clangd extension; `.vscode/settings.json` passes it `--query-driver` so it finds newlib's headers through `arm-none-eabi-gcc`. Then F12 or Ctrl+Click jumps to the definition.

@@ -26,7 +26,7 @@
  * be cleaned from the cache before a transfer reads them (SCB_CleanDCache_by_Addr), or the buffer
  * put in a non-cacheable MPU region; nothing here does that.
  *
- * Docs: docs/design/dma.md; RM0433 "DMA registers" (SxCR, SxNDTR, SxPAR, SxM0AR, SxFCR, LISR/HISR,
+ * Docs: src/bsp/h7/dma.md; RM0433 "DMA registers" (SxCR, SxNDTR, SxPAR, SxM0AR, SxFCR, LISR/HISR,
  *       LIFCR/HIFCR), "DMAMUX1 mapping" (request numbers), "System architecture" (bus matrix: which
  *       master reaches which memory).
  */

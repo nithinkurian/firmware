@@ -1,10 +1,10 @@
-# Flashing, debugging and semihosting
+# Debug: OpenOCD, GDB and log outputs
 
 ## Flow
 1. `./build.sh openocd`: starts OpenOCD with its built-in `board/st_nucleo_h743zi.cfg` (ST-LINK on the Nucleo). GDB server on `localhost:3333`.
 2. `./build.sh load <target>`: runs `arm-none-eabi-gdb --command=build/scons/<target>/flash.gdb build/scons/<target>/firmware.elf`.
 3. `./build.sh debug <target>`: same with `debug.gdb`, but stays in `gdb -tui`. The script leaves the target running; press Ctrl-C to halt.
-4. `./build.sh semi <target>` and `./build.sh swo <target>`: steps 1 and 2 plus a console in one terminal, for a `LOG_OUT=semi` or `LOG_OUT=swo` build. Each starts its own OpenOCD, flashes once port 3333 listens, and shows the output in the UART tool. See [Logs](logs.md#semihosting-console).
+4. `./build.sh semi <target>` and `./build.sh swo <target>`: steps 1 and 2 plus a console in one terminal, for a `LOG_OUT=semi` or `LOG_OUT=swo` build. Each starts its own OpenOCD, flashes once port 3333 listens, and shows the output in the UART tool. See [Console](console.md#semihosting-console).
 
 All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_DIR=build/scons`, and `build/scons/run.sh` (installed by the build) can be used directly from any directory.
 GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to `arm-none-eabi-gdb` on `PATH`. Override it with `ARM_GCC_GDB`, or with `build.sh -g <gdb>` / `-t <toolchain bin dir>`.
@@ -43,7 +43,7 @@ The UART driver copies each buffer into a 1 KB ring in one go (interrupts off fo
 The semihosting driver doesn't need a ring: the core is halted for each call, so a line can't be interrupted. The SWO driver keeps interrupts off while it writes a buffer into the ITM, which takes about 10 µs per character at 2 Mbit/s (each one is a header byte plus the data byte on the pin).
 `cpu_halt` calls `log_output_flush()` before stopping, so the last line gets out.
 
-Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`; serial terminals need the CR to return to column 0. Open the port with `./build.sh uart` (logs and checks output, see [the UART tool](logs.md#uart-tool)), gtkterm, or `screen /dev/ttyACM0 115200`.
+Bytes go out unchanged. The `LOG_*` macros end each line with `\r\n` in `log.c`; serial terminals need the CR to return to column 0. Open the port with `./build.sh uart` (logs and checks output, see [the UART tool](console.md#uart-tool)), gtkterm, or `screen /dev/ttyACM0 115200`.
 
 ## Semihosting without a debugger
 Each semihosting call is a `BKPT 0xAB` that the debugger serves. Without a debugger attached it would HardFault, so `hal_semihosting` checks `DHCSR.C_DEBUGEN` first and fails to start instead (red LED on, no output). With a debugger attached but semihosting not enabled in OpenOCD, the core halts at the first log line; `flash.gdb` and `debug.gdb` enable it for a `LOG_OUT=semi` build.

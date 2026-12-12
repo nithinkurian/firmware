@@ -1,6 +1,6 @@
 /*
  * DMA1/DMA2 stream helpers, see dma_stream.h.
- * Docs: docs/design/dma.md; RM0433 "DMA registers", "DMAMUX registers", RCC AHB1ENR (DMA1EN, DMA2EN).
+ * Docs: src/bsp/h7/dma.md; RM0433 "DMA registers", "DMAMUX registers", RCC AHB1ENR (DMA1EN, DMA2EN).
  */
 
 #include "dma_stream.h"

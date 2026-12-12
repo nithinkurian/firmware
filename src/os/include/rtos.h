@@ -12,7 +12,7 @@
  * Everything here is for tasks only, not interrupt handlers, except notify_task_setbit_from_isr().
  * The target picks the backend (SConstruct: h7-rtos, h7-free, pc); the application never does.
  *
- * Docs: src/README.md "Folders" and "3. What the tasks do"; docs/design/custom_rtos.md;
+ * Docs: src/walkthrough.md "Folders" and "3. What the tasks do"; src/os/rtos/scheduler.md;
  *       docs/reference/freertos/FreeRTOS.txt for the FreeRTOS calls these map to.
  */
 

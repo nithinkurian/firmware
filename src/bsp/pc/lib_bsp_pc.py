@@ -2,7 +2,7 @@
 # src/bsp/h7, implemented with stdout, logging and sleeps (the UART, semihosting and SWO
 # drivers all write to stdout). Called by SConstruct; built into build/scons/libs/bsp/pc.
 #
-# Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf.
+# Docs: src/walkthrough.md "Folders"; docs/reference/scons/scons-user.pdf.
 import os
 from Environments import *
 

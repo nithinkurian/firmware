@@ -19,7 +19,7 @@
  * The pin functions do nothing (reads return false) unless hal_gpio is RUNNING, or for an index
  * outside the table or a pin of the wrong kind.
  *
- * Docs: docs/design/drivers.md; docs/board/stm32h743zi_nucleo.md "Pins used"; RM0433 GPIO
+ * Docs: src/services/drivers.md; src/bsp/h7/board.md "Pins used"; RM0433 GPIO
  *       and EXTI chapters.
  */
 

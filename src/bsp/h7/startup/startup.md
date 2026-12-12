@@ -7,7 +7,7 @@ Code: `src/bsp/h7/startup/stm32_ls.ld` and `stm32_startup.c`.
 |---|---|---|---|
 | ITCM RAM | `0x00000000` | 64K | unused |
 | Flash | `0x08000000` | 2M | `.isr-vector`, `.text`, `.rodata`, `.data` load image |
-| DTCM RAM | `0x20000000` | 128K | custom RTOS stacks (see custom_rtos.md), fault demo writes `0x20010000` |
+| DTCM RAM | `0x20000000` | 128K | custom RTOS stacks (see [scheduler.md](../../os/rtos/scheduler.md)), fault demo writes `0x20010000` |
 | AXI SRAM | `0x24000000` | 512K | `.data`, `.bss`, newlib heap (`_sbrk` starts at `end`), initial MSP `0x24080000` |
 | SRAM1-3 (D2) | `0x30000000` | 288K | unused |
 | SRAM4 (D3) | `0x38000000` | 64K | unused |
@@ -47,4 +47,4 @@ It checks the build ID of `firmware.elf` and warns if it doesn't match, which me
 With a debugger attached you can do the same by hand: `info symbol 0x08001d16` or `list *0x08001d16` in GDB.
 For IMPRECISERR the stacked PC is a few instructions after the store that failed. INVPC, UNSTKERR and STKERR usually mean a corrupted or overflowed stack: check for a `stack overflow in task` line first.
 
-Use `./build.sh DEMO=fault_*` to trigger each fault (see [Demos](../guides/demos.md)). `fault_div0_task` faults inside a demo task, which exercises the PSP path.
+Use `./build.sh DEMO=fault_*` to trigger each fault (see [Demos](../../../docs/guides/demos.md)). `fault_div0_task` faults inside a demo task, which exercises the PSP path.

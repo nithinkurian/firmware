@@ -4,9 +4,9 @@
  * before calling the handler, so handlers only check what the words say.
  *
  * Adding a command: write a handler, add a row to commands[], add it to the list in shell.h and
- * docs/guides/logs.md.
+ * docs/guides/console.md.
  *
- * Docs: docs/guides/logs.md "Typing"; src/os/include/rtos.h (get_task_list, get_task_stack_usage).
+ * Docs: docs/guides/console.md "Typing"; src/os/include/rtos.h (get_task_list, get_task_stack_usage).
  */
 
 #include "shell.h"

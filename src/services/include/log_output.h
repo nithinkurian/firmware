@@ -17,8 +17,8 @@
  *
  * Implemented in src/services/log_output.c.
  *
- * Docs: docs/guides/logs.md; docs/design/drivers.md; src/README.md "4. How a log line gets out";
- *       docs/guides/flashing_and_debugging.md "Where output goes".
+ * Docs: docs/guides/console.md; src/services/drivers.md; src/walkthrough.md "4. How a log line gets out";
+ *       docs/guides/debug.md "Where output goes".
  */
 
 #include <stdbool.h>

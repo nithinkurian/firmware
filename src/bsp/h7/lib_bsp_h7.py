@@ -10,7 +10,7 @@
 #               not in this library: target_h7.py uses them directly
 #   gdb/        templates for the generated flash/debug GDB scripts (target_h7.py)
 #
-# Docs: src/README.md "Folders"; docs/reference/scons/scons-user.pdf (Object, Library, CPPPATH, '#' = top dir).
+# Docs: src/walkthrough.md "Folders"; docs/reference/scons/scons-user.pdf (Object, Library, CPPPATH, '#' = top dir).
 import os
 from Environments import *
 

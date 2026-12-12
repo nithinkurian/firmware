@@ -12,7 +12,7 @@
 | `fpu_tasks` | Two demo tasks hold values in S16 across context switches, log every 1000 checks, error on a mismatch |
 | `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer: 8 MHz, or 50 MHz with `CLOCK=pll400` |
 
-The fault handlers log CFSR/HFSR and the stacked registers (on the log output chosen with `LOG_OUT`: the ST-LINK serial port by default, or the `semi`/`swo` consoles), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. [Decoding a fault](logs.md#decoding-a-fault) turns the dump into function and file:line.
+The fault handlers log CFSR/HFSR and the stacked registers (on the log output chosen with `LOG_OUT`: the ST-LINK serial port by default, or the `semi`/`swo` consoles), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. [Decoding a fault](console.md#decoding-a-fault) turns the dump into function and file:line.
 
 Checking a fault demo end to end:
 ```sh
@@ -22,7 +22,7 @@ Checking a fault demo end to end:
 ./build.sh uart --decode h7-rtos --allow-errors --expect 'UsageFault'
 ```
 
-The same three faults need no rebuild: with the normal firmware, type `fault div0` (or `undef`, `invstate`) in the UART console (see [Shell commands](logs.md#shell-commands)). They then fire in the console task, so the frame is on PSP like `fault_div0_task`:
+The same three faults need no rebuild: with the normal firmware, type `fault div0` (or `undef`, `invstate`) in the UART console (see [Shell commands](console.md#shell-commands)). They then fire in the console task, so the frame is on PSP like `fault_div0_task`:
 ```sh
 ./build.sh uart --decode h7-rtos --allow-errors --send 'fault div0\n' --expect 'UsageFault'
 ```

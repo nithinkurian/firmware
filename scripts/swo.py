@@ -10,7 +10,7 @@ output can go into the UART tool like any serial stream:
 
 './build.sh swo <target>' (run.sh) sets this up with OpenOCD. Python standard library only.
 
-Docs: docs/guides/logs.md "SWO console"; ARMv7-M ARM appendix "ITM and DWT packet protocol".
+Docs: docs/guides/console.md "SWO console"; ARMv7-M ARM appendix "ITM and DWT packet protocol".
 """
 
 import argparse

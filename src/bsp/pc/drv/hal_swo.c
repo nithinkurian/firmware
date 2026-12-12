@@ -2,7 +2,7 @@
  * hal_swo.h on the PC: no trace pin, so the output goes to stdout, like the PC console UART.
  * A LOG_OUT=swo build of pc still exercises log_output.c's choice.
  *
- * Docs: src/bsp/include/drv/hal_swo.h; docs/design/drivers.md.
+ * Docs: src/bsp/include/drv/hal_swo.h; src/services/drivers.md.
  */
 #include "drv/hal_swo.h"
 #include <stddef.h>

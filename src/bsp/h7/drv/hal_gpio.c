@@ -4,7 +4,7 @@
  * PORT_A..PORT_K map to the register blocks here. Pin setup is shared with the other drivers
  * (gpio_pins.c); reading, writing and the EXTI lines are only done here.
  *
- * Docs: docs/design/drivers.md; RM0433 GPIO chapter (IDR, BSRR), EXTI chapter (FTSR1, RTSR1,
+ * Docs: src/services/drivers.md; RM0433 GPIO chapter (IDR, BSRR), EXTI chapter (FTSR1, RTSR1,
  *       CPUIMR1, CPUPR1), SYSCFG chapter (EXTICR: which port drives an EXTI line); PM0253 NVIC.
  */
 

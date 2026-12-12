@@ -2,7 +2,7 @@
  * hal_board.h for the STM32H743 Nucleo-144: board name, build ID and reset cause, all printed in
  * the boot banner by main.c.
  *
- * Docs: docs/design/memory_and_startup.md "Faults" (build ID and decoding); stm32_ls.ld
+ * Docs: src/bsp/h7/startup/startup.md "Faults" (build ID and decoding); stm32_ls.ld
  *       (.note.gnu.build-id); RM0433 RCC chapter, RCC_RSR.
  */
 

@@ -3,7 +3,7 @@
  * calls the driver's operation and moves to the next state. The drivers themselves only do
  * the hardware work.
  *
- * Docs: docs/design/drivers.md; src/services/include/driver.h (states and rules).
+ * Docs: src/services/drivers.md; src/services/include/driver.h (states and rules).
  */
 #include "driver.h"
 #include <stddef.h>

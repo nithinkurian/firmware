@@ -5,7 +5,7 @@
  * Custom RTOS internals: the TCB (task control block), task slots and stack layout. Private to
  * src/os/rtos; the application only sees rtos.h.
  *
- * Docs: docs/design/custom_rtos.md "Tasks and TCBs", "Stacks".
+ * Docs: src/os/rtos/scheduler.md "Tasks and TCBs", "Stacks".
  */
 
 #include "kernel.h"

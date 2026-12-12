@@ -3,7 +3,7 @@
  * timeout ends it. The task sleeps; other tasks run (unlike busy_delay_ms in hal_cpu.h, which spins).
  * API: rtos.h.
  *
- * Docs: kernel.h (kernel_timeout_t); docs/design/custom_rtos.md "Timeouts and the tick wrap".
+ * Docs: kernel.h (kernel_timeout_t); src/os/rtos/scheduler.md "Timeouts and the tick wrap".
  */
 
 #include "kernel.h"

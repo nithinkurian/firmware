@@ -1,7 +1,7 @@
 /*
  * Demo application, the same source on every target (h7-rtos, h7-free, pc). Only the RTOS API
  * (src/os/include/rtos.h) and the HAL (src/bsp/include/hal_*.h) are used, so the backend underneath
- * can be swapped without touching this file. See src/README.md for a walk through the whole code.
+ * can be swapped without touching this file. See src/walkthrough.md for a walk through the whole code.
  *
  * What runs, and how the pieces talk to each other:
  *
@@ -22,7 +22,7 @@
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
  *
- * Docs: src/README.md "2. main()" and "3. What the tasks do"; docs/guides/logs.md (what the
+ * Docs: src/walkthrough.md "2. main()" and "3. What the tasks do"; docs/guides/console.md (what the
  *       output and LEDs should look like); src/os/include/rtos.h (every RTOS call used here).
  */
 

@@ -3,7 +3,7 @@
  * the config table; inputs read low and interrupt pins never fire. init checks the config as
  * the board does, so a table that would fail there fails here too.
  *
- * Docs: src/bsp/include/drv/hal_gpio.h; docs/design/drivers.md; docs/guides/logs.md "LEDs".
+ * Docs: src/bsp/include/drv/hal_gpio.h; src/services/drivers.md; docs/guides/console.md "LEDs".
  */
 #include "drv/hal_gpio.h"
 #include "log.h"

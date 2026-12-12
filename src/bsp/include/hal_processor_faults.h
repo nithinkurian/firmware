@@ -5,7 +5,7 @@
  * CPU fault handling. Implemented in src/bsp/h7/hal_processor_faults.c (handlers and the fault
  * report) and src/bsp/pc/hal_processor_faults.c (nothing).
  *
- * Docs: docs/design/memory_and_startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* builds);
+ * Docs: src/bsp/h7/startup/startup.md "Faults"; docs/guides/demos.md (DEMO=fault_* builds);
  *       PM0253 "Fault handling" (CFSR, HFSR, MMFAR, BFAR).
  */
 

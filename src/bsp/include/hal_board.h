@@ -5,7 +5,7 @@
  * Facts about the board and the image, for the boot banner in main.c: board name, build ID,
  * reset cause. Implemented in src/bsp/h7/hal_board.c and src/bsp/pc/hal_board.c.
  *
- * Docs: docs/design/memory_and_startup.md "Faults" (how the build ID picks the ELF for decoding);
+ * Docs: src/bsp/h7/startup/startup.md "Faults" (how the build ID picks the ELF for decoding);
  *       RM0433 RCC chapter, RCC_RSR register (reset flags).
  */
 

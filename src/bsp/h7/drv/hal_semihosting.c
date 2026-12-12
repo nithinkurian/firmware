@@ -4,8 +4,8 @@
  * BKPT 0xAB. The debugger sees the core halt on that breakpoint, does the operation, puts the
  * result in R0 and resumes the core after the BKPT.
  *
- * Docs: docs/design/drivers.md; Arm "Semihosting for AArch32 and AArch64" (SYS_OPEN, SYS_WRITE);
- *       ARMv7-M ARM (DHCSR.C_DEBUGEN, BKPT); docs/guides/flashing_and_debugging.md.
+ * Docs: src/services/drivers.md; Arm "Semihosting for AArch32 and AArch64" (SYS_OPEN, SYS_WRITE);
+ *       ARMv7-M ARM (DHCSR.C_DEBUGEN, BKPT); docs/guides/debug.md.
  */
 #include "drv/hal_semihosting.h"
 #include "cortexm7.h"

@@ -17,7 +17,7 @@
  *   00:00:12.345 I shell  : > led red on
  * Implemented in src/app/shell.c.
  *
- * Docs: docs/guides/logs.md "Typing"; src/README.md "3. What the tasks do".
+ * Docs: docs/guides/console.md "Typing"; src/walkthrough.md "3. What the tasks do".
  */
 
 #define SHELL_MAX_WORDS	6	//command plus up to 5 arguments; more is refused

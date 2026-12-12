@@ -37,14 +37,14 @@ Nothing catches a hang today. The boot banner already reports `reset cause: inde
 Done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver timeout),
 `driver_read`, an `on_receive` callback that wakes the `console` task with a task notification, and
 a shell in `app/shell.c` (`help`, `tasks`, `led`, `fault`, `errors`, `status`, `reset`; see
-[Logs](guides/logs.md#shell-commands)). `scripts/uart.py` and the GUI send typed lines. Ideas:
+[Console](guides/console.md#shell-commands)). `scripts/uart.py` and the GUI send typed lines. Ideas:
 - More commands: `demo fpu` (start the FPU tasks at run time), `log <level>` (change the level
   without a rebuild), `mco2`, `heap` (FreeRTOS free heap).
 - Line editing on the board side (backspace, history) would need echo from the firmware, which the
   tools don't expect today: they send whole lines.
 
 ## DMA memory-to-memory copy
-The console UART already uses DMA (`docs/design/dma.md`). Next, a copy with no peripheral, to
+The console UART already uses DMA (`src/bsp/h7/dma.md`). Next, a copy with no peripheral, to
 learn the parts the UART doesn't need:
 - `DIR` = 10 (memory to memory): `PAR` is the source, `M0AR` the destination, `PINC` and `MINC`;
   no DMAMUX request, `EN` starts it. Direct mode isn't allowed here, so the FIFO is used
@@ -114,11 +114,11 @@ Board-local first, then buses, then network. Each stage should work alone.
 - Python drives the shell and makes the Uno answer correctly, late, or wrongly; checks driver behaviour.
 - `sigrok-cli` + the analyzer checks bus timing and bytes automatically.
 
-Related: [DMA](design/dma.md), DMA memory-to-memory copy (above), Watchdog, DO-178C coverage work.
+Related: [DMA](../src/bsp/h7/dma.md), DMA memory-to-memory copy (above), Watchdog, DO-178C coverage work.
 
 ## Ideas for later
 - RTOSes: μC/OS-III, ThreadX, Zephyr, Mynewt ([comparison](https://en.wikipedia.org/wiki/Comparison_of_real-time_operating_systems)).
 - Build and debug: RTOS simulator, target DLL, event-driven PC testing, Emacs + GDB, trace support, debugging from an IDE, named pipe for HAL simulation.
 - Firmware: bootloader over UART, USB, SPI and I2C; a serial protocol to the PC; C++.
-- Peripherals: GPIO and UART are started (drivers in `src/bsp/h7/drv/`), and the console UART transmits and receives by DMA (`docs/design/dma.md`). Bench-station track (above): timer, DS1302, I2C/SPI via Uno, ADC, DAC, EXTI, internal RTC, Ethernet (TL-WR845N), CRC, USB, flash, watchdog, cache, hardware semaphore, TCM.
+- Peripherals: GPIO and UART are started (drivers in `src/bsp/h7/drv/`), and the console UART transmits and receives by DMA (`src/bsp/h7/dma.md`). Bench-station track (above): timer, DS1302, I2C/SPI via Uno, ADC, DAC, EXTI, internal RTC, Ethernet (TL-WR845N), CRC, USB, flash, watchdog, cache, hardware semaphore, TCM.
 - PC tools: symbol viewer, parameter viewer, Wireshark plugin to sniff the link, a GUI over a named pipe to visualize, a binary flasher over the bootloader.

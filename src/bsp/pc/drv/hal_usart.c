@@ -12,7 +12,7 @@
  * and on_receive are used, and of the error counters only rx_dropped. write() to stdout doesn't
  * wait for room, so write_timeout_ms has nothing to limit.
  *
- * Docs: src/bsp/include/drv/hal_usart.h; docs/design/drivers.md; docs/guides/logs.md "UART tool".
+ * Docs: src/bsp/include/drv/hal_usart.h; src/services/drivers.md; docs/guides/console.md "UART tool".
  */
 #include "drv/hal_usart.h"
 #include <errno.h>

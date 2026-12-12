@@ -39,7 +39,7 @@
  * Received bytes go into the instance's rx ring; with no room, or no rx ring, they are dropped
  * and counted (rx_dropped). Line errors are counted (hal_usart_errors_t) and the byte kept.
  *
- * Docs: docs/design/drivers.md; docs/design/dma.md (tx_dma); src/README.md "4. How a log line gets out"; docs/guides/flashing_and_debugging.md
+ * Docs: src/services/drivers.md; src/bsp/h7/dma.md (tx_dma); src/walkthrough.md "4. How a log line gets out"; docs/guides/debug.md
  *       "Where output goes"; RM0433 USART chapter (CR1, CR2, CR3, BRR, RTOR, ISR, ICR, RDR, TDR, "USART baud
  *       rate generation" for OVER8, "USART FIFOs and thresholds"), RCC chapter (APB1LENR/APB2ENR, APB1LRSTR/APB2RSTR), NVIC
  *       vector table (IRQ numbers); datasheet "Alternate functions" table; UM1974 "USART

@@ -2,7 +2,7 @@
 # plus the shared kernel objects from src/os/kernel (site_scons/KernelSources.py), compiled with
 # the host compiler. Called by SConstruct; built into build/scons/libs/os/pthread.
 #
-# Docs: docs/design/custom_rtos.md "Layers"; docs/reference/scons/scons-user.pdf.
+# Docs: src/os/rtos/scheduler.md "Layers"; docs/reference/scons/scons-user.pdf.
 import os
 from Environments import *
 from KernelSources import kernel_objects
