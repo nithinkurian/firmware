@@ -94,6 +94,7 @@
 #define LPUART1_BASEADDR            (APB4_PERIPH_BASEADDR + 0x0C00U)
 #define SPI6_BASEADDR               (APB4_PERIPH_BASEADDR + 0x1400U)
 #define I2C4_BASEADDR               (APB4_PERIPH_BASEADDR + 0x1C00U)
+#define IWDG1_BASEADDR              (APB4_PERIPH_BASEADDR + 0x4800U)	//independent watchdog
 
 /*
  *  Base Address of Peripheral in AHB4 Bus 0x58020000U
@@ -391,13 +392,34 @@ typedef struct
 } FLASH_RegDef_t;
 
 /*
- *  DBGMCU: device ID and the debug/trace clock enables
+ *  DBGMCU: device ID, debug/trace clocks, and which peripherals freeze when the core is halted
  */
 typedef struct
 {
     __vol uint32_t IDCODE;        /* Address offset: 0x00  revision (bits 31:16) and device ID */
     __vol uint32_t CR;            /* Address offset: 0x04  TRACECLKEN, D1DBGCKEN, D3DBGCKEN... */
+    uint32_t RESERVED0[11];       /* 0x08-0x30 */
+    __vol uint32_t APB3FZ1;       /* 0x34 */
+    uint32_t RESERVED1[1];        /* 0x38 */
+    __vol uint32_t APB1FZ1;       /* 0x3C */
+    __vol uint32_t APB1FZ2;       /* 0x40 */
+    uint32_t RESERVED2[2];        /* 0x44-0x48 */
+    __vol uint32_t APB2FZ1;       /* 0x4C */
+    uint32_t RESERVED3[1];        /* 0x50 */
+    __vol uint32_t APB4FZ1;       /* 0x54  bit 18 = DBG_IWDG1: freeze IWDG1 while halted */
 } DBGMCU_RegDef_t;
+
+/*
+ *  IWDG1: independent watchdog, clocked by LSI (~32 kHz). Once started it only stops on a reset.
+ */
+typedef struct
+{
+    __vol uint32_t KR;            /* 0x00  key: 0x5555 write access, 0xCCCC start, 0xAAAA reload */
+    __vol uint32_t PR;            /* 0x04  prescaler 0..6 -> /4../256 (write only after 0x5555) */
+    __vol uint32_t RLR;           /* 0x08  reload 0..0xFFF; timeout = (RLR+1) * divider / LSI */
+    __vol uint32_t SR;            /* 0x0C  PVU/RVU: wait until 0 after writing PR/RLR */
+    __vol uint32_t WINR;          /* 0x10  window (unused here) */
+} IWDG_RegDef_t;
 
 /*
  *  SWO unit: pin protocol and prescaler of the SWO pin (a CoreSight unit, locked after reset)
@@ -434,6 +456,8 @@ _Static_assert(offsetof(SWO_RegDef_t, CODR) == 0x010, "SWO layout");
 _Static_assert(offsetof(SWO_RegDef_t, SPPR) == 0x0F0, "SWO layout");
 _Static_assert(offsetof(SWO_RegDef_t, LAR) == 0xFB0, "SWO layout");
 _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
+_Static_assert(offsetof(DBGMCU_RegDef_t, APB4FZ1) == 0x54, "DBGMCU layout");
+_Static_assert(offsetof(IWDG_RegDef_t, WINR) == 0x10, "IWDG layout");
 
 
 /*****************************Peripheral Definition*******************************/
@@ -454,6 +478,7 @@ _Static_assert(offsetof(SWTF_RegDef_t, LAR) == 0xFB0, "SWTF layout");
 #define PWR                         ((PWR_RegDef_t*)PWR_BASEADDR)
 #define FLASH_IF                    ((FLASH_RegDef_t*)FLASH_IF_BASEADDR)
 #define DBGMCU                      ((DBGMCU_RegDef_t*)DBGMCU_BASEADDR)
+#define IWDG1                       ((IWDG_RegDef_t*)IWDG1_BASEADDR)
 #define SWO                         ((SWO_RegDef_t*)SWO_BASEADDR)
 #define SWTF                        ((SWTF_RegDef_t*)SWTF_BASEADDR)
 //Single registers SystemInit writes once (RM0433 FMC chapter BCR1; AXI interconnect TARG7 FN_MOD)

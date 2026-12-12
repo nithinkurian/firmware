@@ -11,6 +11,7 @@
 | `fault_div0_task` | Same, inside a demo task, so the fault frame is on PSP |
 | `fpu_tasks` | Two demo tasks hold values in S16 across context switches, log every 1000 checks, error on a mismatch |
 | `mco2` | Outputs SYSCLK/8 on MCO2 (PC9, CN8 pin 4) for a scope or logic analyzer: 8 MHz, or 50 MHz with `CLOCK=pll400` |
+| `watchdog` | After 10 s the blink task stops feeding IWDG1; the board resets and the banner shows `independent watchdog (IWDG1)`. On the PC it only logs (no reset). |
 
 The fault handlers log CFSR/HFSR and the stacked registers (on the log output chosen with `LOG_OUT`: the ST-LINK serial port by default, or the `semi`/`swo` consoles), then blink the red LED: 1 = HardFault, 2 = MemManage, 3 = BusFault, 4 = UsageFault. [Decoding a fault](console.md#decoding-a-fault) turns the dump into function and file:line.
 
@@ -28,3 +29,11 @@ The same three faults need no rebuild: with the normal firmware, type `fault div
 ```
 
 On the PC target the board demos log "not supported" and are skipped; `fpu_tasks` runs with a plain float.
+
+Checking the watchdog demo (board):
+```sh
+./build.sh DEMO=watchdog h7-rtos
+./build.sh load h7-rtos
+./build.sh uart --expect 'independent watchdog'
+```
+Leave it running: after about 12 s it should reboot itself and the reset-cause line names IWDG1. Under GDB, IWDG1 is frozen while the core is halted (`DBGMCU->APB4FZ1`), so breakpoints do not trip it.

@@ -20,7 +20,7 @@ The LED roles are named after their use, not their colour; check the colours on 
 Sources on the chip and board:
 - HSI: internal RC, 64 MHz. The reset clock, and the one the firmware uses.
 - HSE: external, 4-48 MHz (8 MHz from the ST-LINK MCO on the Nucleo). Not used yet.
-- CSI 4 MHz, HSI48 48 MHz, LSI 32 kHz: internal RC oscillators. LSI will clock the watchdog.
+- CSI 4 MHz, HSI48 48 MHz, LSI 32 kHz: internal RC oscillators. LSI clocks IWDG1 (`hal_watchdog.c`, ~2 s).
 - LSE: 32.768 kHz crystal. Not used yet.
 - Three PLLs. PLL1 makes the system clock with `CLOCK=pll400`.
 

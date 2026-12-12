@@ -20,6 +20,7 @@ demos = {
 	'fault_div0_task':'DEMO_FAULT_DIVIDE_BY_ZERO_IN_TASK',
 	'fpu_tasks':      'DEMO_FPU_TASKS',
 	'mco2':           'DEMO_MCO2_OUTPUT',
+	'watchdog':       'DEMO_WATCHDOG',
 }
 demo = ARGUMENTS.get('DEMO', 'none')
 if demo not in demos:

@@ -6,6 +6,7 @@
  *   fault_div0_task                           UsageFault inside a task (fault dump shows PSP, task stack)
  *   fpu_tasks                                 two tasks keep different values in S16 across switches
  *   mco2                                      system clock / 8 on PC9, then the normal application
+ *   watchdog                                  stop feeding IWDG1 after 10 s; board resets, banner shows IWDG
  *
  * Docs: docs/guides/demos.md (how to build each one and what to expect); src/bsp/h7/startup/startup.md
  *       "Faults" (reading and decoding the fault dump); src/os/rtos/scheduler.md "Testing on the board".
@@ -38,6 +39,26 @@ static void fault_task(void *parameters)
 {
 	LOG_INF("demo", "dividing by zero in a task");
 	report(hal_demo_fault_divide_by_zero());
+	while(1)
+	{
+		rtos_delay_ms(1000);
+	}
+}
+#endif
+
+#if defined(DEMO_WATCHDOG)
+#define WATCHDOG_STOP_FEED_MS	10000U
+
+static volatile bool watchdog_feeding = true;
+
+static void watchdog_demo_task(void *parameters)
+{
+	(void)parameters;
+	LOG_INF("demo", "watchdog: feeding for %u ms, then stop (expect IWDG reset)",
+			(unsigned)WATCHDOG_STOP_FEED_MS);
+	rtos_delay_ms(WATCHDOG_STOP_FEED_MS);
+	LOG_WRN("demo", "watchdog: stopped feeding; reset within ~2 s on the board");
+	watchdog_feeding = false;
 	while(1)
 	{
 		rtos_delay_ms(1000);
@@ -93,6 +114,17 @@ void demo_start(void)
 	create_task(fpu_task_b, "fpu_b", DEMO_STACK_BYTES, DEMO_PRIORITY);
 #elif defined(DEMO_MCO2_OUTPUT)
 	report(hal_demo_mco2_output());
+#elif defined(DEMO_WATCHDOG)
+	create_task(watchdog_demo_task, "wdg", DEMO_STACK_BYTES, DEMO_PRIORITY);
+#endif
+}
+
+bool demo_watchdog_feeding(void)
+{
+#if defined(DEMO_WATCHDOG)
+	return watchdog_feeding;
+#else
+	return true;
 #endif
 }
 
@@ -101,6 +133,11 @@ void demo_start(void)
 //Normal build: no demo
 void demo_start(void)
 {
+}
+
+bool demo_watchdog_feeding(void)
+{
+	return true;
 }
 
 #endif

@@ -39,7 +39,10 @@
 #include "status.h"
 #include "shell.h"
 #include "demo.h"
+#include "hal_watchdog.h"
 #include "rtos.h"
+
+#define WATCHDOG_TIMEOUT_MS	2000	//IWDG1; blink must feed within this
 
 //Notification bits sent to notification_task. Each is one bit, so several can arrive at once
 //and be told apart after a single notify_task_wait().
@@ -160,7 +163,13 @@ int main(void)
 		log_output_on_receive(console_received, console);
 	}
 
-	//8. Start the tasks. Never returns on the board; on the PC it waits for the threads.
+	//8. Independent watchdog (~2 s). Freeze-on-debug is set inside start; the blink task feeds it.
+	LOG_INF("boot", "starting IWDG1 (~%d ms)", WATCHDOG_TIMEOUT_MS);
+	log_output_flush();	//so a hang inside start is visible on the UART
+	hal_watchdog_start(WATCHDOG_TIMEOUT_MS);
+	LOG_INF("boot", "watchdog: IWDG1 running (fed by blink)");
+
+	//9. Start the tasks. Never returns on the board; on the PC it waits for the threads.
 	LOG_INF("boot", "starting the scheduler, a message every %d ms", TIMER_PERIOD_MS);
 	run_scheduler();
 	return 0;
@@ -195,6 +204,11 @@ static void led_blink_task(void* parameters)
 	check_created(create_and_start_software_timer(TIMER_PERIOD_MS, true, timer_callback), "software timer");
 	while(1)
 	{
+		//Feed before each wait/blink so a ~1 s heartbeat or long blink stays inside the IWDG window
+		if(demo_watchdog_feeding())
+		{
+			hal_watchdog_feed();
+		}
 		//Wait up to one heartbeat period for the semaphore.
 		//  Taken: one long blink (notification_task gives two per received message).
 		//  Timed out: nothing to show, just the short heartbeat flash.
@@ -203,6 +217,10 @@ static void led_blink_task(void* parameters)
 			turn_on_led(YELLOW);
 			notify_task_setbit(notification_task_handle, LED_BLINK_ON);
 			rtos_delay_ms(LED_BLINK_TIME_MS);
+			if(demo_watchdog_feeding())
+			{
+				hal_watchdog_feed();
+			}
 			turn_off_led(YELLOW);
 			notify_task_setbit(notification_task_handle, LED_BLINK_OFF);
 			rtos_delay_ms(LED_BLINK_TIME_MS);

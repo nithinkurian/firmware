@@ -6,7 +6,7 @@ What the project does today, what is next, and ideas for later.
 - Boards: STM32H743ZI Nucleo-144, PC (x86_64 host).
 - RTOS backends: custom RTOS, FreeRTOS, pthread (PC), behind one API (`src/os/include/rtos.h`).
 - RTOS features: task notification, queue, software timer, counting and binary semaphores, mutex (no priority inheritance in the custom RTOS), delay, delay until, task priorities (custom RTOS and FreeRTOS), stack high-water marks and an overflow canary.
-- Firmware: HAL between application and board, clock setup (HSI or PLL1 400 MHz), fault handlers with a decodable dump.
+- Firmware: HAL between application and board, clock setup (HSI or PLL1 400 MHz), fault handlers with a decodable dump, IWDG1 (~2 s, fed by blink; `DEMO=watchdog`).
 - Drivers: one lifecycle for all (`src/services/driver.c`), used by the console UART, semihosting, SWO and the GPIO pins.
 - Log output chosen at build time with `LOG_OUT=uart|semi|swo`, one image per target (semihosting and SWO not yet tested on the board).
 - Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART, semihosting and SWO consoles with logs, fault decoder, web GUI, CI on GitHub Actions.
@@ -25,13 +25,9 @@ core until the next interrupt (SysTick at the latest), which is the standard idl
   if `DBGMCU->CR` has DBGSLEEP_D1 set (OpenOCD sets it on reset init).
 
 ## Watchdog (IWDG1)
-Nothing catches a hang today. The boot banner already reports `reset cause: independent watchdog`.
-- Start IWDG1 in `main()` with a timeout of ~2 s (LSI 32 kHz, prescaler and reload in IWDG1->PR/RLR,
-  key sequence 0x5555 / 0xCCCC / 0xAAAA in IWDG1->KR).
-- Feed it (0xAAAA) from the heartbeat in `led_blink_task`, so a stuck scheduler or task stops the feed.
-- `DEMO=watchdog`: stop feeding after 10 s, expect a reset and the banner to show the watchdog cause.
-- Freeze it while the debugger halts the core: DBGMCU->APB4FZ1 bit DBG_IWDG1, otherwise every
-  breakpoint resets the board.
+Done: `hal_watchdog_start` / `feed` (`src/bsp/h7/hal_watchdog.c`), ~2 s IWDG1, freeze while halted
+(`DBGMCU->APB4FZ1` DBG_IWDG1), fed from `led_blink_task`, `DEMO=watchdog` stops feeding after 10 s
+(see [Demos](guides/demos.md)).
 
 ## UART receive and a command shell
 Done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver timeout),
@@ -101,7 +97,7 @@ Board-local first, then buses, then network. Each stage should work alone.
 7. **EXTI + input capture** — user button; measure DS1302 / LSE accuracy with a timer.
 8. **DAC** — generate a voltage or tone; Uno ADC checks it (board checks board).
 9. **UART2/4 + DMA + CRC** — framed protocol to M5StickC and/or USB-UART; Wi-Fi shell bridge.
-10. **IWDG** — see [Watchdog](#watchdog-iwdg1); feed from a heartbeat task.
+10. **IWDG** — done for the Nucleo; keep feeding from a heartbeat when adding long-blocking work.
 11. **Flash** — save settings; later UART bootloader.
 12. **USB OTG FS** — CDC serial to the PC without the adapter.
 13. **Caches / MPU** — enable I/D-cache; clean/invalidate for DMA buffers.
