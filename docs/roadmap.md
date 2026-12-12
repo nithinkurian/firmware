@@ -90,11 +90,27 @@ Repair or replace; needed before 22.
 ### 15 — Morpho headers
 Male pin headers for **both** CN11 and CN12 (bare holes today).
 
-### 16–19 — Breadboard, Duponts, resistors, tray
-Solderless breadboard; male–female Duponts; **220–470 Ω** ×16; tray or mat so boards are not loose on the desk.
+### 16 — Solderless breadboard
+One full-size (or large half) breadboard for the 16 LED + resistor bank and later sensors.
+
+### 17 — Dupont jumper wires
+Male–female (and a few male–male) Duponts to go Morpho header ↔ breadboard.
+
+### 18 — LED series resistors ×16
+**220–470 Ω**, through-hole, one per LED (~5 mA from a 3.3 V GPIO).
+
+### 19 — Tray / mat for the bench
+You have **no dedicated bench base** yet: boards sit loose on the desk and slide, short, or get knocked when cables move.
+
+**Buy one of:**
+- **ESD soldering mat** (rubber, ~30×40 cm or larger) — cheap; stops sliding; some have pockets or magnetic strips for screws/headers; or
+- **Shallow plastic project tray / sorting tray** with a flat floor — keeps Nucleo, breadboard, Duponts, and spare modules in one movable “station”; or
+- **Anti-slip drawer liner** cut to desk size — minimal option if you already have a clear desk area.
+
+**Not required:** a full lab bench, pegboard, or enclosure. Goal is one defined footprint so step 20 (place PC side + Nucleo + ST-LINK) has a home, and 3.3 V parts are not mixed into a pile with the Uno/5 V shield.
 
 ### 20 — Place bench core
-Tray holds PC side, Nucleo, ST-LINK USB; LCD stays off the stack; BBB/Pi aside.
+On the tray/mat (19): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; BBB/Pi aside.
 
 ### 21 — Breadboard for LEDs
 One rail GND; space for 16 LED + resistor pairs per [pin map](guides/bench_station.md) (wire after 22).
