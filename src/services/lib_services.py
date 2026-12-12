@@ -11,6 +11,7 @@ sources = []
 sources.append('log.c')
 sources.append('log_output.c')
 sources.append('led.c')
+sources.append('bench_leds.c')
 sources.append('driver.c')
 
 #From SConstruct: LOG_LEVEL and LOG_COLOUR are used by log.c, LOG_OUT_* by log_output.c

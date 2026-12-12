@@ -203,7 +203,7 @@ The build only links the driver that is used: the others' code is in the library
 
 The EXTI interrupt handlers are here too: they clear each pending line and log the pin's name at debug level (`gpio : BUTTON edge (EXTI line 13)`). On the PC, `hal_gpio_set` and `hal_gpio_clear` log `gpio : YELLOW on` and `off`.
 
-Started by `led_init()` (`services/led.c`), whose table is the only place the board's LED and button pins are written down. The LEDs sit at their `led_t` index, so `turn_on_led(RED)` is `hal_gpio_set(RED)`; the user button comes after them. The pin functions do nothing (read false) unless the driver is running, and for an index outside the table or a pin of the wrong kind (`hal_gpio_set` on an input).
+Started by `led_init()` (`services/led.c`), whose table is the only place the board's LED, button and bench 16-LED pins are written down. The Nucleo LEDs sit at their `led_t` index, so `turn_on_led(RED)` is `hal_gpio_set(RED)`; the user button is next, then bench bits 0..15 (`bench_leds.h`). The pin functions do nothing (read false) unless the driver is running, and for an index outside the table or a pin of the wrong kind (`hal_gpio_set` on an input).
 
 ## Adding a driver
 1. In `src/bsp/include/drv/hal_<name>.h`: a config struct if it needs one, the ioctl request numbers with their argument types, and `extern driver_t <name>;`.

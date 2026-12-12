@@ -41,7 +41,7 @@
 #define PORT_J  9
 #define PORT_K  10
 
-#define HAL_GPIO_MAX_PINS	16U
+#define HAL_GPIO_MAX_PINS	32U	/* status LEDs + button + bench 16-LED bank */
 
 typedef enum
 {

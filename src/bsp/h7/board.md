@@ -13,6 +13,7 @@ What the firmware uses on the board. Pin functions are in the board user manual 
 | MCO2 clock output (`DEMO=mco2`), AF0 | PC9 (CN8 pin 4) | `src/bsp/h7/hal_demo.c` |
 | SWD to the on-board ST-LINK | PA13 / PA14 | used by OpenOCD |
 | SWO (TRACESWO, AF0) to the on-board ST-LINK, `LOG_OUT=swo` | PB3 | `src/bsp/h7/drv/hal_swo.c` |
+| Bench 16-LED morpho bank (GPIO stage 1) | see [Bench station](../../../docs/guides/bench_station.md) | `src/services/led.c` (pin table), `bench_leds.c`, shell `leds` |
 
 The LED roles are named after their use, not their colour; check the colours on your board revision in UM1974. What each LED shows is in [Console](../../../docs/guides/console.md#leds).
 

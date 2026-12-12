@@ -88,7 +88,7 @@ bus at a time, with the 8-channel logic analyzer.
 ### Stages (order)
 Board-local first, then buses, then network. Each stage should work alone.
 
-1. **Timer + 16 LEDs** — counter, PWM brightness; then timer-triggered DMA to GPIO BSRR (no CPU for patterns).
+1. **Timer + 16 LEDs** — GPIO bank + shell `leds` done ([Bench station](guides/bench_station.md)); next: PWM brightness, then timer-triggered DMA to GPIO BSRR.
 2. **DS1302** — bit-bang 3-wire; shell `time` / `time set`; capture with the analyzer.
 3. **Internal RTC (LSE)** — compare with the DS1302; backup domain / drift.
 4. **LCD + ADC** — time and status on the 1602; buttons with debounce (after the A0 fix).

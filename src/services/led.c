@@ -1,9 +1,9 @@
 /*
- * The three user LEDs of the Nucleo-144 board (LD1-LD3 on PB0, PB7, PB14), on top of the GPIO HAL.
- * The pin table below is hal_gpio's config: the only place the board's LED and button pins are
- * written down. The PC HAL gets the same table and logs the pin names. API and LED roles: led.h.
+ * Nucleo user LEDs (LD1-LD3 on PB0, PB7, PB14), the user button, and the bench 16-LED bank.
+ * The pin table below is hal_gpio's config. Indices: 0..2 YELLOW/BLUE/RED (led_t), 3 BUTTON,
+ * 4..19 bench bits 0..15 (bench_leds.h). The PC HAL logs the same pin names.
  *
- * Docs: docs/guides/console.md "LEDs" (what each LED means); UM1974 "LEDs"; MB1137 schematic.
+ * Docs: docs/guides/console.md "LEDs"; docs/guides/bench_station.md; UM1974; MB1137 schematic.
  */
 
 #include "led.h"
@@ -22,6 +22,23 @@ static const hal_gpio_pin_t board_pins[] =
 	[BLUE]      = {"BLUE",   PORT_B, 7,  HAL_GPIO_OUTPUT,      HAL_GPIO_PULL_NONE},
 	[RED]       = {"RED",    PORT_B, 14, HAL_GPIO_OUTPUT,      HAL_GPIO_PULL_NONE},
 	[LED_COUNT] = {"BUTTON", PORT_C, 13, HAL_GPIO_IRQ_FALLING, HAL_GPIO_PULL_NONE},
+	/* Bench morpho bank (docs/guides/bench_station.md); indices 4..19 = bits 0..15 */
+	{"B0",  PORT_E, 1,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B1",  PORT_E, 3,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B2",  PORT_E, 4,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B3",  PORT_E, 5,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B4",  PORT_E, 6,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B5",  PORT_G, 0,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B6",  PORT_G, 1,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B7",  PORT_G, 2,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B8",  PORT_G, 3,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B9",  PORT_G, 8,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B10", PORT_G, 10, HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B11", PORT_G, 12, HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B12", PORT_G, 13, HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B13", PORT_G, 15, HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B14", PORT_F, 6,  HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
+	{"B15", PORT_F, 11, HAL_GPIO_OUTPUT, HAL_GPIO_PULL_NONE},
 };
 
 static const hal_gpio_config_t board_pins_config =

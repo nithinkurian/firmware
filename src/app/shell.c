@@ -12,6 +12,7 @@
 #include "shell.h"
 #include "log.h"
 #include "led.h"
+#include "bench_leds.h"
 #include "log_output.h"
 #include "status.h"
 #include "hal_cpu.h"
@@ -22,6 +23,7 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern char **environ;	/* newlib; set GCOV_PREFIX for dump */
@@ -116,6 +118,7 @@ typedef struct
 static void cmd_help(int argc, char *argv[]);
 static void cmd_tasks(int argc, char *argv[]);
 static void cmd_led(int argc, char *argv[]);
+static void cmd_leds(int argc, char *argv[]);
 static void cmd_fault(int argc, char *argv[]);
 static void cmd_errors(int argc, char *argv[]);
 static void cmd_status(int argc, char *argv[]);
@@ -129,6 +132,7 @@ static const command_t commands[] =
 	{ "help",     "help",                           "this list",                                  0, 0, cmd_help },
 	{ "tasks",    "tasks",                          "every task: priority, state, cpu, stack",    0, 0, cmd_tasks },
 	{ "led",      "led <yellow|blue|red> <on|off>", "switch an LED (the tasks also drive them)",   2, 2, cmd_led },
+	{ "leds",     "leds [mask|sweep]",              "bench 16-LED bank (hex mask or chase)",      0, 1, cmd_leds },
 	{ "fault",    "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
 	{ "errors",   "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
 	{ "status",   "status",                         "message counters and stack report now",      0, 0, cmd_status },
@@ -343,6 +347,32 @@ static void cmd_led(int argc, char *argv[])
 		turn_off_led((led_t)led);
 	}
 	LOG_INF(TAG, "%s %s", names[led], on ? "on" : "off");
+}
+
+static void cmd_leds(int argc, char *argv[])
+{
+	if(argc == 1)
+	{
+		LOG_INF(TAG, "bench mask 0x%04" PRIx16, bench_leds_get_mask());
+		return;
+	}
+	if(strcmp(argv[1], "sweep") == 0)
+	{
+		LOG_INF(TAG, "bench sweep");
+		bench_leds_sweep();
+		return;
+	}
+	{
+		char *end = NULL;
+		unsigned long value = strtoul(argv[1], &end, 0);
+		if((end == argv[1]) || (*end != '\0') || (value > 0xffffUL))
+		{
+			LOG_WRN(TAG, "usage: leds [mask|sweep]  (mask 0..0xffff)");
+			return;
+		}
+		bench_leds_set_mask((uint16_t)value);
+		LOG_INF(TAG, "bench mask 0x%04" PRIx16, bench_leds_get_mask());
+	}
 }
 
 //On the board these don't return: the UsageFault handler prints the dump (with this task's

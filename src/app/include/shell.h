@@ -8,6 +8,7 @@
  *   help                          the commands with their usage
  *   tasks                         every task: priority, state, stack use
  *   led <yellow|blue|red> <on|off>
+ *   leds [mask|sweep]             bench 16-LED bank (hex mask, or chase)
  *   fault <undef|invstate|div0>   a UsageFault from this task (board only)
  *   errors [clear]                receive error counters of the console UART
  *   status                        the message counters and stack report now

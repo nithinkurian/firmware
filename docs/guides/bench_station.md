@@ -79,7 +79,7 @@ Wire when that stage starts; pins are reserved here so stage 1 does not steal th
 ## Which stage uses what
 | Stage | Pins from this map |
 |---|---|
-| 1. Timer + 16 LEDs | LED bank PE/PG/PF above |
+| 1. Timer + 16 LEDs | LED bank PE/PG/PF above — **GPIO done:** `leds` / `leds <mask>` / `leds sweep` (PWM and timer→BSRR DMA later) |
 | 2. DS1302 | PD3 / PD4 / PD7 |
 | 3. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
 | 4. LCD + ADC | PF12, PD15, PF14, PE11, PE9, PF13, PA3; PD14 input |

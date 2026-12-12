@@ -8,6 +8,7 @@
 #include "shell.h"
 #include "log.h"
 #include "led.h"
+#include "bench_leds.h"
 #include "log_output.h"
 #include "status.h"
 #include "hal_cpu.h"
@@ -39,6 +40,12 @@ void log_write(int level, const char *tag, const char *format, ...)
 static int led_state[LED_COUNT];
 void turn_on_led(led_t led) { led_state[led] = 1; }
 void turn_off_led(led_t led) { led_state[led] = 0; }
+
+static uint16_t bench_mask;
+void bench_leds_set_mask(uint16_t mask) { bench_mask = mask; }
+void bench_leds_clear(void) { bench_mask = 0; }
+uint16_t bench_leds_get_mask(void) { return bench_mask; }
+void bench_leds_sweep(void) { bench_mask = 0xffff; }
 
 static bool has_errors = true;
 static int errors_cleared;
@@ -136,7 +143,7 @@ int main(void)
 
 	//every command line is echoed first
 	run("help");
-	CHECK(line_count == 8);	/* echo + help/tasks/led/fault/errors/status/reset (no board coverage) */
+	CHECK(line_count == 9);	/* echo + help/tasks/led/leds/fault/errors/status/reset */
 	CHECK(strcmp(lines[0], "I > help") == 0);
 	CHECK(strncmp(lines[1], "I help ", 7) == 0);
 
@@ -149,6 +156,16 @@ int main(void)
 	/* Board has no shell "coverage" (host Dump board). PC only registers it with COVERAGE=1. */
 	run("coverage");
 	CHECK(logged("W unknown command \"coverage\", type help"));
+
+	run("leds");
+	CHECK(logged("I bench mask 0x0000"));
+	run("leds 0xa5a5");
+	CHECK(bench_mask == 0xa5a5);
+	CHECK(logged("I bench mask 0xa5a5"));
+	run("leds sweep");
+	CHECK(bench_mask == 0xffff);
+	run("leds nope");
+	CHECK(logged("W usage: leds [mask|sweep]  (mask 0..0xffff)"));
 
 	//led: both words checked
 	run("led red on");
