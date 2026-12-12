@@ -22,6 +22,7 @@ h1 { font-size: 1.2em; margin: 0; }
 h2 { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 0.5em; }
 code { font-family: ui-monospace, monospace; font-size: 0.95em; }
 .hint { color: var(--muted); font-size: 0.85em; margin: 0.4em 0 0; }
+#output .pc-time { color: var(--muted); }
 
 main { flex: 1; display: flex; min-height: 0; }
 aside {

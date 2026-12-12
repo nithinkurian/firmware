@@ -61,10 +61,30 @@ function ansiToHtml(line) {
 	return html;
 }
 
+function hostStampNow() {
+	const d = new Date();
+	const p = (n, w = 2) => String(n).padStart(w, '0');
+	return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+
+function pcTimeOn() {
+	return Boolean($('pc-time') && $('pc-time').checked);
+}
+
+function lineDisplayHtml(line) {
+	if (!pcTimeOn() || !line.stamp) return line.html;
+	return `<span class="pc-time">[${escapeHtml(line.stamp)}] </span>${line.html}`;
+}
+
+function lineSaveText(line) {
+	if (!pcTimeOn() || !line.stamp) return line.text;
+	return `[${line.stamp}] ${line.text}`;
+}
+
 function makeLine(raw) {
 	const text = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 	const match = LOG_LINE.exec(text);
-	return {html: ansiToHtml(raw), text, level: match ? match[1] : null};
+	return {html: ansiToHtml(raw), text, level: match ? match[1] : null, stamp: hostStampNow()};
 }
 
 //Filters from the toolbar: text (case-insensitive) and level letters
@@ -78,7 +98,7 @@ function renderOutput() {
 	const job = jobs.get(selected);
 	const out = $('output');
 	if (!job) return;
-	out.innerHTML = job.lines.filter(lineVisible).map((l) => l.html).join('\n');
+	out.innerHTML = job.lines.filter(lineVisible).map(lineDisplayHtml).join('\n');
 	if ($('follow').checked) out.scrollTop = out.scrollHeight;
 }
 
@@ -97,7 +117,7 @@ function appendLines(job, lines) {
 	const visible = lines.filter(lineVisible);
 	if (!visible.length) return;
 	const out = $('output');
-	out.insertAdjacentHTML('beforeend', (out.innerHTML ? '\n' : '') + visible.map((l) => l.html).join('\n'));
+	out.insertAdjacentHTML('beforeend', (out.innerHTML ? '\n' : '') + visible.map(lineDisplayHtml).join('\n'));
 	if ($('follow').checked) out.scrollTop = out.scrollHeight;
 }
 
@@ -368,7 +388,13 @@ async function start(action, scope, extra = {}) {
 	} else if (config.actions[action].target) {
 		request.target = target;
 	}
-	if (['uart', 'semi', 'swo'].includes(action)) request.args = $('log-args').value;
+	if (['uart', 'semi', 'swo'].includes(action)) {
+		let args = $('log-args').value.trim();
+		if (pcTimeOn() && !/(^|\s)--host-time(\s|$)/.test(args)) {
+			args = (args ? args + ' ' : '') + '--host-time';
+		}
+		request.args = args;
+	}
 	if (action === 'uart') request.baud = $('opt-BAUD').value;	//the build option, so both ends match
 	if (action === 'test') request.suite = $('test-suite').value;
 	if (action === 'coverage') {
@@ -604,6 +630,11 @@ function wireToolbar() {
 	};
 	$('line-ending').value = localStorage.getItem('line-ending') ?? '\n';
 	$('line-ending').onchange = () => localStorage.setItem('line-ending', $('line-ending').value);
+	$('pc-time').checked = Boolean(localStorage.getItem('pc-time'));
+	$('pc-time').onchange = () => {
+		localStorage.setItem('pc-time', $('pc-time').checked ? '1' : '');
+		renderOutput();
+	};
 	$('filter').oninput = renderOutput;
 	for (const box of document.querySelectorAll('[data-level]')) box.onchange = renderOutput;
 	$('follow').onchange = renderOutput;
@@ -639,7 +670,7 @@ function wireToolbar() {
 	$('save').onclick = () => {
 		const job = jobs.get(selected);
 		if (!job) return;
-		const blob = new Blob([job.lines.map((l) => l.text).join('\n') + '\n'], {type: 'text/plain'});
+		const blob = new Blob([job.lines.map(lineSaveText).join('\n') + '\n'], {type: 'text/plain'});
 		const link = document.createElement('a');
 		link.href = URL.createObjectURL(blob);
 		link.download = `${job.summary.title.replace(/\s+/g, '_')}_${job.summary.id}.log`;

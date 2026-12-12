@@ -423,11 +423,18 @@ case "$action" in
         echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (GDB fileio → ${GCOV_STAGING}; ~10s/file over ST-Link)"
         #GDB fileio over HLA is slow (~tens of files × seconds). Allow up to 15 min; on timeout
         #resume the core so the board is usable with whatever .gcda were written.
+        dump_t0=$(date +%s)
         set +e
         timeout --signal=INT --kill-after=15 900 "${ARM_GCC_GDB}" -batch -nx -quiet \
             --command="$script" "$elf"
         dump_status=$?
         set -e
+        dump_secs=$(( $(date +%s) - dump_t0 ))
+        if (( dump_secs >= 60 )); then
+            dump_took="$((dump_secs / 60))m$((dump_secs % 60))s"
+        else
+            dump_took="${dump_secs}s"
+        fi
         echo -e 'arm semihosting_fileio disable\nresume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
         BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
         n_gcda=0
@@ -440,11 +447,11 @@ case "$action" in
             n_gcda=$((n_gcda + $(find "$dir" -name '*.gcda' 2>/dev/null | wc -l)))
         done
         if [[ "$dump_status" -eq 0 ]]; then
-            echo "coverage-dump: finished (${n_gcda} .gcda) — next: ./build.sh coverage board  (or GUI Board report)"
+            echo "coverage-dump: finished (${n_gcda} .gcda) in ${dump_took} — next: ./build.sh coverage board  (or GUI Board report)"
         elif [[ "$dump_status" -eq 124 ]] || [[ "$dump_status" -eq 137 ]]; then
-            echo "coverage-dump: GDB timed out with ${n_gcda} .gcda written — next: ./build.sh coverage board" >&2
+            echo "coverage-dump: GDB timed out after ${dump_took} with ${n_gcda} .gcda written — next: ./build.sh coverage board" >&2
         else
-            die "coverage-dump: gdb failed (exit $dump_status, ${n_gcda} .gcda)"
+            die "coverage-dump: gdb failed after ${dump_took} (exit $dump_status, ${n_gcda} .gcda)"
         fi
         ;;
     analyzer)

@@ -102,7 +102,7 @@
 			<button id="coverage-refresh" class="secondary" title="read report status again">&#x21bb;</button>
 		</div>
 		<pre id="coverage-summary" class="hint" hidden></pre>
-		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (GDB calls dump; OpenOCD writes <code>.gcda</code> — UART: <code>semihost probe ok</code> then <code>gcov dump done</code>; job tab: <code>finished (N .gcda)</code>), then Board report → View board. Shell <code>coverage</code> only reminds you of the host command. See docs/guides/coverage.md.</p>
+		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (GDB fileio; several minutes over ST-Link — job tab shows <code>finished (N .gcda) in XmYs</code>), then Board report → View board. Enable <strong>PC time</strong> on the job toolbar to stamp lines with host wall-clock. See docs/guides/coverage.md.</p>
 	</section>
 
 	<section>
@@ -130,6 +130,7 @@
 				<label><input type="checkbox" data-level="D" checked>D</label>
 			</span>
 			<label><input type="checkbox" id="follow" checked>follow</label>
+			<label title="prefix each line with the PC clock (HH:MM:SS.mmm); UART/Semi/SWO also get --host-time in the log"><input type="checkbox" id="pc-time">PC time</label>
 			<button id="clear" class="secondary" title="empty this tab's output; the command keeps running">Clear</button>
 			<button id="save" class="secondary">Save</button>
 			<button id="rerun" title="run the same command again in this tab">Rerun</button>
@@ -155,7 +156,6 @@
 			<button class="secondary" data-command="status">status</button>
 			<button class="secondary" data-command="errors">errors</button>
 			<button class="secondary" data-command="errors clear">errors clear</button>
-			<button class="secondary" data-command="coverage" title="dump gcov .gcda (COVERAGE=1 image; board needs OpenOCD semihosting)">coverage</button>
 			<span class="group">
 				<select id="led-colour" title="LED">
 					<option>yellow</option>

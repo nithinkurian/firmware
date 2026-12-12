@@ -32,7 +32,7 @@ Prefer **h7-rtos**. `h7-free` does not instrument FreeRTOS sources. Files with T
 
 ### Requirements
 - OpenOCD running; image built and loaded with `COVERAGE=1`.
-- `./build.sh coverage dump` / GUI **Dump board** clears board `.gcda`, prepares short paths under `/tmp/firmware_gcda/{libs,h7-rtos}/…`, attaches GDB with fileio, and **`call firmware_gcov_dump()`**. The image sets `GCOV_PREFIX` + `GCOV_PREFIX_STRIP` so writes stay under `/tmp` (not `$HOME`). Host then moves `.gcda` next to the `.gcno` files. Expect several minutes over ST-Link. UART: `semihost probe ok` → `fopen w+b probe ok` → `gcov dump done`.
+- `./build.sh coverage dump` / GUI **Dump board** clears board `.gcda`, prepares short paths under `/tmp/firmware_gcda/{libs,h7-rtos}/…`, attaches GDB with fileio, and **`call firmware_gcov_dump()`**. The image sets `GCOV_PREFIX` + `GCOV_PREFIX_STRIP` so writes stay under `/tmp` (not `$HOME`). Host then moves `.gcda` next to the `.gcno` files. Expect several minutes over ST-Link; the host line ends with `finished (N .gcda) in XmYs`. GUI **PC time** stamps job lines with the wall clock. UART: `semihost probe ok` → `fopen w+b probe ok` → `gcov dump done`.
 - Probe codes: `-1` `/tmp` wb, `-2` `/tmp` w+b, `-3` staging root, `-4` nested staging (run `scripts/gcov_staging.sh prepare`).
 - **Board report** before a successful dump fails with `no board .gcda`.
 

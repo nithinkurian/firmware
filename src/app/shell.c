@@ -141,7 +141,9 @@ static void cmd_led(int argc, char *argv[]);
 static void cmd_fault(int argc, char *argv[]);
 static void cmd_errors(int argc, char *argv[]);
 static void cmd_status(int argc, char *argv[]);
+#if defined(COVERAGE) && !defined(STM32)
 static void cmd_coverage(int argc, char *argv[]);
+#endif
 static void cmd_reset(int argc, char *argv[]);
 
 static const command_t commands[] =
@@ -152,7 +154,10 @@ static const command_t commands[] =
 	{ "fault",    "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
 	{ "errors",   "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
 	{ "status",   "status",                         "message counters and stack report now",      0, 0, cmd_status },
-	{ "coverage", "coverage",                       "how to dump gcov (board: host coverage dump)", 0, 0, cmd_coverage },
+#if defined(COVERAGE) && !defined(STM32)
+	/* Board dump is host-only (GDB fileio); UART "coverage" was just a hint. PC can still dump. */
+	{ "coverage", "coverage",                       "write gcov .gcda on this host",              0, 0, cmd_coverage },
+#endif
 	{ "reset",    "reset",                          "start over, as from power-on",               0, 0, cmd_reset },
 };
 #define COMMAND_COUNT	(sizeof(commands) / sizeof(commands[0]))
@@ -427,27 +432,19 @@ static void cmd_status(int argc, char *argv[])
 	status_report();
 }
 
+#if defined(COVERAGE) && !defined(STM32)
 static void cmd_coverage(int argc, char *argv[])
 {
 	(void)argc;
 	(void)argv;
-#if defined(COVERAGE)
-#if defined(STM32)
-	/* Dump needs GDB to call firmware_gcov_dump(); OpenOCD serves the file BKPTs.
-	 * Host: ./build.sh coverage dump <target> (or GUI Dump board). */
-	LOG_INF(TAG, "on the host: ./build.sh coverage dump <target>  (OpenOCD up; see docs/guides/coverage.md)");
-#else
 	LOG_INF(TAG, "dumping gcov (.gcda)");
 	log_output_flush();
 	hal_watchdog_feed();
 	__gcov_dump();
 	hal_watchdog_feed();
 	LOG_INF(TAG, "gcov dump done");
-#endif
-#else
-	LOG_WRN(TAG, "not a COVERAGE=1 build (see docs/guides/coverage.md)");
-#endif
 }
+#endif
 
 static void cmd_reset(int argc, char *argv[])
 {
