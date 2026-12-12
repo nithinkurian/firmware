@@ -117,18 +117,19 @@ int main(void)
 	//and why it started; an unexpected watchdog or brown-out reset shows up here
 	LOG_INF("boot", "%s %s build=%08"PRIx32" git=%s (%s %s)", hal_board_name(), get_rtos_name(),
 			hal_build_id(), GIT_REV, __DATE__, __TIME__);
+	//Two lines: one line with the long reset-cause string and "tx and rx by DMA" was cut by
+	//LOG_LINE_MAX (192, including colours).
 	uint32_t baud = log_output_baud();	//0 for semihosting, which has no bit rate
+	LOG_INF("boot", "reset cause: %s, clock: %s", hal_reset_cause(), hal_clock_name());
 	if(baud != 0U)
 	{
 		const char *dma = log_output_dma();
-		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s at %"PRIu32" baud%s%s%s", hal_reset_cause(),
-				hal_clock_name(), log_output_name(), baud, (dma[0] != '\0') ? ", " : "", dma,
-				(dma[0] != '\0') ? " by DMA" : "");
+		LOG_INF("boot", "log output: %s at %"PRIu32" baud%s%s%s", log_output_name(), baud,
+				(dma[0] != '\0') ? ", " : "", dma, (dma[0] != '\0') ? " by DMA" : "");
 	}
 	else
 	{
-		LOG_INF("boot", "reset cause: %s, clock: %s, log output: %s", hal_reset_cause(), hal_clock_name(),
-				log_output_name());
+		LOG_INF("boot", "log output: %s", log_output_name());
 	}
 	if(!leds_ok)
 	{
@@ -299,6 +300,7 @@ static void console_task(void* parameters)
 {
 	char line[MESSAGE_MAX + 1];	//+1 for the '\0' shell_run needs
 	size_t length = 0;
+	bool truncated = false;	//bytes past MESSAGE_MAX were dropped (still drained from the UART)
 	LOG_DBG("console", "started, type help and press Enter");
 	while(1)
 	{
@@ -317,14 +319,23 @@ static void console_task(void* parameters)
 			{
 				if(length > 0U)
 				{
+					if(truncated)
+					{
+						LOG_WRN("console", "line longer than %d characters, cut", MESSAGE_MAX);
+					}
 					line[length] = '\0';
 					shell_run(line);
 					length = 0;
+					truncated = false;
 				}
 			}
-			else if(length < MESSAGE_MAX)	//a longer line is cut at MESSAGE_MAX
+			else if(length < MESSAGE_MAX)
 			{
 				line[length++] = ((c < ' ') || (c > '~')) ? '?' : c;
+			}
+			else
+			{
+				truncated = true;	//still read so the RX ring does not overflow; not rx_dropped
 			}
 		}
 	}

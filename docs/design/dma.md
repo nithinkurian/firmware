@@ -79,10 +79,11 @@ Build and load, then check the boot banner:
 
 ```
 ./build.sh BAUD=1000000 h7-rtos && ./build.sh load h7-rtos && ./build.sh uart --baud 1000000
-I boot   : reset cause: ..., log output: uart at 1000000 baud, tx and rx by DMA
+I boot   : reset cause: ...
+I boot   : log output: uart at 1000000 baud, tx and rx by DMA
 ```
 
-`UART_DMA=0` builds the interrupt version for comparison (the banner then has no `by DMA`); `, tx by DMA` or `, rx by DMA` alone means the other direction hit a DMA error. The shell commands (receive and the timeout wake-up), `fault div0` (a dump printed by polling while the TX stream may be running), `reset`, and `errors` after pasting a long text (over 255 bytes at once: `dropped` counts what was overwritten) are good checks.
+`UART_DMA=0` builds the interrupt version for comparison (the second line then has no `by DMA`); `, tx by DMA` or `, rx by DMA` alone means the other direction hit a DMA error. The shell commands (receive and the timeout wake-up), `fault div0` (a dump printed by polling while the TX stream may be running; the board then stops, so use the debugger or power to reset), and a paste longer than 80 characters (the console warns that the line was cut; that is not `errors.dropped`) are good checks. To see `errors` `dropped` rise, stop the console from reading first (GDB, below).
 
 The task panel's CPU % won't show much difference: interrupt time counts against the task that was interrupted, mostly idle. To count interrupts instead, in GDB (`./build.sh debug h7-rtos`): `break USART3_IRQHandler`, `ignore 1 1000000`, `continue`, wait a few seconds, Ctrl-C, `info breakpoints` shows how often it was hit. Do the same with `DMA_STR0_IRQHandler`. The core stops briefly at every hit, so the output slows down while this runs.
 
@@ -105,5 +106,5 @@ A break in `tx_dma_kick` followed by `p/x DMA1->S[0]` after `finish` shows a tra
 - Set a breakpoint in `usart_tx_dma_irq` and print `DMA1->LISR` before the clear: TCIF0 is bit 5.
 - Make the DMA fail on purpose: point `M0AR` into the DTCM in `tx_dma_kick` (for example `0x20000000`). TEIF0 (bit 3) comes up, the driver switches to the interrupt, and `HAL_USART_IOCTL_DMA` loses `HAL_USART_DMA_TX`.
 - Watch the RX stream: stop in GDB, `p DMA1->S[1].NDTR`, continue, type five characters, stop again: it is 5 lower (256 - NDTR is `rx_head`).
-- Overflow on purpose: in GDB, break in the console task so nobody reads, paste 300 characters into the UART tab, continue, then `errors`: `dropped` is about 45, and the shell sees the last 255 characters.
+- Overflow on purpose: a long paste from the GUI does **not** raise `dropped` (the console keeps reading and only cuts the shell line at 80 characters). In GDB, break in the console task so nobody reads, paste 300 characters into the UART tab, continue, then `errors`: `dropped` is about 45, and the shell sees the last 255 characters.
 - Next ideas: DMA for the other USART instances (each needs its own streams and request numbers), and memory-to-memory transfers (`DIR` 10) to see DMA copy without a peripheral.

@@ -4,12 +4,14 @@
 Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and has the same layout: time since start (HH:MM:SS.mmm), level letter, tag, message. The first lines are a boot banner: board, RTOS, build ID (for `decode`), git revision (`-dirty` if built with uncommitted changes), build time, why the chip reset (power-on, NRST pin, software/debugger, watchdog, brown-out; from `RCC_RSR`), the system clock, and the log output (`LOG_OUT`). Every 5 s two status lines follow: the message counters, and the stack use of each task.
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
-00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI), log output: uart
+00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI)
+00:00:00.000 I boot   : log output: uart at 115200 baud, tx and rx by DMA
 00:00:00.001 I boot   : starting the scheduler, a message every 5000 ms
 00:00:05.009 I status : messages sent=1 received=0
 00:00:05.009 I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
-00:00:05.014 I rx     : got "Welcome to queue" (16 bytes)
+00:00:05.014 I rx     : got "Welcome to RTOS" (16 bytes)
 ```
+The log-output line is separate so a long reset-cause string and `, tx and rx by DMA` both fit (`LOG_LINE_MAX` is 192 with colours). `UART_DMA=0` omits the DMA part.
 `rx 1004/2048 (49%)` means the rx task has needed at most 1004 bytes of its 2048-byte stack so far. Every stack is filled with a known pattern when the task is created, and the report counts how much of the pattern has been overwritten. A task above 75% gets a warning line naming it, and its stack should be made bigger. The PC build prints `stack : not measured on pthread` (host threads have no painted stack). The numbers above are an illustration; read the real ones from the board.
 
 Levels: info says what happened, a few lines every 5 s. Debug adds the detail behind it: tasks starting, the timer sending, every notification and blink, button presses (`gpio : BUTTON edge`), and LED changes on the PC (`gpio : YELLOW on`). Debug lines are shown by default; `./build.sh LOG=inf` hides them.
