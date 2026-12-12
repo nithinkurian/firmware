@@ -9,6 +9,7 @@ Complete catalogue of project notes. Root [README.md](../README.md) is only a qu
 - [Console](guides/console.md): log format and levels, LEDs, UART / semihosting / SWO tools, shell, decoding faults
 - [Demos](guides/demos.md): `DEMO=` experiments
 - [Web GUI](guides/gui.md): everything `build.sh` does, from a browser
+- [Bench station](guides/bench_station.md): Nucleo-H743ZI pin map for the desk hardware track (before wiring)
 
 ## Source walkthrough
 - [Walkthrough](../src/walkthrough.md): the code in the order it runs, from reset to a log line on the log output

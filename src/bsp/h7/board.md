@@ -1,6 +1,6 @@
 # STM32H743ZI Nucleo-144 (MB1137)
 
-What the firmware uses on the board. Pin functions are in the board user manual UM1974 and the MB1137 schematic in [`docs/reference/nucleo-144/`](../../../docs/reference/nucleo-144/); the chip's registers are in RM0433 in [`docs/reference/stm32h7/`](../../../docs/reference/stm32h7/).
+What the firmware uses on the board. Pin functions are in the board user manual UM1974 and the MB1137 schematic in [`docs/reference/nucleo-144/`](../../../docs/reference/nucleo-144/); the chip's registers are in RM0433 in [`docs/reference/stm32h7/`](../../../docs/reference/stm32h7/). Desk hardware (16 LEDs, DS1302, LCD shield, later buses): [Bench station pin map](../../../docs/guides/bench_station.md).
 
 ## Pins used
 | Function | Pin | Code |

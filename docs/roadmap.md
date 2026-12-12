@@ -82,7 +82,7 @@ bus at a time, with the 8-channel logic analyzer.
 ### Wiring cautions
 - Shield **A0**: button ladder can put 5 V on the ADC pin; power the ladder from 3.3 V or add a divider.
 - Shield **D10**: leave as input on many of these shields (backlight short if driven high).
-- LCD shield takes Arduino D4–D10 and A0; put DS1302 and the 16 LEDs on **Zio / morpho** pins. Write a pin map in `docs/` before wiring.
+- LCD shield takes Arduino D4–D10 and A0; put DS1302 and the 16 LEDs on **Zio / morpho** pins. Pin map: [Bench station](guides/bench_station.md).
 - Uno always through the level shifter; M5StickC and DS1302 are 3.3 V direct.
 
 ### Stages (order)
@@ -110,7 +110,7 @@ Board-local first, then buses, then network. Each stage should work alone.
 - Python drives the shell and makes the Uno answer correctly, late, or wrongly; checks driver behaviour.
 - `sigrok-cli` + the analyzer checks bus timing and bytes automatically.
 
-Related: [DMA](../src/bsp/h7/dma.md), DMA memory-to-memory copy (above), Watchdog, DO-178C coverage work.
+Related: [Bench station pin map](guides/bench_station.md), [DMA](../src/bsp/h7/dma.md), DMA memory-to-memory copy (above), Watchdog, DO-178C coverage work.
 
 ## Ideas for later
 - RTOSes: μC/OS-III, ThreadX, Zephyr, Mynewt ([comparison](https://en.wikipedia.org/wiki/Comparison_of_real-time_operating_systems)).
