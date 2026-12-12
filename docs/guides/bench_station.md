@@ -1,6 +1,6 @@
 # Bench station pin map
 
-Concrete Nucleo-H743ZI wiring for the [bench station track](../roadmap.md#bench-station-hardware-learning-track). Write this down before stacking the LCD shield or flying wires. Stage 1 GPIO (`leds`) is in firmware; hardware needs **soldered male headers on CN11/CN12** (bare holes will not hold Duponts). Buying guide, bring-up tests, and desk layout: same roadmap section.
+Concrete Nucleo-H743ZI wiring for the [bench station track](../roadmap.md#bench-station-hardware-learning-track). Ordered actions, component checks, and shopping (breadboard not perfboard; iron fix; tray as bench): see roadmap **Do next — bench**. Stage 1 GPIO (`leds`) is in firmware; hardware needs **soldered male headers on CN11/CN12**.
 
 Inventory and stage order: [Roadmap — Bench station](../roadmap.md#bench-station-hardware-learning-track). Pins the firmware already owns: [Board (Nucleo-H743ZI)](../../src/bsp/h7/board.md). Connector tables: UM1974 Table 20 (ST Zio / Arduino) and Table 21 (ST morpho CN11/CN12) in [`docs/reference/nucleo-144/`](../reference/nucleo-144/).
 
