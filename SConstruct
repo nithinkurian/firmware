@@ -71,6 +71,13 @@ if uart_dma not in uart_dma_values:
 	print('Unknown UART_DMA=' + uart_dma + ', choose one of: ' + ', '.join(uart_dma_values))
 	Exit(2)
 
+#COVERAGE=1: gcov instrumentation on the PC build only (Environments.get_x86_64_env); see docs/guides/coverage.md
+coverage_values = ['0', '1']
+coverage = ARGUMENTS.get('COVERAGE', '0')
+if coverage not in coverage_values:
+	print('Unknown COVERAGE=' + coverage + ', choose one of: ' + ', '.join(coverage_values))
+	Exit(2)
+
 #Defines for the app and services libraries only (main.c, demo.c, log.c...)
 app_defines = ['LOG_LEVEL=' + str(log_levels[log]), 'LOG_COLOUR=' + ('0' if colour == '0' else '1'),
 		log_outputs[log_out], 'CONSOLE_BAUD=' + baud + 'U', 'CONSOLE_DMA=' + uart_dma]
@@ -96,7 +103,8 @@ Export('bsp_defines')
 
 #Written next to each image as build_info.txt: run.sh checks that 'semi' and 'swo' get an image
 #built for them, the swo console needs the clock, uart --decode <target> takes the baud rate
-build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock, 'BAUD=' + baud, 'UART_DMA=' + uart_dma]
+build_info = ['LOG_OUT=' + log_out, 'CLOCK=' + clock, 'BAUD=' + baud, 'UART_DMA=' + uart_dma,
+		'COVERAGE=' + coverage]
 
 for target_name, board, os_name in fw_targets:
 	Alias(target_name, 'build/scons/'+target_name+'/')

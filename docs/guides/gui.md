@@ -14,7 +14,7 @@ Each button runs a `./build.sh` command, and the command is shown above its outp
 - **Board**: OpenOCD, Load. Load stops OpenOCD when it is done for a `LOG_OUT=uart` image and leaves it running for `semi` and `swo`, which need it.
 - **Logs**: UART, Semihosting, SWO (with extra arguments such as `--port` or `--decode`), Run on PC. Semihosting and SWO start their own OpenOCD and need an image built with the matching `LOG_OUT`. UART listens at the page's `BAUD`, the same value the build uses, unless the extra arguments give `--baud`; Rerun on a UART tab takes the `BAUD` selected at that moment, so after rebuilding and loading at another rate, Rerun listens at the new one.
 - **Decode a fault**: from the selected tab (a live UART, Semihosting or SWO session), from a saved log in `build/logs/`, or from pasted lines.
-- **Tests**: Run tests with a suite (`all`, or one of `lint`, `uart`, `swo`, `consoles`, `kernel`, `driver`, `smoke`, `gui`); runs `./build.sh test [suite]`. See "Tests" below.
+- **Tests**: Run tests with a suite (`all`, or one of `lint`, `uart`, `swo`, `consoles`, `kernel`, `driver`, `shell`, `smoke`, `gui`, `coverage`); runs `./build.sh test [suite]`. See "Tests" below. `coverage` needs `gcovr` and is slower (not in `all`).
 - **Other**: Logic analyzer. Debugging (`gdb -tui`) is interactive and still needs a terminal; the page shows the command.
 
 Board-only buttons are disabled when `pc` is selected, and Run on PC when a board target is.

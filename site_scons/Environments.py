@@ -40,6 +40,10 @@ def get_stm32_env():
 def link_libs_as_group(env):
 	env['_LIBFLAGS'] = '-Wl,--start-group ' + env['_LIBFLAGS'] + ' -Wl,--end-group'
 
+def coverage_enabled():
+	#COVERAGE=1: gcov for the PC build only (./build.sh COVERAGE=1 pc; docs/guides/coverage.md)
+	return ARGUMENTS.get('COVERAGE', '0') == '1'
+
 def get_x86_64_env():
 	env = Environment(tools = ['default', 'compilation_db'])
 	env.VariantDir('build/scons/', '.', duplicate=0)
@@ -47,6 +51,11 @@ def get_x86_64_env():
 	env.Append(CFLAGS=opt_flag())
 	env.Append(CFLAGS='-g3')
 	env.Append(CFLAGS='-ggdb')
+	if coverage_enabled():
+		#--coverage = -fprofile-arcs -ftest-coverage; abs paths so gcovr finds sources from build/
+		env.Append(CFLAGS='--coverage')
+		env.Append(CFLAGS='-fprofile-abs-path')
+		env.Append(LINKFLAGS='--coverage')
 
 	env.Append(CPPDEFINES='X86_64')
 	link_libs_as_group(env)

@@ -13,7 +13,7 @@ What the project does today, what is next, and ideas for later.
 
 ## Next
 In this order:
-1. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init, structural coverage with gcov and gcovr for the PC build in CI.
+1. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init. **Done for PC line coverage:** `COVERAGE=1` + `./build.sh test coverage` / gcovr ([Coverage](guides/coverage.md)).
 2. **Coverage on the target**: gcov data written out through semihosting, reported with gcovr.
 
 ## Idle task sleeps with WFI

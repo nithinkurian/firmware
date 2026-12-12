@@ -59,7 +59,7 @@ Board workflow:
 
 Build options (passed to scons):
   DEMO=<name>           - experiment: none, fault_undef, fault_invstate, fault_div0,
-                          fault_div0_task, fpu_tasks, mco2 (see src/app/demo.c)
+                          fault_div0_task, fpu_tasks, mco2, watchdog (see src/app/demo.c)
   LOG=err|wrn|inf|dbg   - log level (default dbg, which also logs LED changes on the PC; inf for quieter output)
   COLOUR=0              - no ANSI colours in log lines
   OPT=0|g|1|2|s         - optimisation level for everything (default 0)
@@ -69,6 +69,7 @@ Build options (passed to scons):
                           above 2000000 (the ST-LINK bridge's known limit) builds with a warning;
                           run.sh uart --decode <target> listens at the rate that target was built with
   UART_DMA=1|0          - console UART sends and receives by DMA (default 1) or with its FIFO interrupts
+  COVERAGE=1            - gcov on the PC build only (see docs/guides/coverage.md); use with ./build.sh test coverage
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB; SWO_FREQ, SWO_OPENOCD_CMD (swo console, see run.sh)

@@ -91,3 +91,16 @@ jobs:
 
       - name: Smoke test the pc build with LOG_OUT=semi (the log output choice, stdout on the PC)
         run: bash test/smoke_pc.sh
+
+      - name: Install gcovr
+        run: pip install gcovr
+
+      - name: PC coverage (unit tests + COVERAGE=1 smoke, gcovr)
+        run: ./build.sh test coverage
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: build/coverage/report/
