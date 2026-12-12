@@ -60,55 +60,123 @@ the repository heavy to clone.
   and checks their SHA-256; `build.sh` already falls back to tools on PATH.
 
 ## Bench station (hardware learning track)
-One desk setup that uses every part on hand and most H743 peripherals. Nucleo-H743ZI is the hub;
-the Linux PC builds, flashes and tests. Gear may have sat unused: power each piece alone, then one
-bus at a time, with the 8-channel logic analyzer.
+One desk setup that uses every part on hand and most H743 peripherals. **Nucleo-H743ZI** is the MCU hub;
+the Linux **PC** builds, flashes and tests. Extra Linux boards (**BeagleBone Black**, **Pi 4B**) are
+second hosts on the LAN once storage boots. Gear may have sat unused: power each piece alone, then
+one bus at a time, with the logic analyzer.
 
-### Inventory
-| Part | Role |
-|------|------|
-| Nucleo-H743ZI | Hub: RTOS, drivers, shell |
-| DS1302 RTC | Real time (survives power-off with coin cell); **3-wire bit-bang** (`CLK`, `DAT`, `RST`), not I2C |
-| 16-pin LED array | Binary clock / CPU bar / sweep; **direct GPIO** + series resistors (~220–470 Ω, ~5 mA each) |
-| 1602 LCD keypad shield | Local UI; HD44780 on GPIO, buttons on A0 (ADC) |
-| Arduino Uno | Programmable fake I2C and SPI device for driver tests (5 V → level shifter) |
-| 8-ch level shifter | Nucleo 3.3 V ↔ Uno 5 V |
-| M5StickC Plus2 | Wi-Fi bridge, IMU, buzzer; UART to Nucleo (both 3.3 V) |
-| USB-UART adapter | Second PC link / later bootloader path |
-| Logic analyzer 24 MHz 8 CH | Capture and decode I2C/SPI/UART/DS1302; `sigrok-cli` on the PC |
-| TP-Link TL-WR845N | LAN for Nucleo Ethernet; PC (and Pi) on Wi-Fi or another LAN port |
-| Raspberry Pi 4B | Second Linux host on the LAN (**needs a microSD**; unusable without storage) |
+Pin map (before wiring): [Bench station](guides/bench_station.md).
+
+### Inventory (on hand vs planned)
+Status is a checklist until each item has passed the bring-up tests below. Update as you verify.
+
+| Part | Role | Notes / status |
+|------|------|----------------|
+| Nucleo-H743ZI | Hub: RTOS, drivers, shell | **Blocker:** CN11/CN12 morpho are bare holes — solder male headers (or equivalent) before any morpho wiring |
+| DS1302 RTC | Wall time (coin cell); 3-wire bit-bang | 3.3 V direct |
+| 16-LED array + resistors | Binary clock / bar / `leds` sweep | GPIO firmware committed; **untested** until morpho headers exist |
+| 1602 LCD keypad shield | Local UI + A0 buttons | Arduino footprint on Zio; A0 5 V caution |
+| Arduino Uno | Fake I2C/SPI device | 5 V → level shifter |
+| 8-ch level shifter | Nucleo 3.3 V ↔ Uno 5 V | |
+| M5StickC Plus2 | Wi-Fi / UART bridge, buzzer | 3.3 V UART |
+| MPU / ITG IMU breakout | Real I²C sensor (SCL/SDA) | Alternative/complement to Uno-as-fake-I2C; 3.3 V |
+| Tactile push buttons | Extra EXTI / demo inputs | Bag of 4-leg switches |
+| USB-UART adapter | Second PC link / bootloader | |
+| Logic analyzer 24 MHz 8 CH | Bus capture; `sigrok-cli` | AppImage under `tools/` |
+| TP-Link TL-WR845N | LAN for Nucleo Ethernet | PC / Pi / BBB on Wi-Fi or LAN |
+| BeagleBone Black | Second Linux host on LAN | Needs a known-good µSD image |
+| Raspberry Pi 4B | Second Linux host on LAN | Needs µSD; unusable without storage |
+| µSD 16 / 32 / 256 GB | Boot media for BBB / Pi | Sanity-check on PC first (reader + adapter) |
+| USB µSD reader + SD adapter | Flash / test cards from the PC | |
+
+### Immediate buying guide
+Buy only what unblocks the next stage; prefer one order.
+
+**Now (unblocks stage 1 and basic wiring)**
+- **Male pin headers** for Nucleo ST morpho CN11 and CN12 (2.54 mm, enough pins for both long rows). Without these, LEDs / DS1302 on morpho cannot be connected reliably.
+- **Dupont jumper wires** (M–F and M–M), breadboard optional.
+- **Series resistors** for the 16 LEDs if not already stocked (~220–470 Ω, one per LED).
+- **Soldering**: iron + solder (or a friend/hackspace) for the morpho headers.
+
+**Soon (when starting LCD / Uno / hosts)**
+- Coin cell for DS1302 if missing.
+- Breadboard + 3.3 V / 5 V clear labeling (or a small PSU with both rails).
+- One **known-good µSD** path: keep the 32 GB as primary for BBB or Pi; use 16 GB as spare; park 256 GB for later / bulk storage after it proves writable on the PC.
+- Ethernet patch cables (Nucleo ↔ WR845N; BBB/Pi ↔ WR845N).
+
+**Later / optional**
+- Female morpho screw-terminal or breakout only if Duponts are painful.
+- Extra level-shifter channels if SPI+I2C+UART to 5 V gear pile up.
+- Do **not** buy another MCU host until BBB or Pi boots from a tested card.
+
+### Bench assembly (physical layout)
+Aim for a stable, labeled desk so stages do not fight each other.
+
+1. **Base:** anti-static mat or wood tray; PC + ST-LINK USB on one side; WR845N on the LAN side.
+2. **Nucleo island:** board fixed; **solder morpho headers first**; Zio free for LCD shield later (do not stack LCD until stage 4).
+3. **Morpho harness:** short Duponts from CN11/CN12 to a small breadboard strip holding LED resistors + LEDs (and later DS1302). Label bit 0..15 to match [bench_station.md](guides/bench_station.md).
+4. **5 V island:** Uno + level shifter; only cross to Nucleo through the shifter.
+5. **3.3 V island:** DS1302, IMU, M5StickC, extra buttons — shared GND with Nucleo.
+6. **Analyzer:** clips parked on a bus under test (DS1302 or I²C), not permanently on every wire.
+7. **Host shelf:** BBB and/or Pi powered separately; Ethernet to WR845N; µSD handled only via PC reader until an image boots.
+8. **Cable hygiene:** ST-LINK USB, console UART, and Ethernet stay plugged; jumper experiments stay on morpho/breadboard.
+
+### Bring-up / test plan (all components)
+Do these **before** trusting a part in a firmware stage. Tick off in the inventory table.
+
+**A. Storage and hosts (no Nucleo required)**
+1. On the PC, use the USB reader / SD adapter: list each µSD (`lsblk` / Disks). Note which mount, capacity, and whether read-only.
+2. Write a fresh BBB Debian (or similar) image to the **32 GB** card; try boot on BeagleBone (5 V, Ethernet link LED, SSH or serial).
+3. If BBB fails, retry the same image on **16 GB**; quarantine cards that the PC cannot write.
+4. Flash Raspberry Pi OS to a proven card; boot Pi 4B; join WR845N LAN; `ping` the PC.
+5. Only after one of BBB/Pi boots: use it for later ETH / `sigrok` / remote shell tests.
+
+**B. Nucleo access (blocks all morpho work)**
+1. Solder CN11 (and CN12 if needed) male headers; verify continuity from header pin to MCU pad if unsure.
+2. `./build.sh` load + UART: boot banner, on-board `led` yellow/blue/red, `tasks`.
+3. Wire one bench LED (bit 0 / PE1) + GND; `leds 0x1` then `leds sweep` — first on-hardware check of stage 1 GPIO.
+
+**C. Peripherals alone, then with Nucleo**
+1. **Push buttons:** continuity; later EXTI on a free morpho pin (not PC13 — that is B1).
+2. **DS1302:** 3.3 V / GND / CLK·DAT·RST per pin map; analyzer decode after stage 2 firmware.
+3. **LCD shield:** power alone on 5 V/3.3 V as required; then on Zio with A0 ladder fixed to 3.3 V; leave D10 as input.
+4. **Uno:** USB blink sketch; then I²C/SPI slave sketches through level shifter (stages 5–6).
+5. **IMU:** 3.3 V + I²C address scan from Nucleo or BBB (`i2cdetect`) once I²C exists; do not 5 V the module.
+6. **M5StickC / USB-UART:** loopback or USB console; then USART2 to Nucleo (stage 9).
+7. **Logic analyzer:** capture Nucleo USART3 boot line once; then DS1302 / I²C sessions.
+8. **WR845N + Nucleo RJ45:** link LEDs; DHCP later with lwIP (stage 14).
+
+**D. Firmware / HIL (after A–C for the parts involved)**
+- Flash Nucleo (and later Uno) from one script where useful.
+- Python drives the shell; Uno answers correctly / late / wrongly for driver tests.
+- `sigrok-cli` checks bus timing automatically.
 
 ### Wiring cautions
-- Shield **A0**: button ladder can put 5 V on the ADC pin; power the ladder from 3.3 V or add a divider.
-- Shield **D10**: leave as input on many of these shields (backlight short if driven high).
-- LCD shield takes Arduino D4–D10 and A0; put DS1302 and the 16 LEDs on **Zio / morpho** pins. Pin map: [Bench station](guides/bench_station.md).
-- Uno always through the level shifter; M5StickC and DS1302 are 3.3 V direct.
+- Shield **A0**: button ladder can put 5 V on the ADC; power the ladder from 3.3 V or add a divider.
+- Shield **D10**: leave as input (backlight short if driven high).
+- LCD takes Arduino D4–D10 and A0; LEDs and DS1302 on **morpho** — [pin map](guides/bench_station.md).
+- Uno always through the level shifter; M5StickC, DS1302, IMU are 3.3 V direct.
+- Morpho holes without headers: do not rely on loose Dupont pins for anything permanent.
 
 ### Stages (order)
 Board-local first, then buses, then network. Each stage should work alone.
 
-1. **Timer + 16 LEDs** — GPIO bank + shell `leds` done ([Bench station](guides/bench_station.md)); next: PWM brightness, then timer-triggered DMA to GPIO BSRR.
-2. **DS1302** — bit-bang 3-wire; shell `time` / `time set`; capture with the analyzer.
-3. **Internal RTC (LSE)** — compare with the DS1302; backup domain / drift.
-4. **LCD + ADC** — time and status on the 1602; buttons with debounce (after the A0 fix).
-5. **I2C (+ DMA later)** — Nucleo ↔ Uno as a fake sensor (timeouts, NACKs); DS1302 is not I2C.
-6. **SPI (+ DMA later)** — Nucleo ↔ Uno as an SPI device; same test pattern as I2C.
-7. **EXTI + input capture** — user button; measure DS1302 / LSE accuracy with a timer.
-8. **DAC** — generate a voltage or tone; Uno ADC checks it (board checks board).
-9. **UART2/4 + DMA + CRC** — framed protocol to M5StickC and/or USB-UART; Wi-Fi shell bridge.
-10. **IWDG** — done for the Nucleo; keep feeding from a heartbeat when adding long-blocking work.
-11. **Flash** — save settings; later UART bootloader.
-12. **USB OTG FS** — CDC serial to the PC without the adapter.
-13. **Caches / MPU** — enable I/D-cache; clean/invalidate for DMA buffers.
-14. **Ethernet + lwIP** — Nucleo RJ45 into TL-WR845N LAN; DHCP, ping, TCP shell, UDP status stream.
-15. **Pi 4B** — after a microSD: second host on the modem LAN for ETH tests, `sigrok`, remote shell.
-16. Stretch: tiny HTTP status page; M5 on the WR845N Wi-Fi mirroring Nucleo status.
-
-### PC / HIL testing
-- Flash Nucleo (and later Uno / ESP32) from one script where useful.
-- Python drives the shell and makes the Uno answer correctly, late, or wrongly; checks driver behaviour.
-- `sigrok-cli` + the analyzer checks bus timing and bytes automatically.
+1. **Timer + 16 LEDs** — GPIO bank + shell `leds` committed ([Bench station](guides/bench_station.md)); **hardware TBD** after morpho headers; then PWM; then timer→GPIO BSRR DMA.
+2. **DS1302** — bit-bang 3-wire; shell `time` / `time set`; analyzer capture.
+3. **Internal RTC (LSE)** — compare with DS1302; backup domain / drift.
+4. **LCD + ADC** — 1602 + buttons (after A0 fix); optional extra tactile buttons on EXTI.
+5. **I2C (+ DMA later)** — Nucleo ↔ Uno fake sensor **and/or** MPU IMU (timeouts, NACKs); DS1302 is not I2C.
+6. **SPI (+ DMA later)** — Nucleo ↔ Uno as SPI device.
+7. **EXTI + input capture** — B1 and/or spare buttons; timer accuracy vs DS1302 / LSE.
+8. **DAC** — voltage or tone; Uno ADC checks it.
+9. **UART2/4 + DMA + CRC** — M5StickC and/or USB-UART; Wi-Fi shell bridge.
+10. **IWDG** — done on Nucleo; keep feeding when adding long-blocking work.
+11. **Flash** — settings; later UART bootloader.
+12. **USB OTG FS** — CDC to the PC without the adapter.
+13. **Caches / MPU** — I/D-cache; clean/invalidate for DMA buffers.
+14. **Ethernet + lwIP** — Nucleo RJ45 → WR845N; DHCP, ping, TCP shell, UDP status.
+15. **BBB and/or Pi** — after a tested µSD: second host on the LAN for ETH tests, `sigrok`, remote shell.
+16. Stretch: tiny HTTP status page; M5 on WR845N Wi-Fi mirroring Nucleo status.
 
 Related: [Bench station pin map](guides/bench_station.md), [DMA](../src/bsp/h7/dma.md), DMA memory-to-memory copy (above), Watchdog, DO-178C coverage work.
 

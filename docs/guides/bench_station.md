@@ -1,14 +1,15 @@
 # Bench station pin map
 
-Concrete Nucleo-H743ZI wiring for the [bench station track](../roadmap.md#bench-station-hardware-learning-track). Write this down before stacking the LCD shield or flying wires. No firmware changes yet — stage 1 (timer + 16 LEDs) and later stages claim pins from this page.
+Concrete Nucleo-H743ZI wiring for the [bench station track](../roadmap.md#bench-station-hardware-learning-track). Write this down before stacking the LCD shield or flying wires. Stage 1 GPIO (`leds`) is in firmware; hardware needs **soldered male headers on CN11/CN12** (bare holes will not hold Duponts). Buying guide, bring-up tests, and desk layout: same roadmap section.
 
 Inventory and stage order: [Roadmap — Bench station](../roadmap.md#bench-station-hardware-learning-track). Pins the firmware already owns: [Board (Nucleo-H743ZI)](../../src/bsp/h7/board.md). Connector tables: UM1974 Table 20 (ST Zio / Arduino) and Table 21 (ST morpho CN11/CN12) in [`docs/reference/nucleo-144/`](../reference/nucleo-144/).
 
 ## Wiring cautions
+- **CN11/CN12:** solder 2.54 mm male pin headers before morpho wiring (LEDs, DS1302).
 - Shield **A0**: the button ladder can put 5 V on the ADC. Power the ladder from **3.3 V** or add a divider before PA3.
 - Shield **D10**: leave as input on many of these shields (backlight short if driven high).
 - The LCD shield owns Arduino **D4–D10** and **A0**. Put the 16 LEDs and DS1302 on **morpho** (CN11/CN12), not those Arduino pins.
-- Uno always through the level shifter; M5StickC and DS1302 are 3.3 V direct.
+- Uno always through the level shifter; M5StickC, DS1302, and the MPU IMU are 3.3 V direct.
 
 ## Firmware already uses (do not reassign)
 | MCU pin | Why |

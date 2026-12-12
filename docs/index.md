@@ -22,7 +22,7 @@ Complete catalogue of project notes. Root [README.md](../README.md) is only a qu
 - [Custom RTOS scheduler](../src/os/rtos/scheduler.md): scheduler, context switch, kernel objects
 
 ## Plans
-- [Roadmap](roadmap.md): done, next (including bench station), and ideas for later
+- [Roadmap](roadmap.md): done, next, bench station (inventory, buying guide, bring-up tests, stages), ideas for later
 
 ## Reference material
 Datasheets, manuals and notes from other sources, in [`reference/`](reference/):
