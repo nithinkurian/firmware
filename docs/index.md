@@ -9,7 +9,7 @@ Complete catalogue of project notes. Root [README.md](../README.md) is only a qu
 - [Console](guides/console.md): log format and levels, LEDs, UART / semihosting / SWO tools, shell, decoding faults
 - [Demos](guides/demos.md): `DEMO=` experiments
 - [Web GUI](guides/gui.md): everything `build.sh` does, from a browser
-- [Bench station](guides/bench_station.md): Nucleo-H743ZI pin map for the desk hardware track (before wiring)
+- [Bench station](guides/bench_station.md): Nucleo pin map only (plan in [Roadmap](roadmap.md#plan))
 
 ## Source walkthrough
 - [Walkthrough](../src/walkthrough.md): the code in the order it runs, from reset to a log line on the log output
@@ -22,7 +22,7 @@ Complete catalogue of project notes. Root [README.md](../README.md) is only a qu
 - [Custom RTOS scheduler](../src/os/rtos/scheduler.md): scheduler, context switch, kernel objects
 
 ## Plans
-- [Roadmap](roadmap.md): done; **Next** (ordered bench + software actions); bench inventory / checks / buy list / stages
+- [Roadmap](roadmap.md): **Plan** (small actions) + detailed pending; inventory / stages; Done at bottom
 
 ## Reference material
 Datasheets, manuals and notes from other sources, in [`reference/`](reference/):

@@ -1,15 +1,16 @@
 # Bench station pin map
 
-Concrete Nucleo-H743ZI wiring for the [bench station track](../roadmap.md#bench-station-hardware-learning-track). Ordered actions, component checks, and shopping (breadboard not perfboard; iron fix; tray as bench): see roadmap **Do next — bench**. Stage 1 GPIO (`leds`) is in firmware; hardware needs **soldered male headers on CN11/CN12**.
+Nucleo-H743ZI connector → MCU pin assignments only.
+Plan, checks, buy list, inventory, stages: [Roadmap — Plan](../roadmap.md#plan).
+Firmware pins already used: [Board](../../src/bsp/h7/board.md).
+UM1974 Tables 20–21: [`docs/reference/nucleo-144/`](../reference/nucleo-144/).
 
-Inventory and stage order: [Roadmap — Bench station](../roadmap.md#bench-station-hardware-learning-track). Pins the firmware already owns: [Board (Nucleo-H743ZI)](../../src/bsp/h7/board.md). Connector tables: UM1974 Table 20 (ST Zio / Arduino) and Table 21 (ST morpho CN11/CN12) in [`docs/reference/nucleo-144/`](../reference/nucleo-144/).
+**CN11/CN12** need soldered male headers before morpho wiring. LCD on Zio; LEDs/DS1302 on morpho.
 
 ## Wiring cautions
-- **CN11/CN12:** solder 2.54 mm male pin headers before morpho wiring (LEDs, DS1302).
-- Shield **A0**: the button ladder can put 5 V on the ADC. Power the ladder from **3.3 V** or add a divider before PA3.
-- Shield **D10**: leave as input on many of these shields (backlight short if driven high).
-- The LCD shield owns Arduino **D4–D10** and **A0**. Put the 16 LEDs and DS1302 on **morpho** (CN11/CN12), not those Arduino pins.
-- Uno always through the level shifter; M5StickC, DS1302, and the MPU IMU are 3.3 V direct.
+- Shield **A0**: button ladder can put 5 V on the ADC — use **3.3 V** or a divider.
+- Shield **D10**: leave as input (backlight short if driven high).
+- Uno through the level shifter; M5StickC, DS1302, IMU are 3.3 V direct.
 
 ## Firmware already uses (do not reassign)
 | MCU pin | Why |
@@ -78,9 +79,11 @@ Wire when that stage starts; pins are reserved here so stage 1 does not steal th
 | Ethernet | Nucleo RJ45 | on-board PHY | Leave PHY pins alone; no DIY remap |
 
 ## Which stage uses what
+Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages).
+
 | Stage | Pins from this map |
 |---|---|
-| 1. Timer + 16 LEDs | LED bank PE/PG/PF above — **GPIO done:** `leds` / `leds <mask>` / `leds sweep` (PWM and timer→BSRR DMA later) |
+| 1. LEDs | LED bank PE/PG/PF above (`leds` / mask / sweep) |
 | 2. DS1302 | PD3 / PD4 / PD7 |
 | 3. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
 | 4. LCD + ADC | PF12, PD15, PF14, PE11, PE9, PF13, PA3; PD14 input |
