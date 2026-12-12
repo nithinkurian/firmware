@@ -17,6 +17,8 @@ sources.append('driver.c')
 Import('lib_type', 'app_defines')
 
 env = get_stm32_env() if lib_type == 'h7' else get_x86_64_env()
+if lib_type == 'h7':
+	append_coverage_flags(env)
 env.Append(CPPPATH=['#src/services/include','#src/bsp/include','#src/os/include'])
 env.Append(CPPDEFINES=app_defines)
 source_obj = env.Object(sources)

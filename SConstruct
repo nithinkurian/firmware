@@ -71,7 +71,8 @@ if uart_dma not in uart_dma_values:
 	print('Unknown UART_DMA=' + uart_dma + ', choose one of: ' + ', '.join(uart_dma_values))
 	Exit(2)
 
-#COVERAGE=1: gcov instrumentation on the PC build only (Environments.get_x86_64_env); see docs/guides/coverage.md
+#COVERAGE=1: gcov on the PC build and on h7 (not FreeRTOS sources); dump with shell "coverage"
+#via semihosting .gcda on the board; see docs/guides/coverage.md
 coverage_values = ['0', '1']
 coverage = ARGUMENTS.get('COVERAGE', '0')
 if coverage not in coverage_values:
@@ -112,7 +113,7 @@ for target_name, board, os_name in fw_targets:
 		variant_dir='build/scons/'+target_name+'/',
 		src_dir='src', duplicate=False,
 		exports={'board': board, 'os_name': os_name, 'target_name': target_name,
-			'log_out': log_out, 'build_info': build_info})
+			'log_out': log_out, 'build_info': build_info, 'coverage': coverage})
 
 run_script = Install('build/scons', 'run.sh')
 AddPostAction(run_script, Chmod('$TARGET', 0o755))

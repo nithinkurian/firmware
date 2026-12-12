@@ -23,6 +23,7 @@ Commands:
   tree                  - show workspace tree (excludes tools/reference_project)
   treebuild             - show build tree
   openocd               - run openocd with board config (GDB server on localhost:3333)
+  kill-openocd          - stop every openocd process (killall)
   load <target_id>      - flash firmware.elf          (needs openocd running)
   debug <target_id>     - flash and debug in gdb -tui (needs openocd running, except pc)
   run <target_id>       - run built ELF on host (pc), no board or openocd
@@ -35,6 +36,8 @@ Commands:
   analyzer              - run logic analyzer appimage
   test [suite...]       - the tests that need no board (default all): lint uart swo consoles kernel
                           driver smoke gui; see test/run_tests.sh
+  coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
+                          __gcov_dump on a COVERAGE=1 board image (needs OpenOCD; see docs/guides/coverage.md)
   gui [--port N] [--no-browser] - web page (http://127.0.0.1:8765) with buttons for all of the
                           above, a log view per command (colours, level filter, save); Ctrl-C stops it
   help                  - show this message
@@ -69,7 +72,8 @@ Build options (passed to scons):
                           above 2000000 (the ST-LINK bridge's known limit) builds with a warning;
                           run.sh uart --decode <target> listens at the rate that target was built with
   UART_DMA=1|0          - console UART sends and receives by DMA (default 1) or with its FIFO interrupts
-  COVERAGE=1            - gcov on the PC build only (see docs/guides/coverage.md); use with ./build.sh test coverage
+  COVERAGE=1            - gcov on PC and h7-rtos (not FreeRTOS); shell "coverage" dumps .gcda
+                          (board: OpenOCD semihosting); see docs/guides/coverage.md
 
 Environment variables:
   PYTHON, SCONS, ARM_GCC_PATH, ARM_GCC_GDB; SWO_FREQ, SWO_OPENOCD_CMD (swo console, see run.sh)
@@ -148,7 +152,15 @@ while [[ $# -gt 0 ]]; do
 			shift
 			exec bash "${SCRIPT_DIR}/test/run_tests.sh" "$@"
 			;;
-		openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer)
+		coverage)
+			shift
+			if [[ "${1:-}" == dump ]]; then
+				shift
+				BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" coverage-dump "$@"
+			fi
+			exec bash "${SCRIPT_DIR}/scripts/coverage_report.sh" "$@"
+			;;
+		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)

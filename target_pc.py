@@ -2,7 +2,8 @@ import os
 from Environments import *
 
 #SConstruct passes the names in
-Import('board', 'os_name', 'target_name', 'build_info')
+Import('board', 'os_name', 'target_name', 'build_info', 'coverage')
+_ = coverage	# exported with every target_*.py; PC gets coverage flags from Environments
 
 env = get_x86_64_env()
 

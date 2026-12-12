@@ -16,13 +16,114 @@
 #include "status.h"
 #include "hal_cpu.h"
 #include "hal_demo.h"
+#include "hal_watchdog.h"
 #include "rtos.h"
+#include <errno.h>
 #include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+extern char **environ;	/* newlib; set GCOV_PREFIX for dump */
+
 #define TAG				"shell"
 #define SHELL_MAX_TASKS	12		//rows tasks can show; more tasks are counted but not listed
+
+#if defined(COVERAGE)
+void __gcov_dump(void);
+#if defined(STM32)
+int gcov_semihost_probe(void);
+
+/* GDB "call firmware_gcov_dump()" runs on the halted task's SP (~3 KiB). __gcov_dump needs much
+ * more; overflow into the next TCB was Error writing / Skip, then a garbled stack-overflow name.
+ * Dump on a dedicated stack. Use no_profile_instrument_function so --coverage does not insert
+ * counter updates that clobber the saved SP around the stack switch. */
+#define GCOV_DUMP_STACK_BYTES	16384U
+static uint64_t gcov_dump_stack[GCOV_DUMP_STACK_BYTES / sizeof(uint64_t)];
+
+__attribute__((noinline, no_profile_instrument_function))
+static void gcov_dump_body(void)
+{
+	/* SysTick CSR: stop the scheduler without masking USART/DMA IRQs (logging still works). */
+	volatile uint32_t *const syst_csr = (volatile uint32_t *)0xE000E010u;
+	/* OpenOCD: write under /tmp with short paths (strip abs build/scons prefix). */
+#ifndef GCOV_PREFIX_STRIP
+#define GCOV_PREFIX_STRIP	6
+#endif
+#define GCOV_STRIP_STR_HELPER(x)	#x
+#define GCOV_STRIP_STR(x)		GCOV_STRIP_STR_HELPER(x)
+	static char gcov_prefix_env[] = "GCOV_PREFIX=/tmp/firmware_gcda";
+	static char gcov_strip_env[] = "GCOV_PREFIX_STRIP=" GCOV_STRIP_STR(GCOV_PREFIX_STRIP);
+	static char *gcov_environ[] = { gcov_prefix_env, gcov_strip_env, NULL };
+
+	LOG_INF(TAG, "gcov dump start (OpenOCD → /tmp/firmware_gcda, host copies into build/)");
+	log_output_flush();
+	{
+		int probe = gcov_semihost_probe();
+		if(probe != 0)
+		{
+			/* -1=/tmp wb, -2=/tmp w+b, -3=staging root, -4=nested (prepare) */
+			LOG_ERR(TAG, "semihost probe failed (%d) — OpenOCD semihosting / staging?", probe);
+			log_output_flush();
+			return;
+		}
+	}
+	LOG_INF(TAG, "semihost probe ok, dumping .gcda…");
+	log_output_flush();
+
+	/* fopen uses RAM paths (newlib); OpenOCD-native SYS_OPEN only likes flash pathnames.
+	 * coverage_dump.gdb enables semihosting_fileio so GDB serves File-I/O while attached. */
+	{
+		FILE *fp = fopen("/tmp/firmware_gcda/_fopen_probe.gcda", "w+b");
+		if(fp == NULL)
+		{
+			LOG_ERR(TAG, "fopen w+b probe failed errno=%d — enable GDB fileio?", errno);
+			log_output_flush();
+			return;
+		}
+		(void)fwrite("ok\n", 1, 3, fp);
+		(void)fclose(fp);
+		LOG_INF(TAG, "fopen w+b probe ok");
+		log_output_flush();
+	}
+
+	environ = gcov_environ;
+
+	uint32_t csr = *syst_csr;
+	*syst_csr = csr & ~1u;
+	__gcov_dump();
+	*syst_csr = csr;
+
+	LOG_INF(TAG, "gcov dump done");
+	log_output_flush();
+}
+
+/* Called by ./build.sh coverage dump / GUI Dump board via GDB. Not the UART shell button. */
+__attribute__((noinline, no_profile_instrument_function))
+void firmware_gcov_dump(void)
+{
+	uint32_t alt_sp =
+		((uint32_t)&gcov_dump_stack[GCOV_DUMP_STACK_BYTES / sizeof(uint64_t)]) & ~7u;
+	uint32_t saved_sp;
+
+	__asm__ __volatile__(
+		"mov %[saved], sp\n\t"
+		"mov sp, %[alt]\n\t"
+		: [saved] "=&r"(saved_sp)
+		: [alt] "r"(alt_sp)
+		: "memory"
+	);
+	gcov_dump_body();
+	__asm__ __volatile__(
+		"mov sp, %[saved]\n\t"
+		:
+		: [saved] "r"(saved_sp)
+		: "memory"
+	);
+}
+#endif
+#endif
+
 
 typedef struct
 {
@@ -40,17 +141,19 @@ static void cmd_led(int argc, char *argv[]);
 static void cmd_fault(int argc, char *argv[]);
 static void cmd_errors(int argc, char *argv[]);
 static void cmd_status(int argc, char *argv[]);
+static void cmd_coverage(int argc, char *argv[]);
 static void cmd_reset(int argc, char *argv[]);
 
 static const command_t commands[] =
 {
-	{ "help",   "help",                           "this list",                                  0, 0, cmd_help },
-	{ "tasks",  "tasks",                          "every task: priority, state, cpu, stack",    0, 0, cmd_tasks },
-	{ "led",    "led <yellow|blue|red> <on|off>", "switch an LED (the tasks also drive them)",   2, 2, cmd_led },
-	{ "fault",  "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
-	{ "errors", "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
-	{ "status", "status",                         "message counters and stack report now",      0, 0, cmd_status },
-	{ "reset",  "reset",                          "start over, as from power-on",               0, 0, cmd_reset },
+	{ "help",     "help",                           "this list",                                  0, 0, cmd_help },
+	{ "tasks",    "tasks",                          "every task: priority, state, cpu, stack",    0, 0, cmd_tasks },
+	{ "led",      "led <yellow|blue|red> <on|off>", "switch an LED (the tasks also drive them)",   2, 2, cmd_led },
+	{ "fault",    "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
+	{ "errors",   "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
+	{ "status",   "status",                         "message counters and stack report now",      0, 0, cmd_status },
+	{ "coverage", "coverage",                       "how to dump gcov (board: host coverage dump)", 0, 0, cmd_coverage },
+	{ "reset",    "reset",                          "start over, as from power-on",               0, 0, cmd_reset },
 };
 #define COMMAND_COUNT	(sizeof(commands) / sizeof(commands[0]))
 
@@ -322,6 +425,28 @@ static void cmd_status(int argc, char *argv[])
 	(void)argc;
 	(void)argv;
 	status_report();
+}
+
+static void cmd_coverage(int argc, char *argv[])
+{
+	(void)argc;
+	(void)argv;
+#if defined(COVERAGE)
+#if defined(STM32)
+	/* Dump needs GDB to call firmware_gcov_dump(); OpenOCD serves the file BKPTs.
+	 * Host: ./build.sh coverage dump <target> (or GUI Dump board). */
+	LOG_INF(TAG, "on the host: ./build.sh coverage dump <target>  (OpenOCD up; see docs/guides/coverage.md)");
+#else
+	LOG_INF(TAG, "dumping gcov (.gcda)");
+	log_output_flush();
+	hal_watchdog_feed();
+	__gcov_dump();
+	hal_watchdog_feed();
+	LOG_INF(TAG, "gcov dump done");
+#endif
+#else
+	LOG_WRN(TAG, "not a COVERAGE=1 build (see docs/guides/coverage.md)");
+#endif
 }
 
 static void cmd_reset(int argc, char *argv[])

@@ -25,7 +25,7 @@
  */
 //Idle and timer manager stacks. The timer manager runs the timer callbacks, which log:
 //one log_write needs ~0.5-1 KB (line buffer, vsnprintf, _write) plus the exception frames.
-#define SIZE_TASK_STACK		2048U
+#define SIZE_TASK_STACK		3072U	//idle + timer (timer logs); 2048 left timer ~77% used
 //Smallest stack create_task() accepts: the initial frame (17 words + the FP frame when the task
 //uses the FPU) plus room for a few calls
 #define MIN_TASK_STACK		256U

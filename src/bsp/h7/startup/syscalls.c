@@ -70,7 +70,168 @@
 #include <time.h>
 #include <sys/time.h>
 #include <sys/times.h>
+#include <fcntl.h>
+#include <stdint.h>
 #include "log_output.h"
+
+/* --coverage mangles BKPT helpers and _open's path copy; keep them uninstrumented. */
+#if defined(COVERAGE)
+#define SH_NO_PROFILE	__attribute__((no_profile_instrument_function))
+#else
+#define SH_NO_PROFILE
+#endif
+
+#if defined(COVERAGE)
+/* Semihosting file I/O so libgcov can write .gcda on the host (OpenOCD: arm semihosting enable).
+ * Arm "Semihosting for AArch32 and AArch64": SYS_OPEN/CLOSE/WRITE/READ/SEEK.
+ * OpenOCD handles are opaque and may be 0/1/2 — track them; do not treat "fd > 2" as the rule. */
+#define SH_SYS_OPEN		0x01U
+#define SH_SYS_CLOSE		0x02U
+#define SH_SYS_WRITE		0x05U
+#define SH_SYS_READ		0x06U
+#define SH_SYS_SEEK		0x0AU
+/* Arm semihosting fopen modes (binary). libgcov uses fopen "r+b" then "w+b". */
+#define SH_OPEN_RB		1U	/* "rb"  */
+#define SH_OPEN_RPLUSB		3U	/* "r+b" */
+#define SH_OPEN_WB		5U	/* "wb"  */
+#define SH_OPEN_WPLUSB		7U	/* "w+b" */
+#define SH_OPEN_AB		9U	/* "ab"  */
+#define SH_FD_BASE		3	/* keep 0/1/2 for stdin/out/err */
+#define SH_FD_MAX		64U
+
+/* slot i <-> fd (i + SH_FD_BASE); value is the OpenOCD/GDB host handle */
+static int32_t sh_host[SH_FD_MAX];
+static uint8_t sh_used[SH_FD_MAX];
+/* SYS_OPEN path copy in AXI .bss. OpenOCD HLA reads flash and AXI; DTCM (0x2000_0000)
+ * failed SYS_OPEN with EIO even when the string was correct. */
+static char sh_path_buf[160];
+
+SH_NO_PROFILE
+static int32_t semihost_call(uint32_t operation, void *arguments)
+{
+	register uint32_t r0 __asm("r0") = operation;
+	register void *r1 __asm("r1") = arguments;
+	__asm volatile ("bkpt 0xAB" : "+r"(r0) : "r"(r1) : "memory");
+	return (int32_t)r0;
+}
+
+SH_NO_PROFILE
+static int sh_slot(int file)
+{
+	int slot = file - SH_FD_BASE;
+	if((slot < 0) || ((uint32_t)slot >= SH_FD_MAX) || (sh_used[slot] == 0U))
+	{
+		return -1;
+	}
+	return slot;
+}
+
+SH_NO_PROFILE
+static int sh_is(int file)
+{
+	return sh_slot(file) >= 0;
+}
+
+SH_NO_PROFILE
+static int sh_track(int32_t handle)
+{
+	for(uint32_t i = 0U; i < SH_FD_MAX; i++)
+	{
+		if(sh_used[i] == 0U)
+		{
+			sh_used[i] = 1U;
+			sh_host[i] = handle;
+			return (int)i + SH_FD_BASE;
+		}
+	}
+	return -1;
+}
+
+SH_NO_PROFILE
+static int32_t sh_host_handle(int file)
+{
+	int slot = sh_slot(file);
+	return (slot >= 0) ? sh_host[slot] : -1;
+}
+
+SH_NO_PROFILE
+static void sh_untrack(int file)
+{
+	int slot = sh_slot(file);
+	if(slot >= 0)
+	{
+		sh_used[slot] = 0U;
+	}
+}
+
+SH_NO_PROFILE
+static int sh_open_path(const char *path, uint32_t mode)
+{
+	uint32_t open_args[3] = {(uint32_t)path, mode, 0U};
+	for(open_args[2] = 0U; path[open_args[2]] != '\0'; open_args[2]++)
+	{
+	}
+	int32_t handle = semihost_call(SH_SYS_OPEN, open_args);
+	if(handle < 0)
+	{
+		return -1;
+	}
+	uint32_t close_args[1] = {(uint32_t)handle};
+	(void)semihost_call(SH_SYS_CLOSE, close_args);
+	return 0;
+}
+
+/* Staging dir for .gcda: OpenOCD often cannot create under /home (probe -3), but /tmp works.
+ * firmware_gcov_dump sets GCOV_PREFIX to this; run.sh mirrors dirs and copies files back. */
+#define GCOV_STAGING_DIR	"/tmp/firmware_gcda"
+
+/* True when OpenOCD can create host files in the gcov staging directory. */
+SH_NO_PROFILE
+int gcov_semihost_probe(void)
+{
+	static const char tmp_path[] = "/tmp/firmware_gcov_semihost_ok";
+	/* Flat + nested probes; nested matches GCOV_PREFIX_STRIP layout (scripts/gcov_staging.sh). */
+	static const char staging_probe[] = GCOV_STAGING_DIR "/_semihost_probe.gcda";
+	static const char nested_probe[] = GCOV_STAGING_DIR "/libs/os/rtos/_semihost_probe.gcda";
+	static const char payload[] = "ok\n";
+
+	uint32_t open_args[3] = {(uint32_t)tmp_path, SH_OPEN_WB, sizeof(tmp_path) - 1U};
+	int32_t handle = semihost_call(SH_SYS_OPEN, open_args);
+	if(handle < 0)
+	{
+		errno = EIO;
+		return -1;
+	}
+	uint32_t write_args[3] = {(uint32_t)handle, (uint32_t)payload, sizeof(payload) - 1U};
+	int32_t not_written = semihost_call(SH_SYS_WRITE, write_args);
+	uint32_t close_args[1] = {(uint32_t)handle};
+	(void)semihost_call(SH_SYS_CLOSE, close_args);
+	if((not_written < 0) || ((uint32_t)not_written > (sizeof(payload) - 1U)))
+	{
+		errno = EIO;
+		return -1;
+	}
+	/* libgcov fopen("w+b") → mode 7; a probe that only tests mode 5 (wb) can pass while dump Skip. */
+	if(sh_open_path(tmp_path, SH_OPEN_WPLUSB) != 0)
+	{
+		errno = EIO;
+		return -2;
+	}
+	/* Staging root (run.sh prepare / gdb mkdir). */
+	if(sh_open_path(staging_probe, SH_OPEN_WPLUSB) != 0)
+	{
+		errno = EIO;
+		return -3;
+	}
+	/* Nested path like real .gcda after strip — fails if prepare did not mkdir libs/os/rtos. */
+	if(sh_open_path(nested_probe, SH_OPEN_WPLUSB) != 0)
+	{
+		errno = EIO;
+		return -4;
+	}
+	return 0;
+}
+#endif
 
 /* Variables */
 //#undef errno
@@ -105,37 +266,169 @@ void _exit (int status)
 	while (1) {}		/* Make sure we hang here */
 }
 
-//stdin: fills the buffer from __io_getchar. Unused: nothing reads stdin.
+//stdin: fills the buffer from __io_getchar. With COVERAGE, libgcov may read back .gcda handles.
+SH_NO_PROFILE
 __attribute__((weak)) int _read(int file, char *ptr, int len)
 {
-	int DataIdx;
-
-	for (DataIdx = 0; DataIdx < len; DataIdx++)
+#if defined(COVERAGE)
+	int32_t host = sh_host_handle(file);
+	if(host >= 0)
 	{
-		*ptr++ = __io_getchar();
+		uint32_t arguments[3] = {(uint32_t)host, (uint32_t)ptr, (uint32_t)len};
+		int32_t not_read = semihost_call(SH_SYS_READ, arguments);
+		if((not_read < 0) || ((uint32_t)not_read > (uint32_t)len))
+		{
+			errno = EIO;
+			return -1;
+		}
+		return len - not_read;
 	}
-
-return len;
+#endif
+	(void)file;
+	for(int i = 0; i < len; i++)
+	{
+		*ptr++ = (char)__io_getchar();
+	}
+	return len;
 }
 
 //stdout/stderr (printf, write) go to the console UART. The whole buffer is handed over in one
 //call, so the driver can send a log line in one piece. Before log_output_init() the bytes are
-//dropped, but still reported as written.
+//dropped, but still reported as written. With COVERAGE, libgcov writes to host files via
+//semihosting; host handles are mapped to fds >= 3 so they never collide with stdin/out/err.
+SH_NO_PROFILE
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
+#if defined(COVERAGE)
+	int32_t host = sh_host_handle(file);
+	if(host >= 0)
+	{
+		uint32_t arguments[3] = {(uint32_t)host, (uint32_t)ptr, (uint32_t)len};
+		int32_t not_written = semihost_call(SH_SYS_WRITE, arguments);
+		if((not_written < 0) || ((uint32_t)not_written > (uint32_t)len))
+		{
+			errno = EIO;
+			return -1;
+		}
+		return len - not_written;
+	}
+#endif
+	(void)file;
 	log_output_write(ptr, (uint32_t)len);
 	return len;
 }
 
+#if defined(COVERAGE)
+SH_NO_PROFILE
+int _close(int file)
+{
+	int32_t host = sh_host_handle(file);
+	if(host < 0)
+	{
+		return 0;
+	}
+	uint32_t arguments[1] = {(uint32_t)host};
+	int ok = (semihost_call(SH_SYS_CLOSE, arguments) == 0) ? 0 : -1;
+	sh_untrack(file);
+	return ok;
+}
+
+SH_NO_PROFILE
+int _fstat(int file, struct stat *st)
+{
+	st->st_mode = sh_is(file) ? S_IFREG : S_IFCHR;
+	return 0;
+}
+
+SH_NO_PROFILE
+int _isatty(int file)
+{
+	return sh_is(file) ? 0 : 1;
+}
+
+SH_NO_PROFILE
+int _lseek(int file, int ptr, int dir)
+{
+	int32_t host = sh_host_handle(file);
+	if(host < 0)
+	{
+		return 0;
+	}
+	(void)dir;	/* semihosting SEEK is absolute position only */
+	uint32_t arguments[2] = {(uint32_t)host, (uint32_t)ptr};
+	int32_t pos = semihost_call(SH_SYS_SEEK, arguments);
+	return (pos >= 0) ? pos : -1;
+}
+
+SH_NO_PROFILE
+int _open(char *path, int flags, ...)
+{
+	/* Map POSIX flags to Arm semihosting modes. libgcov: fopen "r+b" then "w+b". */
+	uint32_t mode;
+	const int acc = flags & O_ACCMODE;
+	uint32_t len;
+
+	if(acc == O_RDONLY)
+	{
+		mode = SH_OPEN_RB;
+	}
+	else if(acc == O_WRONLY)
+	{
+		mode = ((flags & O_APPEND) != 0) ? SH_OPEN_AB : SH_OPEN_WB;
+	}
+	else if((flags & O_APPEND) != 0)
+	{
+		mode = 11U;	/* a+b */
+	}
+	else if((flags & (O_CREAT | O_TRUNC)) != 0)
+	{
+		mode = SH_OPEN_WPLUSB;	/* w+b */
+	}
+	else
+	{
+		mode = SH_OPEN_RPLUSB;	/* r+b */
+	}
+
+	for(len = 0U; path[len] != '\0'; len++)
+	{
+		if(len + 1U >= sizeof(sh_path_buf))
+		{
+			errno = ENAMETOOLONG;
+			return -1;
+		}
+		sh_path_buf[len] = path[len];
+	}
+	sh_path_buf[len] = '\0';
+
+	uint32_t arguments[3] = {(uint32_t)sh_path_buf, mode, len};
+	int32_t handle = semihost_call(SH_SYS_OPEN, arguments);
+	if(handle < 0)
+	{
+		errno = EIO;
+		return -1;
+	}
+	int fd = sh_track(handle);
+	if(fd < 0)
+	{
+		uint32_t close_args[1] = {(uint32_t)handle};
+		(void)semihost_call(SH_SYS_CLOSE, close_args);
+		errno = EMFILE;
+		return -1;
+	}
+	return fd;
+}
+#else
 //No files: only stdin/stdout/stderr exist, and they are never closed
 int _close(int file)
 {
+	(void)file;
 	return -1;
 }
 
 //Every file is a character device (a terminal). stdio asks this when it sets up stdout buffering.
 int _fstat(int file, struct stat *st)
 {
+	(void)file;
 	st->st_mode = S_IFCHR;
 	return 0;
 }
@@ -143,21 +436,27 @@ int _fstat(int file, struct stat *st)
 //Yes, a terminal: stdout is then line buffered rather than fully buffered
 int _isatty(int file)
 {
+	(void)file;
 	return 1;
 }
 
 //A terminal can't seek; 0 keeps stdio happy
 int _lseek(int file, int ptr, int dir)
 {
+	(void)file;
+	(void)ptr;
+	(void)dir;
 	return 0;
 }
 
 //No file system: fopen() fails
 int _open(char *path, int flags, ...)
 {
-	/* Pretend like we always fail */
+	(void)path;
+	(void)flags;
 	return -1;
 }
+#endif
 
 //No child processes. _wait, _unlink, _link, _fork, _execve fail with the errno POSIX gives.
 int _wait(int *status)

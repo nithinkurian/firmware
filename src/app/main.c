@@ -62,7 +62,7 @@
 
 //Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
 //on top. The status line shows how much of it each task really uses.
-#define TASK_STACK_BYTES	2048
+#define TASK_STACK_BYTES	3072	//console shell + logging; 2048 was ~92% used
 //Same priority for the three application tasks: they take turns. The timer task runs above them
 //(RTOS_PRIORITY_MAX), demo tasks below (1).
 #define APP_PRIORITY		2
@@ -134,6 +134,9 @@ int main(void)
 	{
 		LOG_INF("boot", "log output: %s", log_output_name());
 	}
+#if defined(COVERAGE)
+	LOG_INF("boot", "coverage: on (host dump: ./build.sh coverage dump <target>)");
+#endif
 	if(!leds_ok)
 	{
 		LOG_ERR("boot", "GPIO driver failed: no LEDs");
@@ -164,10 +167,15 @@ int main(void)
 	}
 
 	//8. Independent watchdog (~2 s). Freeze-on-debug is set inside start; the blink task feeds it.
+	//COVERAGE dumps take many seconds of running between File-I/O stops; IWDG would reset mid-dump.
+#if defined(COVERAGE)
+	LOG_INF("boot", "watchdog: skipped (COVERAGE=1; dump needs long File-I/O)");
+#else
 	LOG_INF("boot", "starting IWDG1 (~%d ms)", WATCHDOG_TIMEOUT_MS);
 	log_output_flush();	//so a hang inside start is visible on the UART
 	hal_watchdog_start(WATCHDOG_TIMEOUT_MS);
 	LOG_INF("boot", "watchdog: IWDG1 running (fed by blink)");
+#endif
 
 	//9. Start the tasks. Never returns on the board; on the PC it waits for the threads.
 	LOG_INF("boot", "starting the scheduler, a message every %d ms", TIMER_PERIOD_MS);

@@ -15,7 +15,7 @@
 </header>
 
 <main>
-<aside>
+<aside id="aside">
 	<section>
 		<h2>Target</h2>
 		<select id="target"></select>
@@ -36,9 +36,10 @@
 		<h2>Board</h2>
 		<div class="buttons">
 			<button data-action="openocd">OpenOCD</button>
+			<button data-action="kill-openocd" class="secondary" title="./build.sh kill-openocd">Kill OpenOCD</button>
 			<button data-action="load">Load</button>
 		</div>
-		<p class="hint">Load needs OpenOCD running. With LOG_OUT=uart it stops OpenOCD when done; with semi or swo it leaves it running.</p>
+		<p class="hint">Load needs OpenOCD running. With LOG_OUT=uart it stops OpenOCD when done; with semi or swo it leaves it running. Kill OpenOCD stops every openocd process before a fresh start.</p>
 	</section>
 
 	<section>
@@ -90,6 +91,21 @@
 	</section>
 
 	<section>
+		<h2>Coverage</h2>
+		<p class="hint" id="coverage-status">Checking reports…</p>
+		<div class="buttons">
+			<button id="coverage-pc" title="./build.sh coverage pc">Run PC</button>
+			<button id="coverage-dump" class="board" title="./build.sh coverage dump &lt;target&gt; (GDB call; OpenOCD writes .gcda)">Dump board</button>
+			<button id="coverage-board" title="./build.sh coverage board (after Dump board)">Board report</button>
+			<button id="coverage-view-pc" class="secondary" disabled title="open build/coverage/report/index.html">View PC</button>
+			<button id="coverage-view-board" class="secondary" disabled title="open build/coverage/board/index.html">View board</button>
+			<button id="coverage-refresh" class="secondary" title="read report status again">&#x21bb;</button>
+		</div>
+		<pre id="coverage-summary" class="hint" hidden></pre>
+		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (GDB calls dump; OpenOCD writes <code>.gcda</code> — UART: <code>semihost probe ok</code> then <code>gcov dump done</code>; job tab: <code>finished (N .gcda)</code>), then Board report → View board. Shell <code>coverage</code> only reminds you of the host command. See docs/guides/coverage.md.</p>
+	</section>
+
+	<section>
 		<h2>Other</h2>
 		<div class="buttons">
 			<button data-action="analyzer" class="secondary">Logic analyzer</button>
@@ -97,6 +113,7 @@
 		<p class="hint">Debugging (gdb -tui) needs a terminal: <code id="debug-command"></code></p>
 	</section>
 </aside>
+<div id="aside-resize" title="drag to resize sidebar"></div>
 
 <section id="jobs">
 	<nav id="tabs"></nav>
@@ -138,6 +155,7 @@
 			<button class="secondary" data-command="status">status</button>
 			<button class="secondary" data-command="errors">errors</button>
 			<button class="secondary" data-command="errors clear">errors clear</button>
+			<button class="secondary" data-command="coverage" title="dump gcov .gcda (COVERAGE=1 image; board needs OpenOCD semihosting)">coverage</button>
 			<span class="group">
 				<select id="led-colour" title="LED">
 					<option>yellow</option>

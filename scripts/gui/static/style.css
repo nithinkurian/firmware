@@ -24,9 +24,16 @@ code { font-family: ui-monospace, monospace; font-size: 0.95em; }
 .hint { color: var(--muted); font-size: 0.85em; margin: 0.4em 0 0; }
 
 main { flex: 1; display: flex; min-height: 0; }
-aside { width: 320px; overflow-y: auto; padding: 0.8em; border-right: 1px solid var(--line); background: var(--panel); }
+aside {
+	width: var(--aside-width, 320px); flex: 0 0 auto; overflow-y: auto; padding: 0.8em;
+	border-right: none; background: var(--panel);
+}
 aside section { margin-bottom: 1.2em; }
 aside .disabled { opacity: 0.45; }
+#aside-resize {
+	flex: 0 0 5px; cursor: col-resize; background: var(--line); position: relative; z-index: 2;
+}
+#aside-resize:hover, #aside-resize.dragging { background: var(--accent); }
 
 select, input, textarea, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 select, input, textarea { padding: 0.3em 0.4em; }
@@ -97,6 +104,13 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 .bar em { position: relative; font-style: normal; padding-left: 0.4em; font-size: 12px; }
 .bar.none { border-style: dashed; color: var(--muted); }
 
+#coverage-summary {
+	max-height: 8em; overflow: auto; white-space: pre; font-family: ui-monospace, monospace;
+	font-size: 0.75em; margin: 0.4em 0 0; padding: 0.3em 0.4em; background: var(--bg);
+	border: 1px solid var(--line); border-radius: 4px;
+}
+#coverage-summary[hidden] { display: none; }
+
 #output {
 	flex: 1; margin: 0; overflow: auto; padding: 0.6em; background: #111318; border: 1px solid var(--line);
 	border-radius: 4px; font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre-wrap;
@@ -108,7 +122,8 @@ button:not(:disabled):hover { filter: brightness(1.15); }
 @media (max-width: 800px) {
 	body { height: auto; }
 	main { flex-direction: column; }
-	aside { width: auto; border-right: none; border-bottom: 1px solid var(--line); }
+	aside { width: auto; flex: 1 1 auto; border-bottom: 1px solid var(--line); }
+	#aside-resize { display: none; }
 	#output { min-height: 60vh; }
 }
 

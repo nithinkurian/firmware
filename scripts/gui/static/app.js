@@ -128,6 +128,7 @@ function openStream(job) {
 			renderTabs();
 		}
 		refreshLogs();	//uart, semi and swo have just closed their log file
+		if (job.refreshCoverage) refreshCoverage();
 	});
 	//The stream restarts from the first line, so a reconnect starts with an empty list
 	source.onerror = () => {
@@ -370,10 +371,15 @@ async function start(action, scope, extra = {}) {
 	if (['uart', 'semi', 'swo'].includes(action)) request.args = $('log-args').value;
 	if (action === 'uart') request.baud = $('opt-BAUD').value;	//the build option, so both ends match
 	if (action === 'test') request.suite = $('test-suite').value;
+	if (action === 'coverage') {
+		request.kind = extra.kind;
+		if (extra.kind === 'dump') request.target = target;
+	}
 	try {
 		const summary = await api('/api/jobs', request);
 		addJob(summary);
 		select(summary.id);
+		if (action === 'coverage') watchCoverageJob(summary.id);
 	} catch (error) {
 		showError(error.message);
 	}
@@ -397,6 +403,52 @@ async function refreshLogs() {
 	if (!logs.length) list.add(new Option('no logs yet (UART, Semihosting and SWO save them)', ''));
 	if (logs.some((l) => l.name === previous)) list.value = previous;
 	$('decode-log').disabled = !logs.length || currentTarget().board === 'pc';
+}
+
+function watchCoverageJob(id) {
+	const job = jobs.get(id);
+	if (job) job.refreshCoverage = true;
+}
+
+async function refreshCoverage() {
+	const statusEl = $('coverage-status');
+	const summaryEl = $('coverage-summary');
+	let status;
+	try {
+		status = await api('/api/coverage');
+	} catch (error) {
+		statusEl.textContent = 'cannot read coverage status: ' + error.message;
+		return;
+	}
+	const when = (kind) => {
+		const info = status[kind];
+		if (!info.ready) return kind + ': no report yet';
+		//Prefer host-formatted local time (PC timezone + %Z); fall back to browser locale
+		const at = info.mtime_local || (info.mtime
+			? new Date(info.mtime * 1000).toLocaleString(undefined, {
+				year: 'numeric', month: '2-digit', day: '2-digit',
+				hour: '2-digit', minute: '2-digit', second: '2-digit',
+				timeZoneName: 'short'})
+			: '');
+		return kind + ': ready' + (at ? ' (' + at + ')' : '');
+	};
+	statusEl.textContent = when('pc') + ' · ' + when('board') +
+		(status.gcda_count ? ` · ${status.gcda_count} board .gcda` : '');
+	$('coverage-view-pc').disabled = !status.pc.ready;
+	$('coverage-view-board').disabled = !status.board.ready;
+	const text = [status.pc.summary, status.board.summary].filter(Boolean).join('\n---\n');
+	summaryEl.textContent = text;
+	summaryEl.hidden = !text;
+}
+
+function wireCoverage() {
+	$('coverage-pc').onclick = () => start('coverage', null, {kind: 'pc'});
+	$('coverage-dump').onclick = () => start('coverage', null, {kind: 'dump'});
+	$('coverage-board').onclick = () => start('coverage', null, {kind: 'board'});
+	$('coverage-view-pc').onclick = () => window.open('/coverage/pc/index.html', '_blank');
+	$('coverage-view-board').onclick = () => window.open('/coverage/board/index.html', '_blank');
+	$('coverage-refresh').onclick = refreshCoverage;
+	refreshCoverage();
 }
 
 function wireDecode() {
@@ -601,6 +653,34 @@ function wireToolbar() {
 	});
 }
 
+function wireAsideResize() {
+	const aside = $('aside');
+	const handle = $('aside-resize');
+	if (!aside || !handle) return;
+	const min = 220, max = 640;
+	const apply = (px) => {
+		const width = Math.min(max, Math.max(min, px));
+		document.documentElement.style.setProperty('--aside-width', width + 'px');
+		localStorage.setItem('aside-width', String(width));
+	};
+	const saved = Number(localStorage.getItem('aside-width'));
+	if (saved) apply(saved);
+	handle.addEventListener('pointerdown', (event) => {
+		event.preventDefault();
+		handle.classList.add('dragging');
+		handle.setPointerCapture(event.pointerId);
+		const onMove = (e) => apply(e.clientX);
+		const onUp = () => {
+			handle.classList.remove('dragging');
+			handle.releasePointerCapture(event.pointerId);
+			handle.removeEventListener('pointermove', onMove);
+			handle.removeEventListener('pointerup', onUp);
+		};
+		handle.addEventListener('pointermove', onMove);
+		handle.addEventListener('pointerup', onUp);
+	});
+}
+
 async function init() {
 	try {
 		config = await api('/api/config');
@@ -610,8 +690,10 @@ async function init() {
 	}
 	buildControls();
 	wireToolbar();
+	wireAsideResize();
 	wireTaskPanel();
 	wireDecode();
+	wireCoverage();
 	refreshLogs();
 	//Jobs started before a page reload keep running on the server; show them again
 	const existing = await api('/api/jobs');

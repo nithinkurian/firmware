@@ -134,6 +134,7 @@ class GuiServerTest(unittest.TestCase):
 		self.assertIn('fault_div0', config['options']['DEMO']['values'])
 		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo'])
 		self.assertIn('swo', config['actions'])
+		self.assertIn('kill-openocd', config['actions'])
 		self.assertNotIn('loadsemi', config['actions'])
 		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
 		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())
@@ -141,6 +142,9 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual(config['options']['BAUD']['values'][-1], '4000000')
 		self.assertEqual(config['options']['BAUD']['untested'], ['3000000', '4000000'])
 		self.assertEqual(config['options']['BAUD']['default'], '115200')
+		self.assertEqual(config['options']['COVERAGE']['values'], ['0', '1'])
+		self.assertEqual(config['options']['COVERAGE']['default'], '0')
+		self.assertIn('coverage', config['actions'])
 
 	def test_uart_listens_at_build_baud(self):
 		for baud, args, expect in (('921600', '--port - --no-log', 'uart h7-rtos --baud 921600 --port - --no-log'),
@@ -176,11 +180,58 @@ class GuiServerTest(unittest.TestCase):
 				{'action': 'decode', 'target': 'h7-rtos', 'text': 'no dump here'},
 				{'action': 'test', 'suite': 'rm -rf'},
 				{'action': 'test', 'suite': 'nonexistent'},
+				{'action': 'coverage'},
+				{'action': 'coverage', 'kind': 'host'},
+				{'action': 'coverage', 'kind': 'dump', 'target': 'pc'},
 				{'action': 'uart', 'target': 'h7-rtos', 'baud': '12345'},
 				{'action': 'build', 'options': {'BAUD': '8000000'}}):
 			status, reply = self.request('/api/jobs', body)
 			self.assertEqual(status, 400, body)
 			self.assertIn('error', reply)
+
+	def test_coverage_status_and_report_job(self):
+		status, info = self.request('/api/coverage')
+		self.assertEqual(status, 200)
+		self.assertIn('pc', info)
+		self.assertIn('board', info)
+		self.assertIn('gcda_count', info)
+		self.assertIn('ready', info['pc'])
+		#Command line for board report (may succeed if a prior dump left .gcda)
+		status, job = self.request('/api/jobs', {'action': 'coverage', 'kind': 'board'})
+		self.assertEqual(status, 201, job)
+		self.assertTrue(job['command'].endswith('build.sh coverage board'), job['command'])
+		self.assertEqual(job['title'], 'coverage board')
+		_, end = self.stream(job['id'], timeout=60)
+		self.assertIn(end['state'], ('ok', 'failed'), end)
+		#Serve / coverage status when a report exists (stub HTML under the board dir)
+		board = REPO_ROOT / 'build' / 'coverage' / 'board'
+		board.mkdir(parents=True, exist_ok=True)
+		index, summary = board / 'index.html', board / 'summary.txt'
+		prev_index = index.read_bytes() if index.is_file() else None
+		prev_summary = summary.read_text() if summary.is_file() else None
+		index.write_text('<html><body>board coverage</body></html>')
+		summary.write_text('lines: 0%\n')
+		try:
+			status, info = self.request('/api/coverage')
+			self.assertEqual(status, 200)
+			self.assertTrue(info['board']['ready'])
+			self.assertEqual(info['board']['html'], '/coverage/board/index.html')
+			self.assertIsNotNone(info['board']['mtime_local'])
+			self.assertRegex(info['board']['mtime_local'], r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}')
+			with urllib.request.urlopen(self.base + '/coverage/board/index.html', timeout=5) as response:
+				self.assertEqual(response.status, 200)
+				self.assertIn(b'board coverage', response.read())
+			status, missing = self.request('/coverage/board/nope.html')
+			self.assertEqual(status, 404, missing)
+		finally:
+			if prev_index is None:
+				index.unlink(missing_ok=True)
+			else:
+				index.write_bytes(prev_index)
+			if prev_summary is None:
+				summary.unlink(missing_ok=True)
+			else:
+				summary.write_text(prev_summary)
 
 	def test_run_one_test_suite(self):
 		status, job = self.request('/api/jobs', {'action': 'test', 'suite': 'driver'})

@@ -7,10 +7,16 @@ import os
 from Environments import *
 from KernelSources import kernel_objects
 
-source = []
-source.append('task_scheduler.c')
+paths = ['#src/os/include','#src/os/rtos/include','#src/bsp/include','#src/services/include',
+	'#src/os/kernel/include']
 
 env = get_stm32_env()
-env.Append(CPPPATH=['#src/os/include','#src/os/rtos/include','#src/bsp/include','#src/services/include'])
-source_obj = env.Object(source) + kernel_objects(env)
-env.Library('os',source_obj)
+append_coverage_flags(env)
+env.Append(CPPPATH=paths)
+
+#PendSV / FPU context switch uses IT blocks; -fprofile-arcs breaks the assembler there
+env_plain = get_stm32_env()
+env_plain.Append(CPPPATH=paths)
+
+source_obj = env_plain.Object(['task_scheduler.c']) + kernel_objects(env)
+env.Library('os', source_obj)

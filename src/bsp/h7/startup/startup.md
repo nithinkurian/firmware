@@ -24,7 +24,7 @@ Only `FLASH` and `SRAM` (AXI) are used by the sections. The FreeRTOS heap (`heap
 1. `SystemInit()`: enables full access to the FPU (CP10/CP11 in CPACR) and resets the RCC configuration. No PLL is set up, so the core runs on the **64 MHz HSI** (`SystemCoreClock = HSI_CLK`).
 2. Copy `.data` from its flash load address (`_la_data`) to SRAM (`_sdata`..`_edata`).
 3. Zero `.bss` (`_sbss`..`_ebss`).
-4. `__libc_init_array()` runs the newlib/C++ constructors.
+4. `__libc_init_array()` runs the newlib/C++ constructors (and gcov `__gcov_init` when `COVERAGE=1`). The linker script must KEEP `.init_array*` and define `__init_array_start` / `__init_array_end` or those constructors never run.
 5. `main()`.
 
 ## Faults

@@ -16,7 +16,11 @@ API (JSON):
   GET  /api/jobs              all jobs: id, title, command, state, exit code
   POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "baud": "..." (uart),
                                "text": "..." or "log": "<name in build/logs>" (decode),
-                               "suite": "all" or one of config test_suites (test)}
+                               "suite": "all" or one of config test_suites (test),
+                               "kind": "pc", "board", or "dump" (coverage; dump needs board target)}
+  GET  /api/coverage          pc/board report status: ready, summary text, html URL, .gcda count (board)
+  GET  /coverage/pc/...       HTML report files under build/coverage/report/
+  GET  /coverage/board/...    HTML report files under build/coverage/board/
   GET  /api/jobs/<id>/stream  output as SSE: "line" events, then one "end" event
   GET  /api/jobs/<id>/tasks   the last task table in the output (the shell's tasks command, the status
                               stack line): {"updated": firmware time, "window": what cpu covers,
@@ -51,6 +55,7 @@ import termios
 import threading
 import time
 import webbrowser
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -59,6 +64,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 STATIC_DIR = Path(__file__).resolve().parent / 'static'
 BUILD_SH = REPO_ROOT / 'build.sh'
 LOG_DIR = REPO_ROOT / 'build' / 'logs'	#where uart and semi save their logs (scripts/uart.py)
+COV_ROOT = REPO_ROOT / 'build' / 'coverage'
+COV_DIRS = {'pc': COV_ROOT / 'report', 'board': COV_ROOT / 'board'}
 MAX_LINES = 20000	#per job; older lines are dropped so a day-long UART session doesn't fill memory
 
 #action: (needs a target, board only, runs until stopped). Each one is a build.sh command.
@@ -66,6 +73,7 @@ ACTIONS = {
 	'build':    (False, False, False),
 	'clean':    (False, False, False),
 	'openocd':  (False, True,  True),
+	'kill-openocd': (False, True, False),	#killall openocd on the host
 	'load':     (True,  True,  False),
 	'run':      (True,  False, True),
 	'uart':     (False, True,  True),
@@ -74,6 +82,7 @@ ACTIONS = {
 	'decode':   (True,  True,  False),
 	'analyzer': (False, False, True),
 	'test':     (False, False, False),
+	'coverage': (False, False, False),	#kind pc|board|dump → ./build.sh coverage <kind> [target]
 }
 TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
 #Actions whose stdin is a pipe the page can type into: uart (uart.py sends it to the board) and
@@ -82,7 +91,8 @@ INPUT_ACTIONS = {'uart', 'run'}
 MAX_INPUT = 4096	#bytes per input request
 #Options that go to scons as KEY=value, and the SConstruct names their allowed values come from
 BUILD_OPTIONS = {'CLOCK': 'clocks', 'LOG': 'log_levels', 'LOG_OUT': 'log_outputs', 'BAUD': 'baud_rates',
-	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None, 'UART_DMA': 'uart_dma_values'}
+	'OPT': 'opt_levels', 'DEMO': 'demos', 'COLOUR': None, 'UART_DMA': 'uart_dma_values',
+	'COVERAGE': 'coverage_values'}
 
 
 def literal_assignments(path, names):
@@ -104,7 +114,7 @@ def read_config():
 	"""Targets and option values as SConstruct defines them, so the page never offers a stale choice."""
 	values = literal_assignments(REPO_ROOT / 'SConstruct',
 		{'fw_targets', 'demos', 'log_levels', 'log_outputs', 'clocks', 'baud_rates', 'baud_default',
-		'baud_untested', 'uart_dma_values'})
+		'baud_untested', 'uart_dma_values', 'coverage_values'})
 	values.update(literal_assignments(REPO_ROOT / 'site_scons' / 'Environments.py', {'opt_levels'}))
 	targets = [{'name': name, 'board': board, 'os': os_name} for name, board, os_name in values['fw_targets']]
 	options = {
@@ -117,6 +127,7 @@ def read_config():
 		'DEMO': {'values': list(values['demos']), 'default': 'none'},
 		'COLOUR': {'values': ['1', '0'], 'default': '1'},
 		'UART_DMA': {'values': list(values['uart_dma_values']), 'default': '1'},
+		'COVERAGE': {'values': list(values['coverage_values']), 'default': '0'},
 	}
 	actions = {name: {'target': t, 'board': b, 'long': l} for name, (t, b, l) in ACTIONS.items()}
 	return {'targets': targets, 'options': options, 'actions': actions, 'test_suites': test_suites()}
@@ -436,6 +447,19 @@ def command_for(request, config):
 			raise BadRequest('unknown test suite: %r (one of %s)' % (suite, config['test_suites']))
 		argv += ['test'] + ([] if suite == 'all' else [suite])
 		title = 'test ' + suite
+	elif action == 'coverage':
+		kind = str(request.get('kind') or '')
+		if kind not in ('pc', 'board', 'dump'):
+			raise BadRequest('coverage needs kind "pc", "board", or "dump"')
+		argv += ['coverage', kind]
+		title = 'coverage ' + kind
+		if kind == 'dump':
+			if not target:
+				raise BadRequest('coverage dump needs a board target')
+			if targets[target]['board'] == 'pc':
+				raise BadRequest('coverage dump is for board targets, not ' + target)
+			argv.append(target)
+			title += ' ' + target
 	else:
 		argv.append(action)
 		if target:
@@ -472,6 +496,56 @@ def saved_log(name):
 	if path.parent != LOG_DIR.resolve() or not path.is_file():
 		raise BadRequest('no such log in build/logs: %r' % name)
 	return path
+
+
+def board_gcda():
+	"""On-target .gcda under H7 trees only (not host pc/pthread objects that share build/scons/libs)."""
+	roots = [
+		REPO_ROOT / 'build' / 'scons' / 'libs' / 'app' / 'h7',
+		REPO_ROOT / 'build' / 'scons' / 'libs' / 'services' / 'h7',
+		REPO_ROOT / 'build' / 'scons' / 'libs' / 'bsp' / 'h7',
+		REPO_ROOT / 'build' / 'scons' / 'libs' / 'os' / 'rtos',
+	]
+	found = []
+	for root in roots:
+		if root.is_dir():
+			found.extend(root.rglob('*.gcda'))
+	return found
+
+
+def local_time_text(mtime):
+	"""Host local timezone string for the GUI (PC clock), e.g. 2026-12-12 12:05:01 IST."""
+	return datetime.fromtimestamp(mtime).astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')
+
+
+def coverage_status():
+	"""Whether each gcovr report exists, its summary text, and how many board .gcda files are present."""
+	status = {'gcda_count': len(board_gcda())}
+	for kind, directory in COV_DIRS.items():
+		index = directory / 'index.html'
+		summary = directory / 'summary.txt'
+		mtime = index.stat().st_mtime if index.is_file() else None
+		status[kind] = {
+			'ready': index.is_file(),
+			'html': '/coverage/%s/index.html' % kind if index.is_file() else None,
+			'summary': summary.read_text() if summary.is_file() else None,
+			'mtime': mtime,
+			'mtime_local': local_time_text(mtime) if mtime is not None else None,
+		}
+	return status
+
+
+def coverage_file(kind, rel):
+	"""A file under build/coverage/report or board; only paths inside that directory are accepted."""
+	if kind not in COV_DIRS:
+		return None
+	root = COV_DIRS[kind].resolve()
+	if not root.is_dir():
+		return None
+	path = (root / rel).resolve()
+	if root not in path.parents and path != root:
+		return None
+	return path if path.is_file() else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -515,6 +589,15 @@ class Handler(BaseHTTPRequestHandler):
 			self.send_json([job.summary() for job in self.server.jobs.all()])
 		elif path == '/api/logs':
 			self.send_json(saved_logs())
+		elif path == '/api/coverage':
+			self.send_json(coverage_status())
+		elif len(parts) >= 2 and parts[0] == 'coverage' and parts[1] in COV_DIRS:
+			rel = '/'.join(parts[2:]) or 'index.html'
+			file = coverage_file(parts[1], rel)
+			if file:
+				self.send_file(file)
+			else:
+				self.send_json({'error': 'no such coverage file'}, HTTPStatus.NOT_FOUND)
 		elif len(parts) == 4 and parts[:2] == ['api', 'jobs'] and parts[3] == 'stream':
 			job = self.job_from_path(parts)
 			if job:
@@ -588,20 +671,27 @@ class Handler(BaseHTTPRequestHandler):
 		except (BrokenPipeError, ConnectionResetError):
 			pass	#page closed or reloaded; the job keeps running
 
+	def send_file(self, file):
+		types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+			'.txt': 'text/plain', '.png': 'image/png'}
+		body = file.read_bytes()
+		ctype = types.get(file.suffix, 'application/octet-stream')
+		if ctype.startswith('text/') or ctype.endswith('javascript') or ctype.endswith('xml'):
+			ctype += '; charset=utf-8'
+		self.send_response(HTTPStatus.OK)
+		self.send_header('Content-Type', ctype)
+		self.send_header('Content-Length', str(len(body)))
+		self.send_header('Cache-Control', 'no-cache')
+		self.end_headers()
+		self.wfile.write(body)
+
 	def static(self, path):
 		name = 'index.html' if path in ('', '/') else path.lstrip('/')
 		file = (STATIC_DIR / name).resolve()
 		if STATIC_DIR not in file.parents or not file.is_file():
 			self.send_json({'error': 'not found'}, HTTPStatus.NOT_FOUND)
 			return
-		types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml'}
-		body = file.read_bytes()
-		self.send_response(HTTPStatus.OK)
-		self.send_header('Content-Type', types.get(file.suffix, 'application/octet-stream') + '; charset=utf-8')
-		self.send_header('Content-Length', str(len(body)))
-		self.send_header('Cache-Control', 'no-cache')
-		self.end_headers()
-		self.wfile.write(body)
+		self.send_file(file)
 
 
 def main():

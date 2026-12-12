@@ -53,6 +53,7 @@ With `LOG_OUT=uart` (and on the PC), each typed line is a command: words separat
 | `fault <undef\|invstate\|div0>` | a UsageFault in the console task, the same faults as the `DEMO=fault_*` builds but without a rebuild; the fault dump comes out and the board stops (use `--decode`). On the PC: a warning |
 | `errors [clear]` | receive error counters of the console UART: overrun, framing, noise, parity, dropped (no room in the receive ring); `clear` zeroes them |
 | `status` | the message counters and stack report now, instead of at the next 5 s report |
+| `coverage` | how to dump gcov (`COVERAGE=1`; on the board use `./build.sh coverage dump` / GUI Dump board — see [Coverage](coverage.md)) |
 | `reset` | starts over: on the board a system reset (`SYSRESETREQ`), and the banner says `reset cause: software reset`; on the PC the program executes itself again on the same stdin and stdout, so the GUI tab or pipe carries on, and the banner says `software reset (cpu_reset re-executed the program)` |
 
 Example of a second `tasks` on h7-rtos (numbers vary):

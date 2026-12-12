@@ -12,7 +12,7 @@ GDB is taken from `tools/gcc-arm-none-eabi-10.3-2021.10/bin/` and falls back to 
 There is one image per target, `firmware.elf`. `LOG_OUT` picks where its log output goes when it is built, and the build writes `build_info.txt` (`LOG_OUT=...`, `CLOCK=...`) next to it. `semi` and `swo` read that file and refuse an image built for another output. `loadsemi` and `debugsemi` are gone: build with `LOG_OUT=semi` and use `load`, `debug` or `semi`.
 
 ## Generated GDB scripts
-Built from `src/bsp/h7/gdb/flash_template.gdb` and `src/bsp/h7/gdb/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for a `LOG_OUT=semi` build and is empty otherwise. `##Exit##` (flash template only) becomes `monitor exit` for a `LOG_OUT=uart` build and is empty otherwise.
+Built from `src/bsp/h7/gdb/flash_template.gdb` and `src/bsp/h7/gdb/debug_template.gdb` by `target_h7.py`. `##Semihosting##` becomes `monitor arm semihosting enable` for a `LOG_OUT=semi` or `COVERAGE=1` build. `##Exit##` (flash template only) becomes `monitor exit` for a `LOG_OUT=uart` build without coverage and is empty otherwise. Gcov host files use `coverage_dump.gdb` / `./build.sh coverage dump` (GDB calls the dump; OpenOCD writes the files — keep `semihosting_fileio` off).
 ```
 target remote localhost:3333
 monitor reset init

@@ -14,11 +14,12 @@
 import os
 from Environments import *
 
+#Inline asm / IT blocks break under -fprofile-arcs; keep these uninstrumented when COVERAGE=1
+no_coverage = ['hal_cpu.c', 'hal_processor_faults.c']
+
 source = []
-source.append('hal_cpu.c')
 source.append('hal_board.c')
 source.append('hal_clock.c')
-source.append('hal_processor_faults.c')
 source.append('hal_demo.c')
 source.append('hal_watchdog.c')
 source.append('gpio_pins.c')
@@ -32,8 +33,16 @@ source.append('startup/stm32_startup.c')
 #CLOCK= choice from SConstruct (CLOCK_HSI or CLOCK_PLL400), used by hal_clock.c
 Import('bsp_defines')
 
+common_path = ['#src/services/include','#src/bsp/include','#src/os/include','#src/bsp/h7/include','#src/bsp/h7']
+
 env = get_stm32_env()
+append_coverage_flags(env)
 env.Append(CPPDEFINES=bsp_defines)
-env.Append(CPPPATH=['#src/services/include','#src/bsp/include','#src/os/include','#src/bsp/h7/include','#src/bsp/h7'])
-source_obj = env.Object(source)
-env.Library('bsp',source_obj)
+env.Append(CPPPATH=common_path)
+
+env_plain = get_stm32_env()
+env_plain.Append(CPPDEFINES=bsp_defines)
+env_plain.Append(CPPPATH=common_path)
+
+source_obj = env.Object(source) + env_plain.Object(no_coverage)
+env.Library('bsp', source_obj)

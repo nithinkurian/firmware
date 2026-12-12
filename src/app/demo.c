@@ -20,7 +20,7 @@
 
 #if defined(DEMO_NAME)
 
-#define DEMO_STACK_BYTES	2048	//same as the application tasks: the demo tasks log too
+#define DEMO_STACK_BYTES	3072	//same as the application tasks: the demo tasks log too
 #define DEMO_PRIORITY		1	//below the application tasks
 
 //Warns when the board can't run the chosen demo (a hal_demo_* call returned false).

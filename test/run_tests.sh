@@ -23,7 +23,6 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 SUITES=(lint uart swo consoles kernel driver shell smoke gui coverage)
 CFLAGS=(-Wall -Wextra -Werror)
-COV_CFLAGS=("${CFLAGS[@]}" --coverage -fprofile-abs-path)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -57,42 +56,7 @@ suite_smoke()    { ./build.sh pc && bash test/smoke_pc.sh; }
 suite_gui()      { python3 test/test_gui_server.py; }
 suite_coverage() {
 	#Not part of "all": needs gcovr and a second pc build. Docs: docs/guides/coverage.md
-	if ! command -v gcovr >/dev/null 2>&1; then
-		echo "coverage: install gcovr (e.g. pip install --user gcovr)" >&2
-		return 1
-	fi
-	local cov=build/coverage
-	rm -rf "$cov"
-	mkdir -p "$cov/unit" "$cov/report"
-	#Host unit tests (same sources as kernel/driver/shell suites)
-	gcc "${COV_CFLAGS[@]}" -Isrc/os/kernel/include -Isrc/os/include \
-		test/test_kernel_timeout.c -o "$cov/unit/kernel_timeout" &&
-	"$cov/unit/kernel_timeout" &&
-	gcc "${COV_CFLAGS[@]}" -Isrc/os/kernel/include -Isrc/os/include \
-		test/test_notification.c src/os/kernel/notification.c -o "$cov/unit/notification" &&
-	"$cov/unit/notification" &&
-	gcc "${COV_CFLAGS[@]}" -Isrc/os/rtos/include \
-		test/test_timeout_list.c -o "$cov/unit/timeout_list" &&
-	"$cov/unit/timeout_list" &&
-	gcc "${COV_CFLAGS[@]}" -Isrc/services/include \
-		test/test_driver.c src/services/driver.c -o "$cov/unit/driver" &&
-	"$cov/unit/driver" &&
-	gcc "${COV_CFLAGS[@]}" -Isrc/app/include -Isrc/services/include -Isrc/bsp/include -Isrc/os/include \
-		test/test_shell.c src/app/shell.c -o "$cov/unit/shell" &&
-	"$cov/unit/shell" || return 1
-	#Full PC image under gcov, exercised by the smoke script
-	./build.sh COVERAGE=1 pc || return 1
-	bash test/smoke_pc.sh || return 1
-	#Report only our sources (not FreeRTOS tree, tools, or the test harnesses)
-	gcovr --root . \
-		--filter 'src/' \
-		--exclude 'src/os/free/' \
-		--exclude 'test/' \
-		--txt "$cov/report/summary.txt" \
-		--html-details "$cov/report/index.html" \
-		"$cov/unit" build/scons || return 1
-	echo "coverage: HTML $cov/report/index.html"
-	cat "$cov/report/summary.txt"
+	bash scripts/coverage_report.sh pc
 }
 
 if [[ "${1:-}" == "--list" ]]; then

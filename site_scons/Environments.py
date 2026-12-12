@@ -10,6 +10,23 @@ opt_levels = ['0', 'g', '1', '2', 's']
 def opt_flag():
 	return '-O' + ARGUMENTS.get('OPT', '0')
 
+def coverage_enabled():
+	#COVERAGE=1: gcov on the PC build, and on h7 (not FreeRTOS sources); docs/guides/coverage.md
+	return ARGUMENTS.get('COVERAGE', '0') == '1'
+
+def append_coverage_flags(env):
+	#--coverage = -fprofile-arcs -ftest-coverage; abs paths so gcovr / semihosting find .gcda
+	if coverage_enabled():
+		env.Append(CFLAGS='--coverage')
+		env.Append(CFLAGS='-fprofile-abs-path')
+		env.Append(CPPDEFINES='COVERAGE')
+		# Strip abs(build/scons) components so GCOV_PREFIX yields short /tmp/firmware_gcda/libs/... paths
+		from pathlib import Path
+		build_scons = Path(env.Dir('#/build/scons').abspath)
+		strip = len(build_scons.parts) - 1	# drop filesystem root
+		env.Append(CPPDEFINES=('GCOV_PREFIX_STRIP', str(strip)))
+		env.Append(LINKFLAGS='--coverage')
+
 def get_stm32_env():
 	#compilation_db: every compile is also recorded for compile_commands.json (see SConstruct)
 	env = Environment(ENV={'PATH': os.environ['PATH']}, tools = ['default', 'textfile', 'compilation_db'])
@@ -40,10 +57,6 @@ def get_stm32_env():
 def link_libs_as_group(env):
 	env['_LIBFLAGS'] = '-Wl,--start-group ' + env['_LIBFLAGS'] + ' -Wl,--end-group'
 
-def coverage_enabled():
-	#COVERAGE=1: gcov for the PC build only (./build.sh COVERAGE=1 pc; docs/guides/coverage.md)
-	return ARGUMENTS.get('COVERAGE', '0') == '1'
-
 def get_x86_64_env():
 	env = Environment(tools = ['default', 'compilation_db'])
 	env.VariantDir('build/scons/', '.', duplicate=0)
@@ -51,11 +64,7 @@ def get_x86_64_env():
 	env.Append(CFLAGS=opt_flag())
 	env.Append(CFLAGS='-g3')
 	env.Append(CFLAGS='-ggdb')
-	if coverage_enabled():
-		#--coverage = -fprofile-arcs -ftest-coverage; abs paths so gcovr finds sources from build/
-		env.Append(CFLAGS='--coverage')
-		env.Append(CFLAGS='-fprofile-abs-path')
-		env.Append(LINKFLAGS='--coverage')
+	append_coverage_flags(env)
 
 	env.Append(CPPDEFINES='X86_64')
 	link_libs_as_group(env)

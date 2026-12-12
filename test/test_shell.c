@@ -136,7 +136,7 @@ int main(void)
 
 	//every command line is echoed first
 	run("help");
-	CHECK(line_count == 8);
+	CHECK(line_count == 9);
 	CHECK(strcmp(lines[0], "I > help") == 0);
 	CHECK(strncmp(lines[1], "I help ", 7) == 0);
 
@@ -146,6 +146,8 @@ int main(void)
 	CHECK(logged("W too many words (at most 6)"));
 	run("help me");
 	CHECK(logged("W usage: help"));
+	run("coverage");
+	CHECK(logged("W not a COVERAGE=1 build (see docs/guides/coverage.md)"));
 
 	//led: both words checked
 	run("led red on");

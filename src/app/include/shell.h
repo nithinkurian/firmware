@@ -11,6 +11,7 @@
  *   fault <undef|invstate|div0>   a UsageFault from this task (board only)
  *   errors [clear]                receive error counters of the console UART
  *   status                        the message counters and stack report now
+ *   coverage                      how to dump gcov (board: ./build.sh coverage dump; PC: writes .gcda)
  *   reset                         start over (board: system reset; PC: the program runs again)
  *
  * Answers are log lines tagged "shell", starting with the command echoed back:

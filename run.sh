@@ -51,6 +51,7 @@ Usage: $(basename "$0") <action> [args]
 
 Actions:
   openocd                - run openocd with board/st_nucleo_h743zi.cfg (GDB server on localhost:3333)
+  kill-openocd           - stop every openocd process (killall); useful before a fresh openocd/semi/swo
   load <build_id>        - flash firmware.elf          (needs openocd running)
   debug <build_id>       - flash and debug in gdb -tui (needs openocd running, except pc)
   run <build_id>         - run the host ELF (pc), no board or openocd
@@ -63,6 +64,8 @@ Actions:
                            SWO pin and scripts/swo.py decoding it (log in build/logs/swo_*)
   decode <build_id> [log] - turn a fault dump (pasted, or a log file) into function, file:line and
                            source text, using the ELF that matches the dump's build ID; no board needed
+  coverage-dump <build_id> - halt a COVERAGE=1 image, call firmware_gcov_dump() via GDB
+                           (OpenOCD semihosting writes .gcda on the host)
   analyzer               - run logic analyzer AppImage
 
 Board workflow:
@@ -99,6 +102,29 @@ build_info() {
     [[ -f "$file" ]] || return 0
     sed -n "s/^${key}=//p" "$file"
 }
+
+# Remove H7/board .gcda so the next coverage dump is not merged with a previous run.
+# Mirrors the trees in scripts/coverage_report.sh / scripts/gui/server.py board_gcda().
+clear_board_gcda() {
+    local root="${BUILD_DIR}/libs" n=0
+    local dir
+    for dir in \
+        "${root}/app/h7" "${root}/services/h7" "${root}/bsp/h7" "${root}/os/rtos" \
+        "${BUILD_DIR}/h7-rtos/bsp/h7/startup" "${BUILD_DIR}/h7-free/bsp/h7/startup"
+    do
+        [[ -d "$dir" ]] || continue
+        while IFS= read -r -d '' f; do
+            rm -f "$f"
+            n=$((n + 1))
+        done < <(find "$dir" -name '*.gcda' -print0 2>/dev/null)
+    done
+    echo "coverage-dump: cleared ${n} board .gcda"
+}
+
+# OpenOCD semihosting can write /tmp but often fails under $HOME. Firmware sets
+# GCOV_PREFIX=/tmp/firmware_gcda; scripts/gcov_staging.sh mirrors dirs / copies back.
+GCOV_STAGING="${GCOV_STAGING:-/tmp/firmware_gcda}"
+GCOV_STAGING_SH="${REPO_ROOT}/scripts/gcov_staging.sh"
 
 # The semi and swo consoles only work with an image whose log output is theirs
 require_log_out() {
@@ -307,7 +333,22 @@ action="$1"; shift || true
 case "$action" in
     openocd)
         command_exists openocd || die "openocd not found"
-        openocd -f board/st_nucleo_h743zi.cfg
+        #Semihosting for LOG_OUT=semi / coverage attach; fileio stays off until
+        #./build.sh coverage dump enables it with GDB connected (else SYS_OPEN hangs).
+        openocd -f board/st_nucleo_h743zi.cfg -c init -c "arm semihosting enable"
+        ;;
+    kill-openocd)
+        pids="$(pgrep -x openocd || true)"
+        if [[ -z "$pids" ]]; then
+            echo "kill-openocd: no openocd process"
+        else
+            echo "kill-openocd: stopping pid(s) $pids"
+            killall openocd || die "kill-openocd: killall failed"
+            #Wait until the GDB port is free so the next openocd can bind
+            for _ in {1..50}; do openocd_listening || break; sleep 0.1; done
+            openocd_listening && die "kill-openocd: still listening on :3333"
+            echo "kill-openocd: stopped"
+        fi
         ;;
     load)
         build_id="${1:-}"
@@ -363,6 +404,48 @@ case "$action" in
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "decode requires a build id"
         decode_fault "$build_id" "${2:-}"
+        ;;
+    coverage-dump)
+        build_id="${1:-}"
+        [[ -n "$build_id" ]] || die "coverage-dump requires a build id"
+        [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
+        require_openocd
+        elf="${BUILD_DIR}/${build_id}/firmware.elf"
+        script="${REPO_ROOT}/src/bsp/h7/gdb/coverage_dump.gdb"
+        [[ -f "$elf" ]] || die "no build for '${build_id}' in ${BUILD_DIR}"
+        [[ "$(build_info "$build_id" COVERAGE)" == "1" ]] || \
+            die "${build_id} was not built with COVERAGE=1 (see build_info.txt)"
+        [[ -f "$script" ]] || die "missing $script"
+        #Drop stale board .gcda; stage /tmp dirs (OpenOCD writes there via GCOV_PREFIX)
+        clear_board_gcda
+        [[ -x "${GCOV_STAGING_SH}" ]] || chmod +x "${GCOV_STAGING_SH}"
+        BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" prepare "${BUILD_DIR}"
+        echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (GDB fileio → ${GCOV_STAGING}; ~10s/file over ST-Link)"
+        #GDB fileio over HLA is slow (~tens of files × seconds). Allow up to 15 min; on timeout
+        #resume the core so the board is usable with whatever .gcda were written.
+        set +e
+        timeout --signal=INT --kill-after=15 900 "${ARM_GCC_GDB}" -batch -nx -quiet \
+            --command="$script" "$elf"
+        dump_status=$?
+        set -e
+        echo -e 'arm semihosting_fileio disable\nresume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
+        BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
+        n_gcda=0
+        for dir in \
+            "${BUILD_DIR}/libs/app/h7" "${BUILD_DIR}/libs/services/h7" \
+            "${BUILD_DIR}/libs/bsp/h7" "${BUILD_DIR}/libs/os/rtos" \
+            "${BUILD_DIR}/${build_id}/bsp/h7/startup"
+        do
+            [[ -d "$dir" ]] || continue
+            n_gcda=$((n_gcda + $(find "$dir" -name '*.gcda' 2>/dev/null | wc -l)))
+        done
+        if [[ "$dump_status" -eq 0 ]]; then
+            echo "coverage-dump: finished (${n_gcda} .gcda) — next: ./build.sh coverage board  (or GUI Board report)"
+        elif [[ "$dump_status" -eq 124 ]] || [[ "$dump_status" -eq 137 ]]; then
+            echo "coverage-dump: GDB timed out with ${n_gcda} .gcda written — next: ./build.sh coverage board" >&2
+        else
+            die "coverage-dump: gdb failed (exit $dump_status, ${n_gcda} .gcda)"
+        fi
         ;;
     analyzer)
         app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"

@@ -29,7 +29,7 @@ Options are not remembered: give them on every build. A build without them goes 
 | `CLOCK=` | `pll400` (400 MHz from PLL1, not yet run on hardware), `hsi` (64 MHz, the reset clock) | `pll400` |
 | `LOG_OUT=` | `uart` (USART3, ST-LINK serial port), `semi` (semihosting, through OpenOCD), `swo` (SWO pin, through OpenOCD); see [where output goes](debug.md#where-output-goes) | `uart` |
 | `UART_DMA=` | `1`: the console UART transmits and receives by DMA; `0`: with its FIFO interrupts; see [DMA](../../src/bsp/h7/dma.md). The PC ignores it | `1` |
-| `COVERAGE=` | `1`: gcov on the PC build only; see [Coverage](coverage.md) | `0` |
+| `COVERAGE=` | `1`: gcov on PC and h7 (not FreeRTOS); shell `coverage` dumps `.gcda`; see [Coverage](coverage.md) | `0` |
 
 ## Output
 Everything goes to `build/scons/<target>/`: `firmware.elf`, `.map` and `.list` files, and for board targets the generated `flash.gdb` and `debug.gdb` scripts and `build_info.txt` (the `LOG_OUT` and `CLOCK` the image was built with, read by the `semi` and `swo` consoles). The libraries are in `build/scons/libs/<lib>/<variant>/`. `build/scons/run.sh` repeats the load, debug and run actions and works from any directory, including a CI artifact.
@@ -66,7 +66,7 @@ gcc -Wall -Isrc/os/kernel/include -Isrc/os/include test/test_notification.c src/
 gcc -Wall -Isrc/os/rtos/include test/test_timeout_list.c -o /tmp/t && /tmp/t
 gcc -Wall -Isrc/services/include test/test_driver.c src/services/driver.c -o /tmp/t && /tmp/t
 ```
-`./build.sh test coverage` runs gcov on the unit tests and a `COVERAGE=1` PC smoke build, then gcovr ([Coverage](coverage.md)); it is not part of `test all`.
+`./build.sh coverage pc` (same as `./build.sh test coverage`) runs gcov on the unit tests and a `COVERAGE=1` PC smoke build, then gcovr; `./build.sh coverage board` builds a report from on-target `.gcda` ([Coverage](coverage.md)). Neither is part of `test all`. The GUI Coverage section runs these and serves the HTML.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs them all:
 - Lint: shellcheck, UART tool tests, SWO decoder and console tests, kernel timeout tests, driver lifecycle tests.
