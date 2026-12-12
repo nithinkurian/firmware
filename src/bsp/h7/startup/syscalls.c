@@ -98,13 +98,31 @@
 #define SH_OPEN_AB		9U	/* "ab"  */
 #define SH_FD_BASE		3	/* keep 0/1/2 for stdin/out/err */
 #define SH_FD_MAX		64U
+/* Staging dir for .gcda paths (GCOV_PREFIX); OpenOCD often cannot create under /home. */
+#define GCOV_STAGING_DIR	"/tmp/firmware_gcda"
 
 /* slot i <-> fd (i + SH_FD_BASE); value is the OpenOCD/GDB host handle */
 static int32_t sh_host[SH_FD_MAX];
 static uint8_t sh_used[SH_FD_MAX];
-/* SYS_OPEN path copy in AXI .bss. OpenOCD HLA reads flash and AXI; DTCM (0x2000_0000)
- * failed SYS_OPEN with EIO even when the string was correct. */
+static uint8_t sh_is_mem[SH_FD_MAX];
+/* SYS_OPEN path copy (semihost probe / fallback). */
 static char sh_path_buf[160];
+
+/*
+ * Fast board dump: libgcov writes into an in-RAM bundle (OpenOCD-native SYS_OPEN cannot read
+ * RAM pathnames; GDB fileio can but is ~seconds/file). GDB then `dump binary memory` once.
+ * Format: magic "GCOV", u32 version=1, u32 nfiles, then nfiles × {u16 path_len, path, u32 data_len, data}.
+ */
+#define GCOV_BUNDLE_MAX	49152U
+#define GCOV_CUR_MAX	8192U
+uint8_t gcov_bundle[GCOV_BUNDLE_MAX];
+uint32_t gcov_bundle_len;
+uint32_t gcov_bundle_files;
+static uint8_t gcov_mem_mode;
+static uint8_t gcov_cur_busy;
+static char gcov_cur_path[120];
+static uint8_t gcov_cur_data[GCOV_CUR_MAX];
+static uint32_t gcov_cur_len;
 
 SH_NO_PROFILE
 static int32_t semihost_call(uint32_t operation, void *arguments)
@@ -133,7 +151,7 @@ static int sh_is(int file)
 }
 
 SH_NO_PROFILE
-static int sh_track(int32_t handle)
+static int sh_track(int32_t handle, int is_mem)
 {
 	for(uint32_t i = 0U; i < SH_FD_MAX; i++)
 	{
@@ -141,6 +159,7 @@ static int sh_track(int32_t handle)
 		{
 			sh_used[i] = 1U;
 			sh_host[i] = handle;
+			sh_is_mem[i] = (is_mem != 0) ? 1U : 0U;
 			return (int)i + SH_FD_BASE;
 		}
 	}
@@ -151,7 +170,18 @@ SH_NO_PROFILE
 static int32_t sh_host_handle(int file)
 {
 	int slot = sh_slot(file);
-	return (slot >= 0) ? sh_host[slot] : -1;
+	if((slot < 0) || (sh_is_mem[slot] != 0U))
+	{
+		return -1;
+	}
+	return sh_host[slot];
+}
+
+SH_NO_PROFILE
+static int sh_mem_fd(int file)
+{
+	int slot = sh_slot(file);
+	return ((slot >= 0) && (sh_is_mem[slot] != 0U)) ? 1 : 0;
 }
 
 SH_NO_PROFILE
@@ -161,7 +191,118 @@ static void sh_untrack(int file)
 	if(slot >= 0)
 	{
 		sh_used[slot] = 0U;
+		sh_is_mem[slot] = 0U;
 	}
+}
+
+SH_NO_PROFILE
+static void gcov_store_u16(uint32_t off, uint16_t v)
+{
+	gcov_bundle[off] = (uint8_t)(v & 0xffU);
+	gcov_bundle[off + 1U] = (uint8_t)((v >> 8) & 0xffU);
+}
+
+SH_NO_PROFILE
+static void gcov_store_u32(uint32_t off, uint32_t v)
+{
+	gcov_bundle[off] = (uint8_t)(v & 0xffU);
+	gcov_bundle[off + 1U] = (uint8_t)((v >> 8) & 0xffU);
+	gcov_bundle[off + 2U] = (uint8_t)((v >> 16) & 0xffU);
+	gcov_bundle[off + 3U] = (uint8_t)((v >> 24) & 0xffU);
+}
+
+SH_NO_PROFILE
+void gcov_mem_begin(void)
+{
+	uint32_t i;
+
+	gcov_mem_mode = 1U;
+	gcov_cur_busy = 0U;
+	gcov_cur_len = 0U;
+	gcov_bundle_files = 0U;
+	gcov_bundle_len = 12U;
+	gcov_bundle[0] = (uint8_t)'G';
+	gcov_bundle[1] = (uint8_t)'C';
+	gcov_bundle[2] = (uint8_t)'O';
+	gcov_bundle[3] = (uint8_t)'V';
+	gcov_store_u32(4U, 1U);
+	gcov_store_u32(8U, 0U);
+	for(i = 0U; i < SH_FD_MAX; i++)
+	{
+		sh_used[i] = 0U;
+		sh_is_mem[i] = 0U;
+	}
+}
+
+SH_NO_PROFILE
+void gcov_mem_end(void)
+{
+	gcov_store_u32(8U, gcov_bundle_files);
+	gcov_mem_mode = 0U;
+	gcov_cur_busy = 0U;
+}
+
+SH_NO_PROFILE
+static int gcov_mem_commit(void)
+{
+	uint32_t plen = 0U;
+	uint32_t need;
+	uint32_t off;
+	uint32_t i;
+
+	while((gcov_cur_path[plen] != '\0') && (plen < sizeof(gcov_cur_path)))
+	{
+		plen++;
+	}
+	need = 2U + plen + 4U + gcov_cur_len;
+	if((plen == 0U) || ((gcov_bundle_len + need) > GCOV_BUNDLE_MAX))
+	{
+		return -1;
+	}
+	off = gcov_bundle_len;
+	gcov_store_u16(off, (uint16_t)plen);
+	off += 2U;
+	for(i = 0U; i < plen; i++)
+	{
+		gcov_bundle[off + i] = (uint8_t)gcov_cur_path[i];
+	}
+	off += plen;
+	gcov_store_u32(off, gcov_cur_len);
+	off += 4U;
+	for(i = 0U; i < gcov_cur_len; i++)
+	{
+		gcov_bundle[off + i] = gcov_cur_data[i];
+	}
+	gcov_bundle_len = off + gcov_cur_len;
+	gcov_bundle_files++;
+	return 0;
+}
+
+SH_NO_PROFILE
+static void gcov_mem_set_path(const char *path)
+{
+	/* Prefer path relative to staging dir so relocate can mv into build/scons. */
+	static const char prefix[] = GCOV_STAGING_DIR "/";
+	const char *src = path;
+	uint32_t i = 0U;
+	uint32_t p;
+
+	for(p = 0U; prefix[p] != '\0'; p++)
+	{
+		if(path[p] != prefix[p])
+		{
+			src = path;
+			goto copy;
+		}
+	}
+	src = path + p;
+copy:
+	while((src[i] != '\0') && (i + 1U < sizeof(gcov_cur_path)))
+	{
+		gcov_cur_path[i] = src[i];
+		i++;
+	}
+	gcov_cur_path[i] = '\0';
 }
 
 SH_NO_PROFILE
@@ -181,11 +322,7 @@ static int sh_open_path(const char *path, uint32_t mode)
 	return 0;
 }
 
-/* Staging dir for .gcda: OpenOCD often cannot create under /home (probe -3), but /tmp works.
- * firmware_gcov_dump sets GCOV_PREFIX to this; run.sh mirrors dirs and copies files back. */
-#define GCOV_STAGING_DIR	"/tmp/firmware_gcda"
-
-/* True when OpenOCD can create host files in the gcov staging directory. */
+/* True when OpenOCD can create host files in the gcov staging directory (debug / legacy). */
 SH_NO_PROFILE
 int gcov_semihost_probe(void)
 {
@@ -271,6 +408,12 @@ SH_NO_PROFILE
 __attribute__((weak)) int _read(int file, char *ptr, int len)
 {
 #if defined(COVERAGE)
+	if(sh_mem_fd(file))
+	{
+		(void)ptr;
+		(void)len;
+		return 0;	/* EOF: no merge from a prior .gcda */
+	}
 	int32_t host = sh_host_handle(file);
 	if(host >= 0)
 	{
@@ -294,12 +437,29 @@ __attribute__((weak)) int _read(int file, char *ptr, int len)
 
 //stdout/stderr (printf, write) go to the console UART. The whole buffer is handed over in one
 //call, so the driver can send a log line in one piece. Before log_output_init() the bytes are
-//dropped, but still reported as written. With COVERAGE, libgcov writes to host files via
-//semihosting; host handles are mapped to fds >= 3 so they never collide with stdin/out/err.
+//dropped, but still reported as written. With COVERAGE, libgcov writes go to the RAM bundle
+//during dump (or semihosting for probes); fds >= 3 never collide with stdin/out/err.
 SH_NO_PROFILE
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
 #if defined(COVERAGE)
+	if(sh_mem_fd(file))
+	{
+		uint32_t n = (len < 0) ? 0U : (uint32_t)len;
+		uint32_t i;
+
+		if((gcov_cur_len + n) > GCOV_CUR_MAX)
+		{
+			errno = ENOSPC;
+			return -1;
+		}
+		for(i = 0U; i < n; i++)
+		{
+			gcov_cur_data[gcov_cur_len + i] = (uint8_t)ptr[i];
+		}
+		gcov_cur_len += n;
+		return len;
+	}
 	int32_t host = sh_host_handle(file);
 	if(host >= 0)
 	{
@@ -322,6 +482,18 @@ __attribute__((weak)) int _write(int file, char *ptr, int len)
 SH_NO_PROFILE
 int _close(int file)
 {
+	if(sh_mem_fd(file))
+	{
+		int ok = (gcov_mem_commit() == 0) ? 0 : -1;
+		if(ok != 0)
+		{
+			errno = EIO;
+		}
+		gcov_cur_busy = 0U;
+		gcov_cur_len = 0U;
+		sh_untrack(file);
+		return ok;
+	}
 	int32_t host = sh_host_handle(file);
 	if(host < 0)
 	{
@@ -349,6 +521,12 @@ int _isatty(int file)
 SH_NO_PROFILE
 int _lseek(int file, int ptr, int dir)
 {
+	if(sh_mem_fd(file))
+	{
+		(void)ptr;
+		(void)dir;
+		return 0;
+	}
 	int32_t host = sh_host_handle(file);
 	if(host < 0)
 	{
@@ -367,6 +545,7 @@ int _open(char *path, int flags, ...)
 	uint32_t mode;
 	const int acc = flags & O_ACCMODE;
 	uint32_t len;
+	const int creat = ((flags & (O_CREAT | O_TRUNC)) != 0);
 
 	if(acc == O_RDONLY)
 	{
@@ -380,13 +559,46 @@ int _open(char *path, int flags, ...)
 	{
 		mode = 11U;	/* a+b */
 	}
-	else if((flags & (O_CREAT | O_TRUNC)) != 0)
+	else if(creat)
 	{
 		mode = SH_OPEN_WPLUSB;	/* w+b */
 	}
 	else
 	{
 		mode = SH_OPEN_RPLUSB;	/* r+b */
+	}
+
+	if(gcov_mem_mode != 0U)
+	{
+		/* No prior .gcda to merge: fail r+b so libgcov retries with w+b. */
+		if(!creat && (mode == SH_OPEN_RPLUSB || mode == SH_OPEN_RB))
+		{
+			errno = ENOENT;
+			return -1;
+		}
+		if(gcov_cur_busy != 0U)
+		{
+			errno = EMFILE;
+			return -1;
+		}
+		gcov_mem_set_path(path);
+		if(gcov_cur_path[0] == '\0')
+		{
+			errno = EINVAL;
+			return -1;
+		}
+		gcov_cur_len = 0U;
+		gcov_cur_busy = 1U;
+		{
+			int fd = sh_track(0, 1);
+			if(fd < 0)
+			{
+				gcov_cur_busy = 0U;
+				errno = EMFILE;
+				return -1;
+			}
+			return fd;
+		}
 	}
 
 	for(len = 0U; path[len] != '\0'; len++)
@@ -407,7 +619,7 @@ int _open(char *path, int flags, ...)
 		errno = EIO;
 		return -1;
 	}
-	int fd = sh_track(handle);
+	int fd = sh_track(handle, 0);
 	if(fd < 0)
 	{
 		uint32_t close_args[1] = {(uint32_t)handle};

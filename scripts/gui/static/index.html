@@ -102,7 +102,7 @@
 			<button id="coverage-refresh" class="secondary" title="read report status again">&#x21bb;</button>
 		</div>
 		<pre id="coverage-summary" class="hint" hidden></pre>
-		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (GDB fileio; several minutes over ST-Link — job tab shows <code>finished (N .gcda) in XmYs</code>), then Board report → View board. Enable <strong>PC time</strong> on the job toolbar to stamp lines with host wall-clock. See docs/guides/coverage.md.</p>
+		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (in-RAM bundle + one GDB memory dump — job tab shows <code>finished (N .gcda) in Xs</code>), then Board report → View board. Enable <strong>PC time</strong> on the job toolbar for host wall-clock stamps. See docs/guides/coverage.md.</p>
 	</section>
 
 	<section>

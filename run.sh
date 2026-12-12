@@ -420,12 +420,10 @@ case "$action" in
         clear_board_gcda
         [[ -x "${GCOV_STAGING_SH}" ]] || chmod +x "${GCOV_STAGING_SH}"
         BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" prepare "${BUILD_DIR}"
-        echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (GDB fileio → ${GCOV_STAGING}; ~10s/file over ST-Link)"
-        #GDB fileio over HLA is slow (~tens of files × seconds). Allow up to 15 min; on timeout
-        #resume the core so the board is usable with whatever .gcda were written.
+        echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (in-RAM bundle → GDB dump memory → ${GCOV_STAGING})"
         dump_t0=$(date +%s)
         set +e
-        timeout --signal=INT --kill-after=15 900 "${ARM_GCC_GDB}" -batch -nx -quiet \
+        timeout --signal=INT --kill-after=10 60 "${ARM_GCC_GDB}" -batch -nx -quiet \
             --command="$script" "$elf"
         dump_status=$?
         set -e
@@ -435,7 +433,7 @@ case "$action" in
         else
             dump_took="${dump_secs}s"
         fi
-        echo -e 'arm semihosting_fileio disable\nresume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
+        echo -e 'resume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
         BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
         n_gcda=0
         for dir in \

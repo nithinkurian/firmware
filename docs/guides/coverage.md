@@ -1,6 +1,6 @@
 # Coverage (gcov / gcovr)
 
-Structural coverage: which lines the tests actually run. PC host first; **on-target** counters are dumped via OpenOCD semihosting to `/tmp/firmware_gcda/…`, then moved next to the `.gcno` files (GDB only invokes the dump; not a bare UART `BKPT`).
+Structural coverage: which lines the tests actually run. PC host first; **on-target** counters are packed in RAM on the MCU, pulled once with GDB `dump binary memory` into `/tmp/firmware_gcda/bundle.bin`, unpacked to `.gcda`, then moved next to the `.gcno` files.
 
 Reports and viewing are also in the [Web GUI](gui.md) **Coverage** section.
 
@@ -17,7 +17,7 @@ Report: `build/coverage/report/summary.txt` and `build/coverage/report/index.htm
 ## Board (on-target, h7-rtos)
 Instrument `app`, `services`, `bsp/h7` and the custom RTOS (not FreeRTOS — too large).
 
-OpenOCD with `arm semihosting enable` plus **GDB `semihosting_fileio`** serves `SYS_OPEN` / `WRITE` on the host during dump. OpenOCD-native File-I/O can create files when the pathname lives in flash (the staging probe), but libgcov builds paths in RAM — those need GDB fileio. Do not leave `arm semihosting_fileio` on without GDB (the core waits forever). The dump command attaches GDB, enables fileio, `call firmware_gcov_dump()`, disables fileio, then resumes:
+OpenOCD-native `SYS_OPEN` cannot use the RAM pathnames libgcov builds (flash-only on HLA). GDB fileio works but is minutes over ST-Link. Instead the image buffers `.gcda` in RAM; GDB pulls one bundle. The dump command attaches GDB, `call firmware_gcov_dump()`, `dump binary memory`, then resumes:
 
 ```sh
 ./build.sh COVERAGE=1 LOG_OUT=uart h7-rtos   # GUI: set COVERAGE=1 then Build
@@ -32,8 +32,7 @@ Prefer **h7-rtos**. `h7-free` does not instrument FreeRTOS sources. Files with T
 
 ### Requirements
 - OpenOCD running; image built and loaded with `COVERAGE=1`.
-- `./build.sh coverage dump` / GUI **Dump board** clears board `.gcda`, prepares short paths under `/tmp/firmware_gcda/{libs,h7-rtos}/…`, attaches GDB with fileio, and **`call firmware_gcov_dump()`**. The image sets `GCOV_PREFIX` + `GCOV_PREFIX_STRIP` so writes stay under `/tmp` (not `$HOME`). Host then moves `.gcda` next to the `.gcno` files. Expect several minutes over ST-Link; the host line ends with `finished (N .gcda) in XmYs`. GUI **PC time** stamps job lines with the wall clock. UART: `semihost probe ok` → `fopen w+b probe ok` → `gcov dump done`.
-- Probe codes: `-1` `/tmp` wb, `-2` `/tmp` w+b, `-3` staging root, `-4` nested staging (run `scripts/gcov_staging.sh prepare`).
+- `./build.sh coverage dump` / GUI **Dump board** clears board `.gcda`, prepares dirs under `/tmp/firmware_gcda/…`, attaches GDB, **`call firmware_gcov_dump()`** (in-RAM bundle), then **`dump binary memory`**. Host unpacks `bundle.bin` and moves `.gcda` next to the `.gcno` files. Typically a few seconds; host line ends with `finished (N .gcda) in Xs`. GUI **PC time** stamps job lines with the wall clock. UART: `gcov dump start` → `gcov dump done (N files, B bytes)`.
 - **Board report** before a successful dump fails with `no board .gcda`.
 
 ## What is measured
@@ -49,5 +48,5 @@ GitHub Actions runs the **PC** coverage suite and uploads `build/coverage/report
 
 ## Limits
 - PC percentages are not Nucleo coverage.
-- Do not leave `arm semihosting_fileio` enabled in OpenOCD after GDB detaches — file BKPTs will hang the firmware. The dump script turns it off before resume.
+- Board dump no longer needs `semihosting_fileio` (that path was too slow).
 - Branch coverage (`gcovr --branches`) can be added later.

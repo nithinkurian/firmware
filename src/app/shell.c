@@ -32,7 +32,10 @@ extern char **environ;	/* newlib; set GCOV_PREFIX for dump */
 #if defined(COVERAGE)
 void __gcov_dump(void);
 #if defined(STM32)
-int gcov_semihost_probe(void);
+void gcov_mem_begin(void);
+void gcov_mem_end(void);
+extern uint32_t gcov_bundle_len;
+extern uint32_t gcov_bundle_files;
 
 /* GDB "call firmware_gcov_dump()" runs on the halted task's SP (~3 KiB). __gcov_dump needs much
  * more; overflow into the next TCB was Error writing / Skip, then a garbled stack-overflow name.
@@ -46,7 +49,7 @@ static void gcov_dump_body(void)
 {
 	/* SysTick CSR: stop the scheduler without masking USART/DMA IRQs (logging still works). */
 	volatile uint32_t *const syst_csr = (volatile uint32_t *)0xE000E010u;
-	/* OpenOCD: write under /tmp with short paths (strip abs build/scons prefix). */
+	/* Paths under /tmp/firmware_gcda/… (strip abs build/scons); data stays in RAM for GDB. */
 #ifndef GCOV_PREFIX_STRIP
 #define GCOV_PREFIX_STRIP	6
 #endif
@@ -56,45 +59,20 @@ static void gcov_dump_body(void)
 	static char gcov_strip_env[] = "GCOV_PREFIX_STRIP=" GCOV_STRIP_STR(GCOV_PREFIX_STRIP);
 	static char *gcov_environ[] = { gcov_prefix_env, gcov_strip_env, NULL };
 
-	LOG_INF(TAG, "gcov dump start (OpenOCD → /tmp/firmware_gcda, host copies into build/)");
+	LOG_INF(TAG, "gcov dump start (in-RAM bundle → GDB dump memory)");
 	log_output_flush();
-	{
-		int probe = gcov_semihost_probe();
-		if(probe != 0)
-		{
-			/* -1=/tmp wb, -2=/tmp w+b, -3=staging root, -4=nested (prepare) */
-			LOG_ERR(TAG, "semihost probe failed (%d) — OpenOCD semihosting / staging?", probe);
-			log_output_flush();
-			return;
-		}
-	}
-	LOG_INF(TAG, "semihost probe ok, dumping .gcda…");
-	log_output_flush();
-
-	/* fopen uses RAM paths (newlib); OpenOCD-native SYS_OPEN only likes flash pathnames.
-	 * coverage_dump.gdb enables semihosting_fileio so GDB serves File-I/O while attached. */
-	{
-		FILE *fp = fopen("/tmp/firmware_gcda/_fopen_probe.gcda", "w+b");
-		if(fp == NULL)
-		{
-			LOG_ERR(TAG, "fopen w+b probe failed errno=%d — enable GDB fileio?", errno);
-			log_output_flush();
-			return;
-		}
-		(void)fwrite("ok\n", 1, 3, fp);
-		(void)fclose(fp);
-		LOG_INF(TAG, "fopen w+b probe ok");
-		log_output_flush();
-	}
 
 	environ = gcov_environ;
+	gcov_mem_begin();
 
 	uint32_t csr = *syst_csr;
 	*syst_csr = csr & ~1u;
 	__gcov_dump();
 	*syst_csr = csr;
 
-	LOG_INF(TAG, "gcov dump done");
+	gcov_mem_end();
+	LOG_INF(TAG, "gcov dump done (%" PRIu32 " files, %" PRIu32 " bytes)",
+		gcov_bundle_files, gcov_bundle_len);
 	log_output_flush();
 }
 
