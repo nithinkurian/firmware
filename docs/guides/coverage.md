@@ -48,5 +48,5 @@ GitHub Actions runs the **PC** coverage suite and uploads `build/coverage/report
 
 ## Limits
 - PC percentages are not Nucleo coverage.
-- Board dump no longer needs `semihosting_fileio` (that path was too slow).
+- Board dump uses an in-RAM bundle + GDB memory dump (not `semihosting_fileio`; that was too slow over ST-Link).
 - Branch coverage (`gcovr --branches`) can be added later.

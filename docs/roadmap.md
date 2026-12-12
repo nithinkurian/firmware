@@ -13,7 +13,7 @@ What the project does today, what is next, and ideas for later.
 
 ## Next
 In this order:
-1. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init. **Coverage done:** PC `./build.sh test coverage`, and on-target `COVERAGE=1` h7-rtos with shell `coverage` dumping `.gcda` via semihosting ([Coverage](guides/coverage.md)).
+1. **DO-178C-style practices** (no requirement IDs for now): a written coding standard, cppcheck with the MISRA addon in CI, no allocation after init. **Coverage done:** PC `./build.sh test coverage` / `coverage pc`, and on-target `COVERAGE=1` h7-rtos via host **Dump board** (in-RAM bundle + GDB `dump binary memory` — not UART shell / fileio; see [Coverage](guides/coverage.md)).
 
 ## Idle task sleeps with WFI
 The custom RTOS idle task is a busy `while(1);`. Using `__asm volatile("wfi")` in the loop stops the
@@ -31,8 +31,9 @@ Done: `hal_watchdog_start` / `feed` (`src/bsp/h7/hal_watchdog.c`), ~2 s IWDG1, f
 ## UART receive and a command shell
 Done: interrupt-driven RX into a ring buffer per instance (RX FIFO threshold and receiver timeout),
 `driver_read`, an `on_receive` callback that wakes the `console` task with a task notification, and
-a shell in `app/shell.c` (`help`, `tasks`, `led`, `fault`, `errors`, `status`, `reset`; see
-[Console](guides/console.md#shell-commands)). `scripts/uart.py` and the GUI send typed lines. Ideas:
+a shell in `app/shell.c` (`help`, `tasks`, `led`, `fault`, `errors`, `status`, `reset`; board gcov
+dump is host **Dump board**, not a shell command — see [Console](guides/console.md#shell-commands)).
+`scripts/uart.py` and the GUI send typed lines. Ideas:
 - More commands: `demo fpu` (start the FPU tasks at run time), `log <level>` (change the level
   without a rebuild), `mco2`, `heap` (FreeRTOS free heap).
 - Line editing on the board side (backspace, history) would need echo from the firmware, which the
