@@ -11,79 +11,94 @@ Finished checks and kit notes: [Done](#done).
 
 | # | Action | Status |
 |---|--------|--------|
-| 1 | Flash BeagleBone Black on 16 GB µSD | Pending — can do now |
-| 2 | Flash Raspberry Pi 4B on 32 GB µSD | Pending — can do now |
-| 3 | Join WR845N LAN (PC / BBB / Pi) | Pending — can do now |
-| 4 | Add coding standard doc | Done |
-| 5 | Add cppcheck to CI | Done |
-| 6 | Add MISRA checks to CI | Done |
-| 7 | Enforce no allocation after init | Done |
-| 8 | Buy DS1302 coin cell | Later |
-| 9 | Receive soldering iron | Pending — Friday |
-| 10 | Receive multi-row tray | Pending — Friday |
-| 11 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
-| 12 | Place tray + PC + Nucleo + ST-LINK | Pending — after 10 |
-| 13 | Set up breadboard for LEDs | Pending — after 12 (or prep now) |
-| 14 | Solder morpho headers on CN11/CN12 | Pending — after 9 + 11 |
-| 15 | Wire one LED on bit 0 | Pending — after 14 |
-| 16 | Run `leds 0x1` | Pending — after 15 |
-| 17 | Run `leds sweep` | Pending — after 16 (full bank wired) |
-| 18 | Firmware stage 1: LED PWM | Pending — after 17 |
-| 19 | Firmware stage 1: LED BSRR DMA | Pending — after 18 |
-| 20 | Firmware stage 2: DS1302 | Pending — after 14 |
+| 1 | Bench LAN (WR845N + Pi; Nucleo ETH later) | Partial — Pi Wi‑Fi+ETH OK on `192.168.1.x`; Nucleo wired ETH not yet |
+| 2 | Buy DS1302 coin cell | Later |
+| 3 | Receive soldering iron | Pending — Friday |
+| 4 | Receive multi-row tray | Pending — Friday |
+| 5 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
+| 6 | Place tray + PC + Nucleo + ST-LINK | Pending — after 4 |
+| 7 | Set up breadboard for LEDs | Pending — after 6 (or prep now) |
+| 8 | Solder morpho headers on CN11/CN12 | Pending — after 3 + 5 |
+| 9 | Wire one LED on bit 0 | Pending — after 8 |
+| 10 | Run `leds 0x1` | Pending — after 9 |
+| 11 | Run `leds sweep` | Pending — after 10 (full bank wired) |
+| 12 | Firmware stage 1: LED PWM | Pending — after 11 |
+| 13 | Firmware stage 1: LED BSRR DMA | Pending — after 12 |
+| 14 | Firmware stage 2: DS1302 | Pending — after 8 |
 
-Skip buying more SBCs until 1 or 2 succeeds. Stages 3–16: [Firmware stages](#firmware-stages).
+Pi SSH is up. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
 
-### 1 — BBB on 16 GB
-Write a BeagleBone image to the **16 GB** card; boot BBB from it.
+### 1 — Bench LAN — Partial
+**Topology (Kottarathil modem is far — no cable to it)**
+- **Kottarathil** = main Wi‑Fi / DHCP / internet (`192.168.1.1`).
+- **WR845N** = **extender** near the bench (bridges onto `192.168.1.0/24`). LAN-port **DHCP often fails**; **static IPv4 works**.
 
-### 2 — Pi on 32 GB
-Write a Raspberry Pi OS image to the **32 GB** card; boot Pi 4B from it.
+**How Pi addresses are assigned**
+| Address | Interface | How it got there |
+|---------|-----------|------------------|
+| `192.168.1.4` | `wlan0` | **DHCP** from Kottarathil (may change after re-lease). Identify: `ip -br addr show wlan0` or router client list. SSH: `ssh pi@192.168.1.4` |
+| `192.168.1.60` | `eth0` | **Static** (manual) via WR845N Ethernet — not DHCP. SSH: `ssh pi@192.168.1.60` |
 
-### 3 — WR845N LAN
-Join PC (and BBB/Pi when flashed) to the WR845N Wi‑Fi/LAN; confirm DHCP address (`ip addr` / router client list). Ethernet cables on hand.
+**Raspberry Pi Connect** (browser remote shell/desktop when LAN IP is unknown or SSH drops after Wi‑Fi changes): enable on the Pi (`raspi-config` or `rpi-connect on` after install), sign in at [connect.raspberrypi.com](https://connect.raspberrypi.com). Useful backup to local SSH; needs Pi internet (Kottarathil). Can also show the Pi’s current IP from the Connect UI.
 
-### 8 — DS1302 coin cell
-Buy when ready for stage 2 RTC keep-alive. Not a blocker for 1–17.
+Set / restore Ethernet static on the Pi:
+```sh
+sudo nmcli con add type ethernet ifname eth0 con-name eth0-static \
+  ipv4.method manual ipv4.addresses 192.168.1.60/24 ipv4.gateway 192.168.1.1 \
+  ipv4.dns 192.168.1.1 ipv4.route-metric 700
+sudo nmcli con up eth0-static
+# if connection already exists: sudo nmcli con up eth0-static
+ip -br addr show eth0
+```
+(`metric 700` keeps default route on Wi‑Fi; Ethernet still reachable at `.60`.)
 
-### 9 — Soldering iron
-Replacement arriving **Friday**. Needed before 14.
+PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway `.1` works. `_EXT` SSID may not always appear to the Pi; main **Kottarathil** SSID is enough for Pi Wi‑Fi.
 
-### 10 — Multi-row tray
+**Nucleo (STM32 ETH) later**
+- Plug into WR845N LAN (or small switch with Pi); static **`192.168.1.61/24`**, gateway `192.168.1.1`.
+- Until lwIP: Nucleo ↔ Pi over USB/UART. Firmware stage 14 = ETH / lwIP.
+
+### 2 — DS1302 coin cell
+Buy when ready for stage 2 RTC keep-alive. Not a blocker for 3–11.
+
+### 3 — Soldering iron
+Replacement arriving **Friday**. Needed before 8.
+
+### 4 — Multi-row tray
 Arriving **Friday**. One home for Nucleo, breadboard, Duponts, modules (keep 3.3 V apart from Uno / 5 V).
 
-### 11 — Morpho berg strips
+### 5 — Morpho berg strips
 Male pin headers for **both** CN11 and CN12. Arriving **Saturday**.
 
-### 12 — Place bench core
-On the tray (10): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; BBB/Pi aside.
+### 6 — Place bench core
+On the tray (4): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; Pi aside.
 
-### 13 — Breadboard for LEDs
-One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 14).
+### 7 — Breadboard for LEDs
+One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 8).
 
-### 14 — Solder morpho headers
-Iron (9) + berg strips (11); solder CN11 and CN12.
+### 8 — Solder morpho headers
+Iron (3) + berg strips (5); solder CN11 and CN12.
 
-### 15 — First LED on bit 0
+### 9 — First LED on bit 0
 PE1 / CN11 pin 61 → LED → GND ([pin map](guides/bench_station.md)). No series R (your LEDs).
 
-### 16 — `leds 0x1`
+### 10 — `leds 0x1`
 Shell or GUI: only bit 0 lit.
 
-### 17 — `leds sweep`
+### 11 — `leds sweep`
 Shell or GUI: each of 16 LEDs in turn (wire the rest of the bank first).
 
-### 18 — LED PWM
+### 12 — LED PWM
 After GPIO bank works: timer PWM on the LED pins (or a subset). Pins: [bench_station.md](guides/bench_station.md).
 
-### 19 — LED BSRR DMA
+### 13 — LED BSRR DMA
 After PWM: DMA-driven GPIO BSRR updates for the bank.
 
-### 20 — DS1302
-Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (14). Pins: [bench_station.md](guides/bench_station.md).
+### 14 — DS1302
+Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (8). Pins: [bench_station.md](guides/bench_station.md).
 
 ## Inventory
 | Part | Role | Status |
@@ -101,16 +116,14 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (14). Pins: [be
 | Push buttons | EXTI | Continuity OK |
 | USB-UART | Second link | |
 | Logic analyzer | Capture | Saleae / fx2lafw OK (`./build.sh analyzer`, `sigrok-cli --scan`) |
-| WR845N | LAN | Wi‑Fi SSID visible |
-| BeagleBone Black | 2nd host | **µSD 16 GB** |
-| Pi 4B | 2nd host | **µSD 32 GB** |
-| µSD 16 GB | BBB boot | OK (PC write test) |
-| µSD 32 GB | Pi boot | OK (PC write test) |
+| WR845N | Bench extender | Extends Kottarathil; LAN DHCP flaky, static OK |
+| Pi 4B | 2nd host | SSH OK: Wi‑Fi `.4` (DHCP) + ETH `.60` (static) |
+| µSD (Pi) | Pi boot | Lite 64-bit; Imager 2.0 AppImage (gear user/SSH) |
 | USB reader + SD adapter | PC ↔ cards | |
 
 ## Firmware stages
-1. LEDs — GPIO/`leds` done → PWM (18) → BSRR DMA (19)  
-2. DS1302 (20)  
+1. LEDs — GPIO/`leds` done → PWM (12) → BSRR DMA (13)  
+2. DS1302 (14)  
 3. LSE RTC  
 4. LCD + ADC  
 5. I2C (Uno / IMU)  
@@ -123,7 +136,7 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (14). Pins: [be
 12. USB CDC  
 13. Cache / MPU  
 14. ETH / lwIP  
-15. BBB + Pi on LAN  
+15. Pi on LAN (SSH + Wi‑Fi done; Nucleo ETH via WR845N static later)  
 16. Stretch: HTTP / M5 Wi-Fi  
 
 ## Software ideas
@@ -170,8 +183,13 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART / semi / SWO consoles, fault decoder, web GUI, CI on GitHub Actions.
 - Coverage: PC `./build.sh test coverage` / `coverage pc`; on-target Dump board (in-RAM bundle + GDB memory dump — [Coverage](guides/coverage.md)).
 - Bench GPIO stage 1 firmware: shell / GUI `leds` (hardware after morpho headers).
-- µSD labeled: 16 GB → BBB, 32 GB → Pi; PC FAT32 write OK.
 - Part checks: Uno blink; LCD shield damaged; DS1302 + IMU physically OK (3.3 V); M5StickC USB-C + display OK; buttons continuity OK; Saleae LA OK; WR845N Wi‑Fi SSID up; Nucleo load + UART banner + `led`/`tasks` OK.
 - On hand: breadboard, Duponts, Ethernet cables; LED series resistors not needed.
 - Arriving: iron + multi-row tray Friday; morpho berg strips Saturday.
-- Coding standard + CI static analysis (cppcheck, MISRA subset) + no RTOS heap alloc after `run_scheduler()` (`rtos_end_init_phase`).
+- Coding standard doc + CI static analysis (cppcheck, MISRA subset) + no RTOS heap alloc after `run_scheduler()` (`rtos_end_init_phase`).
+- **Pi 4B flash + SSH (current recipe):**
+  - **Do not** commit `imager_*.AppImage` (Desktop / re-download only). AppImage ≥ 2.0 from [raspberrypi.com/software](https://www.raspberrypi.com/software/) — not apt 1.7: `chmod +x ~/Desktop/imager_*.AppImage && ~/Desktop/imager_2.0.12_amd64.AppImage`.
+  - **Fresh image:** Lite (64-bit) → gear: user/password, **SSH on**, Wi‑Fi = **Kottarathil**. Write → boot.
+  - **IPs:** `wlan0` **DHCP** (example `192.168.1.4` — check with `ip -br addr`); `eth0` via WR845N = **static** `192.168.1.60/24` (`nmcli` eth0-static above). After re-flash: `ssh-keygen -R <ip>`.
+  - **Raspberry Pi Connect:** backup remote access + find IP when SSH/`pi.local` fail ([connect.raspberrypi.com](https://connect.raspberrypi.com); needs internet on the Pi).
+  - Nucleo later: static `192.168.1.61`. Fallback user: `bootfs` `ssh` + `userconf.txt` (`openssl passwd -6`).
