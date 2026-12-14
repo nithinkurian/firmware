@@ -1,180 +1,119 @@
 # Roadmap
 
-Single plan of next actions, then detail for what is still pending.
+Single plan of next actions (ordered by what you can do first), then detail for pending rows.
 Wiring pin map (no plan text): [Bench station](guides/bench_station.md).
+Finished checks and kit notes: [Done](#done).
 
 ## Plan
-**Constraints:** soldering iron not working; no perfboard (use breadboard); no dedicated tray yet; Nucleo CN11/CN12 bare holes until headers are soldered.
+**Order rule:** do-now work first; then Fri/Sat deliveries; then morpho LED bring-up; then later firmware.
+
+**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered.
 
 | # | Action | Status |
 |---|--------|--------|
-| 1 | Label µSD: 16 GB → BBB | Done |
-| 2 | Label µSD: 32 GB → Pi | Done |
-| 3 | Check Arduino Uno (USB blink) | Pending |
-| 4 | Check LCD keypad shield (intact) | Pending |
-| 5 | Check DS1302 module (intact, 3.3 V) | Pending |
-| 6 | Check IMU (intact, 3.3 V) | Pending |
-| 7 | Check M5StickC Plus2 (intact, 3.3 V) | Pending |
-| 8 | Check push buttons (continuity) | Pending |
-| 9 | Check logic analyzer on PC | Pending |
-| 10 | Check WR845N (power + DHCP) | Pending |
-| 11 | Load Nucleo over ST-LINK | Pending |
-| 12 | Confirm Nucleo boot banner on UART | Pending |
-| 13 | Run on-board `led` / `tasks` | Pending |
-| 14 | Fix or replace soldering iron | Pending |
-| 15 | Buy morpho male headers (CN11 + CN12) | Pending |
-| 16 | Buy solderless breadboard | Pending |
-| 17 | Buy Dupont jumper wires | Pending |
-| 18 | Buy LED series resistors ×16 | Pending |
-| 19 | Buy tray / mat for the bench | Pending |
-| 20 | Place tray + PC + Nucleo + ST-LINK | Pending |
-| 21 | Set up breadboard for LEDs | Pending |
-| 22 | Solder morpho headers on CN11/CN12 | Pending |
-| 23 | Wire one LED on bit 0 | Pending |
-| 24 | Run `leds 0x1` | Pending |
-| 25 | Run `leds sweep` | Pending |
-| 26 | Flash BeagleBone Black on 16 GB µSD | Pending |
-| 27 | Flash Raspberry Pi 4B on 32 GB µSD | Pending |
-| 28 | Join WR845N LAN when useful | Pending |
-| 29 | Buy DS1302 coin cell | Later |
-| 30 | Buy Ethernet cables | Later |
-| 31 | Firmware stage 1: LED PWM | Pending (after 25) |
-| 32 | Firmware stage 1: LED BSRR DMA | Pending (after 31) |
-| 33 | Firmware stage 2: DS1302 | Pending |
-| 34 | Add coding standard doc | Pending |
-| 35 | Add cppcheck to CI | Pending |
-| 36 | Add MISRA checks to CI | Pending |
-| 37 | Enforce no allocation after init | Pending |
+| 1 | Flash BeagleBone Black on 16 GB µSD | Pending — can do now |
+| 2 | Flash Raspberry Pi 4B on 32 GB µSD | Pending — can do now |
+| 3 | Join WR845N LAN (PC / BBB / Pi) | Pending — can do now |
+| 4 | Add coding standard doc | Pending — can do now |
+| 5 | Add cppcheck to CI | Pending — can do now |
+| 6 | Add MISRA checks to CI | Pending — can do now |
+| 7 | Enforce no allocation after init | Pending — can do now |
+| 8 | Buy DS1302 coin cell | Later |
+| 9 | Receive soldering iron | Pending — Friday |
+| 10 | Receive multi-row tray | Pending — Friday |
+| 11 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
+| 12 | Place tray + PC + Nucleo + ST-LINK | Pending — after 10 |
+| 13 | Set up breadboard for LEDs | Pending — after 12 (or prep now) |
+| 14 | Solder morpho headers on CN11/CN12 | Pending — after 9 + 11 |
+| 15 | Wire one LED on bit 0 | Pending — after 14 |
+| 16 | Run `leds 0x1` | Pending — after 15 |
+| 17 | Run `leds sweep` | Pending — after 16 (full bank wired) |
+| 18 | Firmware stage 1: LED PWM | Pending — after 17 |
+| 19 | Firmware stage 1: LED BSRR DMA | Pending — after 18 |
+| 20 | Firmware stage 2: DS1302 | Pending — after 14 |
 
-Skip buying more SBCs until 26 or 27 succeeds. Stages 3–16: [Firmware stages](#firmware-stages).
+Skip buying more SBCs until 1 or 2 succeeds. Stages 3–16: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
-How to do each open Plan row. Skip Done rows.
+How to do each open Plan row.
 
-### 3 — Arduino Uno blink
-Power over USB; load a blink sketch; confirm the on-board LED toggles.
-
-### 4 — LCD keypad shield
-Visually intact; connectors not bent; leave unstacked on the Nucleo until stage 4.
-
-### 5 — DS1302
-Module present; mark **3.3 V only**; no power test until morpho wiring (stage 2).
-
-### 6 — IMU
-Module present; mark **3.3 V only**; no bus test until I²C stage.
-
-### 7 — M5StickC Plus2
-Powers on; mark **3.3 V UART** to Nucleo later (stage 9).
-
-### 8 — Push buttons
-Continuity across contacts; keep for EXTI stage.
-
-### 9 — Logic analyzer
-Plug into PC; device shows up (or `sigrok-cli` sees it).
-
-### 10 — WR845N
-Apply power; confirm DHCP assigns an address to a client.
-
-### 11 — Load Nucleo
-`./build.sh` then flash `h7-rtos` or `h7-free` over OpenOCD/ST-LINK (no morpho needed).
-
-### 12 — Boot banner on UART
-`./build.sh uart`; confirm the boot line (clock, `LOG_OUT`, DMA note).
-
-### 13 — On-board `led` / `tasks`
-From the shell: `led` and `tasks` work on LD1–LD3 / task table (still no CN11).
-
-### 14 — Soldering iron
-Repair or replace; needed before 22.
-
-### 15 — Morpho headers
-Male pin headers for **both** CN11 and CN12 (bare holes today).
-
-### 16 — Solderless breadboard
-One full-size (or large half) breadboard for the 16 LED + resistor bank and later sensors.
-
-### 17 — Dupont jumper wires
-Male–female (and a few male–male) Duponts to go Morpho header ↔ breadboard.
-
-### 18 — LED series resistors ×16
-**220–470 Ω**, through-hole, one per LED (~5 mA from a 3.3 V GPIO).
-
-### 19 — Tray / mat for the bench
-You have **no dedicated bench base** yet: boards sit loose on the desk and slide, short, or get knocked when cables move.
-
-**Buy one of:**
-- **ESD soldering mat** (rubber, ~30×40 cm or larger) — cheap; stops sliding; some have pockets or magnetic strips for screws/headers; or
-- **Shallow plastic project tray / sorting tray** with a flat floor — keeps Nucleo, breadboard, Duponts, and spare modules in one movable “station”; or
-- **Anti-slip drawer liner** cut to desk size — minimal option if you already have a clear desk area.
-
-**Not required:** a full lab bench, pegboard, or enclosure. Goal is one defined footprint so step 20 (place PC side + Nucleo + ST-LINK) has a home, and 3.3 V parts are not mixed into a pile with the Uno/5 V shield.
-
-### 20 — Place bench core
-On the tray/mat (19): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; BBB/Pi aside.
-
-### 21 — Breadboard for LEDs
-One rail GND; space for 16 LED + resistor pairs per [pin map](guides/bench_station.md) (wire after 22).
-
-### 22 — Solder morpho headers
-Iron working (14); headers (15); solder CN11 and CN12.
-
-### 23 — First LED on bit 0
-PE1 / CN11 pin 61 → resistor → LED → GND ([pin map](guides/bench_station.md)).
-
-### 24 — `leds 0x1`
-Shell or GUI: only bit 0 lit.
-
-### 25 — `leds sweep`
-Shell or GUI: each of 16 LEDs in turn (wire the rest of the bank first).
-
-### 26 — BBB on 16 GB
+### 1 — BBB on 16 GB
 Write a BeagleBone image to the **16 GB** card; boot BBB from it.
 
-### 27 — Pi on 32 GB
+### 2 — Pi on 32 GB
 Write a Raspberry Pi OS image to the **32 GB** card; boot Pi 4B from it.
 
-### 28 — WR845N LAN
-After 10 (and when useful): put BBB/Pi/PC on the same WR845N network.
+### 3 — WR845N LAN
+Join PC (and BBB/Pi when flashed) to the WR845N Wi‑Fi/LAN; confirm DHCP address (`ip addr` / router client list). Ethernet cables on hand.
 
-### 29–30 — Later buys
-Coin cell for DS1302; Ethernet cables for LAN bring-up. Not blockers for 1–25.
-
-### 31 — LED PWM
-After GPIO bank works: timer PWM on the LED pins (or a subset). Pins: [bench_station.md](guides/bench_station.md).
-
-### 32 — LED BSRR DMA
-After PWM: DMA-driven GPIO BSRR updates for the bank.
-
-### 33 — DS1302
-Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Pins: [bench_station.md](guides/bench_station.md).
-
-### 34 — Coding standard
+### 4 — Coding standard
 Short project coding-standard doc (DO-178C-style practices; no requirement IDs yet).
 
-### 35 — cppcheck in CI
+### 5 — cppcheck in CI
 Run cppcheck in GitHub Actions; fail the job on findings you care about.
 
-### 36 — MISRA in CI
+### 6 — MISRA in CI
 MISRA (or subset) checks in CI alongside or after cppcheck.
 
-### 37 — No allocation after init
+### 7 — No allocation after init
 Policy + review/CI guard: heap alloc only before scheduler start / app init complete.
+
+### 8 — DS1302 coin cell
+Buy when ready for stage 2 RTC keep-alive. Not a blocker for 1–17.
+
+### 9 — Soldering iron
+Replacement arriving **Friday**. Needed before 14.
+
+### 10 — Multi-row tray
+Arriving **Friday**. One home for Nucleo, breadboard, Duponts, modules (keep 3.3 V apart from Uno / 5 V).
+
+### 11 — Morpho berg strips
+Male pin headers for **both** CN11 and CN12. Arriving **Saturday**.
+
+### 12 — Place bench core
+On the tray (10): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; BBB/Pi aside.
+
+### 13 — Breadboard for LEDs
+One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 14).
+
+### 14 — Solder morpho headers
+Iron (9) + berg strips (11); solder CN11 and CN12.
+
+### 15 — First LED on bit 0
+PE1 / CN11 pin 61 → LED → GND ([pin map](guides/bench_station.md)). No series R (your LEDs).
+
+### 16 — `leds 0x1`
+Shell or GUI: only bit 0 lit.
+
+### 17 — `leds sweep`
+Shell or GUI: each of 16 LEDs in turn (wire the rest of the bank first).
+
+### 18 — LED PWM
+After GPIO bank works: timer PWM on the LED pins (or a subset). Pins: [bench_station.md](guides/bench_station.md).
+
+### 19 — LED BSRR DMA
+After PWM: DMA-driven GPIO BSRR updates for the bank.
+
+### 20 — DS1302
+Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (14). Pins: [bench_station.md](guides/bench_station.md).
 
 ## Inventory
 | Part | Role | Status |
 |------|------|--------|
-| Nucleo-H743ZI | Hub | Morpho headers pending |
-| DS1302 | 3-wire RTC | Untested |
-| 16 LEDs + resistors | `leds` | FW done; HW pending |
-| 1602 LCD shield | UI + A0 | Untested |
-| Arduino Uno | Fake I2C/SPI | Check blink |
+| Nucleo-H743ZI | Hub | Load/UART/`led`/`tasks` OK; morpho headers pending |
+| DS1302 | 3-wire RTC | Physically OK; **3.3 V only** |
+| 16 LEDs (no series R needed) | `leds` | FW done; HW pending |
+| Breadboard + Duponts | Wiring | On hand |
+| Ethernet cables | LAN | On hand |
+| 1602 LCD shield | UI + A0 | Damaged (backlight only; contrast pot no effect) |
+| Arduino Uno | Fake I2C/SPI | Blink OK |
 | Level shifter | 3.3 ↔ 5 V | |
-| M5StickC Plus2 | UART / Wi-Fi | 3.3 V |
-| MPU/ITG IMU | I²C | 3.3 V |
-| Push buttons | EXTI | Continuity |
+| M5StickC Plus2 | UART / Wi-Fi | USB-C OK; display on; **3.3 V** UART later |
+| MPU/ITG IMU | I²C | Physically OK; **3.3 V only** |
+| Push buttons | EXTI | Continuity OK |
 | USB-UART | Second link | |
-| Logic analyzer | Capture | |
-| WR845N | LAN | |
+| Logic analyzer | Capture | Saleae / fx2lafw OK (`./build.sh analyzer`, `sigrok-cli --scan`) |
+| WR845N | LAN | Wi‑Fi SSID visible |
 | BeagleBone Black | 2nd host | **µSD 16 GB** |
 | Pi 4B | 2nd host | **µSD 32 GB** |
 | µSD 16 GB | BBB boot | OK (PC write test) |
@@ -182,8 +121,8 @@ Policy + review/CI guard: heap alloc only before scheduler start / app init comp
 | USB reader + SD adapter | PC ↔ cards | |
 
 ## Firmware stages
-1. LEDs — GPIO/`leds` done → PWM (31) → BSRR DMA (32)  
-2. DS1302 (33)  
+1. LEDs — GPIO/`leds` done → PWM (18) → BSRR DMA (19)  
+2. DS1302 (20)  
 3. LSE RTC  
 4. LCD + ADC  
 5. I2C (Uno / IMU)  
@@ -243,4 +182,7 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART / semi / SWO consoles, fault decoder, web GUI, CI on GitHub Actions.
 - Coverage: PC `./build.sh test coverage` / `coverage pc`; on-target Dump board (in-RAM bundle + GDB memory dump — [Coverage](guides/coverage.md)).
 - Bench GPIO stage 1 firmware: shell / GUI `leds` (hardware after morpho headers).
-- µSD PC write test: 16 GB (BBB) and 32 GB (Pi) FAT32 OK; cards labeled.
+- µSD labeled: 16 GB → BBB, 32 GB → Pi; PC FAT32 write OK.
+- Part checks: Uno blink; LCD shield damaged; DS1302 + IMU physically OK (3.3 V); M5StickC USB-C + display OK; buttons continuity OK; Saleae LA OK; WR845N Wi‑Fi SSID up; Nucleo load + UART banner + `led`/`tasks` OK.
+- On hand: breadboard, Duponts, Ethernet cables; LED series resistors not needed.
+- Arriving: iron + multi-row tray Friday; morpho berg strips Saturday.

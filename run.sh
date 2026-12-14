@@ -453,7 +453,7 @@ case "$action" in
         fi
         ;;
     analyzer)
-        app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
+        app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.51-linux-x64.AppImage"
         [[ -x "$app" ]] || die "Logic analyzer not found or not executable: $app"
         "$app"
         ;;
