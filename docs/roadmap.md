@@ -59,7 +59,7 @@ PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway
 
 **Nucleo (STM32 ETH) later**
 - Plug into WR845N LAN (or small switch with Pi); static **`192.168.1.61/24`**, gateway `192.168.1.1`.
-- Until lwIP: Nucleo ↔ Pi over USB/UART. Firmware stage 14 = ETH / lwIP.
+- Until lwIP: Nucleo ↔ Pi over USB/UART. Firmware stage 13 = ETH / lwIP.
 
 ### 2 — DS1302 coin cell
 Buy when ready for stage 2 RTC keep-alive. Not a blocker for 3–11.
@@ -74,7 +74,7 @@ Arriving **Friday**. One home for Nucleo, breadboard, Duponts, modules (keep 3.3
 Male pin headers for **both** CN11 and CN12. Arriving **Saturday**.
 
 ### 6 — Place bench core
-On the tray (4): Nucleo + ST-LINK USB + room for the breadboard; LCD stays off the stack; Pi aside.
+On the tray (4): Nucleo + ST-LINK USB + room for the breadboard; Pi aside.
 
 ### 7 — Breadboard for LEDs
 One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 8).
@@ -108,7 +108,6 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (8). Pins: [ben
 | 16 LEDs (no series R needed) | `leds` | FW done; HW pending |
 | Breadboard + Duponts | Wiring | On hand |
 | Ethernet cables | LAN | On hand |
-| 1602 LCD shield | UI + A0 | Damaged (backlight only; contrast pot no effect) |
 | Arduino Uno | Fake I2C/SPI | Blink OK |
 | Level shifter | 3.3 ↔ 5 V | |
 | M5StickC Plus2 | UART / Wi-Fi | USB-C OK; display on; **3.3 V** UART later |
@@ -125,19 +124,18 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (8). Pins: [ben
 1. LEDs — GPIO/`leds` done → PWM (12) → BSRR DMA (13)  
 2. DS1302 (14)  
 3. LSE RTC  
-4. LCD + ADC  
-5. I2C (Uno / IMU)  
-6. SPI  
-7. EXTI  
-8. DAC  
-9. UART / M5  
-10. IWDG (already in tree; exercise on bench)  
-11. Flash  
-12. USB CDC  
-13. Cache / MPU  
-14. ETH / lwIP  
-15. Pi on LAN (SSH + Wi‑Fi done; Nucleo ETH via WR845N static later)  
-16. Stretch: HTTP / M5 Wi-Fi  
+4. I2C (Uno / IMU)  
+5. SPI  
+6. EXTI  
+7. DAC  
+8. UART / M5  
+9. IWDG (already in tree; exercise on bench)  
+10. Flash  
+11. USB CDC  
+12. Cache / MPU  
+13. ETH / lwIP  
+14. Pi on LAN (SSH + Wi‑Fi done; Nucleo ETH via WR845N static later)  
+15. Stretch: HTTP / M5 Wi-Fi  
 
 ## Software ideas
 Not in the Plan table yet.
@@ -183,7 +181,7 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART / semi / SWO consoles, fault decoder, web GUI, CI on GitHub Actions.
 - Coverage: PC `./build.sh test coverage` / `coverage pc`; on-target Dump board (in-RAM bundle + GDB memory dump — [Coverage](guides/coverage.md)).
 - Bench GPIO stage 1 firmware: shell / GUI `leds` (hardware after morpho headers).
-- Part checks: Uno blink; LCD shield damaged; DS1302 + IMU physically OK (3.3 V); M5StickC USB-C + display OK; buttons continuity OK; Saleae LA OK; WR845N Wi‑Fi SSID up; Nucleo load + UART banner + `led`/`tasks` OK.
+- Part checks: Uno blink; DS1302 + IMU physically OK (3.3 V); M5StickC USB-C + display OK; buttons continuity OK; Saleae LA OK; WR845N Wi‑Fi SSID up; Nucleo load + UART banner + `led`/`tasks` OK.
 - On hand: breadboard, Duponts, Ethernet cables; LED series resistors not needed.
 - Arriving: iron + multi-row tray Friday; morpho berg strips Saturday.
 - Coding standard doc + CI static analysis (cppcheck, MISRA subset) + no RTOS heap alloc after `run_scheduler()` (`rtos_end_init_phase`).
