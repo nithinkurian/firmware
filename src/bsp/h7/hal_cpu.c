@@ -33,7 +33,7 @@ static uint32_t critical_nesting = 0;
 
 //PRIMASK=1 masks every exception with configurable priority (all IRQs, SysTick, PendSV).
 //NMI and HardFault still run.
-void disable_interrupt()
+void disable_interrupt(void)
 {
 	__asm volatile ("cpsid i" : : : "memory");
 	critical_nesting++;
@@ -41,7 +41,7 @@ void disable_interrupt()
 
 //Interrupts are re-enabled only when the outermost critical section ends.
 //A task must not block (delay, wait) inside a critical section: PendSV can't run until it ends.
-void enable_interrupt()
+void enable_interrupt(void)
 {
 	if(critical_nesting > 0)
 	{

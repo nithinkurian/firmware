@@ -14,10 +14,10 @@ Finished checks and kit notes: [Done](#done).
 | 1 | Flash BeagleBone Black on 16 GB µSD | Pending — can do now |
 | 2 | Flash Raspberry Pi 4B on 32 GB µSD | Pending — can do now |
 | 3 | Join WR845N LAN (PC / BBB / Pi) | Pending — can do now |
-| 4 | Add coding standard doc | Pending — can do now |
-| 5 | Add cppcheck to CI | Pending — can do now |
-| 6 | Add MISRA checks to CI | Pending — can do now |
-| 7 | Enforce no allocation after init | Pending — can do now |
+| 4 | Add coding standard doc | Done |
+| 5 | Add cppcheck to CI | Done |
+| 6 | Add MISRA checks to CI | Done |
+| 7 | Enforce no allocation after init | Done |
 | 8 | Buy DS1302 coin cell | Later |
 | 9 | Receive soldering iron | Pending — Friday |
 | 10 | Receive multi-row tray | Pending — Friday |
@@ -45,18 +45,6 @@ Write a Raspberry Pi OS image to the **32 GB** card; boot Pi 4B from it.
 
 ### 3 — WR845N LAN
 Join PC (and BBB/Pi when flashed) to the WR845N Wi‑Fi/LAN; confirm DHCP address (`ip addr` / router client list). Ethernet cables on hand.
-
-### 4 — Coding standard
-Short project coding-standard doc (DO-178C-style practices; no requirement IDs yet).
-
-### 5 — cppcheck in CI
-Run cppcheck in GitHub Actions; fail the job on findings you care about.
-
-### 6 — MISRA in CI
-MISRA (or subset) checks in CI alongside or after cppcheck.
-
-### 7 — No allocation after init
-Policy + review/CI guard: heap alloc only before scheduler start / app init complete.
 
 ### 8 — DS1302 coin cell
 Buy when ready for stage 2 RTC keep-alive. Not a blocker for 1–17.
@@ -186,3 +174,4 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Part checks: Uno blink; LCD shield damaged; DS1302 + IMU physically OK (3.3 V); M5StickC USB-C + display OK; buttons continuity OK; Saleae LA OK; WR845N Wi‑Fi SSID up; Nucleo load + UART banner + `led`/`tasks` OK.
 - On hand: breadboard, Duponts, Ethernet cables; LED series resistors not needed.
 - Arriving: iron + multi-row tray Friday; morpho berg strips Saturday.
+- Coding standard + CI static analysis (cppcheck, MISRA subset) + no RTOS heap alloc after `run_scheduler()` (`rtos_end_init_phase`).

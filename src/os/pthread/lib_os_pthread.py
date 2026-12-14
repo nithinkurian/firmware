@@ -12,5 +12,5 @@ source.append('task_scheduler.c')
 
 env = get_x86_64_env()
 env.Append(CPPPATH=['#src/os/include','#src/os/pthread/include','#src/bsp/include','#src/services/include'])
-source_obj = env.Object(source) + kernel_objects(env)
+source_obj = env.Object(source) + kernel_objects(env) + env.Object('init_phase', '#src/os/init_phase.c')
 env.Library('os',source_obj)

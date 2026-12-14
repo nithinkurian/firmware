@@ -42,6 +42,8 @@ bool hal_demo_fault_invalid_state(void)
 bool hal_demo_fault_divide_by_zero(void)
 {
 	volatile int divisor = 0;
+	// Intentional UsageFault demo (DIV_0_TRP); not a real bug
+	// cppcheck-suppress zerodiv
 	volatile int result = 10 / divisor;
 	(void)result;
 	return true;

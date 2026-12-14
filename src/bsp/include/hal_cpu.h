@@ -14,8 +14,8 @@
 
 //Critical sections. Nest; interrupts come back on when the outermost one ends.
 //No-ops on the PC, where the pthread backend has its own lock.
-void disable_interrupt();
-void enable_interrupt();
+void disable_interrupt(void);
+void enable_interrupt(void);
 //Current nesting depth of disable_interrupt() (0 outside any critical section)
 uint32_t get_interrupt_nesting(void);
 

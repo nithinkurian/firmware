@@ -69,6 +69,6 @@ gcc -Wall -Isrc/services/include test/test_driver.c src/services/driver.c -o /tm
 `./build.sh coverage pc` (same as `./build.sh test coverage`) runs gcov on the unit tests and a `COVERAGE=1` PC smoke build, then gcovr; `./build.sh coverage board` builds a report from on-target `.gcda` ([Coverage](coverage.md)). Neither is part of `test all`. The GUI Coverage section runs these and serves the HTML.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs them all:
-- Lint: shellcheck, UART tool tests, SWO decoder and console tests, kernel timeout tests, driver lifecycle tests.
+- Lint: shellcheck, **static analysis** (cppcheck + MISRA subset + heap policy — [Coding standard](coding_standard.md)), UART tool tests, SWO decoder and console tests, kernel timeout tests, driver lifecycle tests.
 - Build: all targets, the PC smoke test, the GUI server tests, then **coverage** (gcovr report artifact).
 - Option builds: `OPT=2`, `CLOCK=hsi`, `UART_DMA=0`, `DEMO=fpu_tasks`, `LOG_OUT=swo`, `LOG_OUT=semi`, and the PC smoke test again on the `LOG_OUT=semi` build.

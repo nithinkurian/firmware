@@ -238,7 +238,7 @@ static uint64_t previous_now;
 static uint32_t previous_tick;
 static bool measured_before;
 
-static uint64_t previous_run_time(taskhandle_t handle)
+static uint64_t previous_run_time(const taskhandle_t handle)
 {
 	for(int i = 0; i < SHELL_MAX_TASKS; i++)
 	{

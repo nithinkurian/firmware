@@ -25,6 +25,10 @@ typedef struct
 
 queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 {
+	if(!rtos_require_create_allowed("create_queue"))
+	{
+		return NULL;
+	}
 	if(queue_length == 0 || item_size == 0)
 	{
 		LOG_ERR("queue", "create: length and item size must be > 0");

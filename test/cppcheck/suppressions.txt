@@ -1,0 +1,8 @@
+# First-party suppressions; keep this list short and justified.
+missingIncludeSystem
+unusedFunction
+# Register / CMSIS-shaped headers and startup are dense with style noise
+*:src/bsp/h7/include/*
+*:src/bsp/h7/startup/*
+# Coverage / syscalls VFS is host-bridge code with many branches
+*:src/bsp/h7/startup/syscalls.c

@@ -20,6 +20,10 @@ typedef struct
 
 mutex_handle_t create_mutex(void)
 {
+	if(!rtos_require_create_allowed("create_mutex"))
+	{
+		return NULL;
+	}
 	mutex_t *mutex = malloc(sizeof(mutex_t));
 	if(mutex == NULL)
 	{

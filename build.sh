@@ -34,8 +34,8 @@ Commands:
                           (log build/logs/swo_*); stop other openocd first
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
-  test [suite...]       - the tests that need no board (default all): lint uart swo consoles kernel
-                          driver smoke gui; see test/run_tests.sh
+  test [suite...]       - the tests that need no board (default all): lint static uart swo consoles
+                          kernel driver smoke gui; see test/run_tests.sh (static needs cppcheck)
   coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
                           __gcov_dump on a COVERAGE=1 board image (needs OpenOCD; see docs/guides/coverage.md)
   gui [--port N] [--no-browser] - web page (http://127.0.0.1:8765) with buttons for all of the

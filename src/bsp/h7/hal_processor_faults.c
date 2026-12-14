@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <inttypes.h>
 
 //Red LED blink count per fault, repeated after a pause; readable without a terminal or debugger
 #define FAULT_HARD		1
@@ -162,7 +163,7 @@ static void log_stack_trace(const uint32_t *frame, uint32_t exc_return)
 		uint32_t value = *p;
 		if((value & 1U) && is_code_address(value))
 		{
-			used += snprintf(line + used, sizeof(line) - used, " 0x%08lx", value);
+			used += snprintf(line + used, sizeof(line) - used, " 0x%08" PRIx32, value);
 			found++;
 		}
 	}

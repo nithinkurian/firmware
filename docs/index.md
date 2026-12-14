@@ -4,6 +4,7 @@ Complete catalogue of project notes. Root [README.md](../README.md) is only a qu
 
 ## Guides: how to use it
 - [Build](guides/build.md): targets, options, outputs, editor navigation, tests and CI
+- [Coding standard](guides/coding_standard.md): style, no heap after init, cppcheck / MISRA in CI
 - [Coverage](guides/coverage.md): gcov / gcovr on PC and board (`./build.sh coverage pc|dump|board`; also in the GUI)
 - [Debug](guides/debug.md): OpenOCD, GDB scripts, semihosting, SWO, where output goes (`LOG_OUT`)
 - [Console](guides/console.md): log format and levels, LEDs, UART / semihosting / SWO tools, shell, decoding faults

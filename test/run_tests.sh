@@ -4,6 +4,7 @@
 #1 when any failed, 2 for an unknown suite. --list prints the suite names (the GUI reads them).
 #
 #  lint      bash -n and shellcheck of build.sh, run.sh and the test scripts
+#  static    cppcheck + MISRA subset + heap/init-alloc policy (needs cppcheck; docs/guides/coding_standard.md)
 #  uart      scripts/uart.py on a pseudo-terminal
 #  swo       scripts/swo.py decoder
 #  consoles  ./build.sh semi/swo with a fake openocd
@@ -14,14 +15,15 @@
 #  gui       the web GUI's server API (builds and runs the pc target through it)
 #  coverage  gcov on unit tests + COVERAGE=1 pc smoke; gcovr report in build/coverage/ (not in "all")
 #
-#Docs: docs/guides/gui.md "Tests"; docs/guides/coverage.md; .github/workflows/ci.yml runs the same checks.
+#Docs: docs/guides/gui.md "Tests"; docs/guides/coverage.md; docs/guides/coding_standard.md;
+#      .github/workflows/ci.yml runs the same checks.
 
 #The suite_* functions are called by name ("suite_$name"), which shellcheck can't see
 # shellcheck disable=SC2329
 set -u
 
 cd "$(dirname "$0")/.." || exit 2
-SUITES=(lint uart swo consoles kernel driver shell smoke gui coverage)
+SUITES=(lint static uart swo consoles kernel driver shell smoke gui coverage)
 CFLAGS=(-Wall -Wextra -Werror)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -29,8 +31,11 @@ trap 'rm -rf "$TMP"' EXIT
 suite_lint() {
 	bash test/lint_scripts.sh || return 1
 	if command -v shellcheck >/dev/null 2>&1; then
-		shellcheck test/lint_scripts.sh test/smoke_pc.sh test/run_tests.sh
+		shellcheck test/lint_scripts.sh test/smoke_pc.sh test/run_tests.sh test/static_analysis.sh
 	fi
+}
+suite_static() {
+	bash test/static_analysis.sh
 }
 suite_uart()     { python3 test/test_uart_tool.py; }
 suite_swo()      { python3 test/test_swo_tool.py; }

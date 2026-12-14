@@ -18,6 +18,10 @@ typedef struct
 
 semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial_count)
 {
+	if(!rtos_require_create_allowed("create_counting_semaphore"))
+	{
+		return NULL;
+	}
 	if(max_count == 0 || initial_count > max_count)
 	{
 		LOG_ERR("sem", "create: need 0 < max_count and initial_count <= max_count");
@@ -34,7 +38,7 @@ semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial
 	return semaphore;
 }
 
-semaphore_handle_t create_binary_semaphore()
+semaphore_handle_t create_binary_semaphore(void)
 {
 	return create_counting_semaphore(1, 0);
 }

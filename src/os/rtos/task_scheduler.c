@@ -154,13 +154,13 @@ static void idle_task(void* parameters)
 	while(1);
 }
 
-char * get_rtos_name()
+char * get_rtos_name(void)
 {
 	return "CustomRTOS";
 }
 
 //Never returns. Called from main() on MSP (initial stack from the vector table).
-void run_scheduler()
+void run_scheduler(void)
 {
 	init_scheduler_exception_priorities();
 
@@ -178,6 +178,7 @@ void run_scheduler()
 	//Start the tick last: a PendSV before the switch to PSP would save context to PSP = 0
 	switched_in = cpu_cycles();
 	scheduler_running = true;
+	rtos_end_init_phase();
 	init_systick_timer(TICK_HZ);
 
 	//Slot 1 (timer manager) is started by a plain call, not by an exception return,
@@ -206,6 +207,10 @@ static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name,
 //stack_size is in bytes, a multiple of 8. The handle returned is the TCB pointer.
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
 {
+	if(!rtos_require_create_allowed("create_task"))
+	{
+		return NULL;
+	}
 	if(stack_size % 8U != 0 || stack_size < MIN_TASK_STACK)
 	{
 		LOG_ERR("sched", "%s: stack size %u must be a multiple of 8 and >= %u", name, (unsigned)stack_size, MIN_TASK_STACK);
@@ -236,7 +241,7 @@ taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t
 }
 
 //A 32-bit read is atomic on Cortex-M, so no critical section is needed
-uint32_t get_rtos_tick_count()
+uint32_t get_rtos_tick_count(void)
 {
 	return g_tick_count;
 }

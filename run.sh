@@ -419,7 +419,7 @@ case "$action" in
         #Drop stale board .gcda; stage /tmp dirs (OpenOCD writes there via GCOV_PREFIX)
         clear_board_gcda
         [[ -x "${GCOV_STAGING_SH}" ]] || chmod +x "${GCOV_STAGING_SH}"
-        BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" prepare "${BUILD_DIR}"
+        "${GCOV_STAGING_SH}" prepare "${BUILD_DIR}"
         echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (in-RAM bundle → GDB dump memory → ${GCOV_STAGING})"
         dump_t0=$(date +%s)
         set +e
@@ -434,7 +434,7 @@ case "$action" in
             dump_took="${dump_secs}s"
         fi
         echo -e 'resume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
-        BUILD_DIR="${BUILD_DIR}" "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
+        "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
         n_gcda=0
         for dir in \
             "${BUILD_DIR}/libs/app/h7" "${BUILD_DIR}/libs/services/h7" \

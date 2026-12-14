@@ -4,7 +4,8 @@
  * The timer manager waits on the timer table until the earliest expiry, runs that timer's callback
  * outside the critical section (callbacks may use the RTOS API, but must not block for long),
  * re-arms auto-reload timers and waits again. Creating a timer wakes it to recompute the expiry.
- * API: rtos.h. Used by main.c: the 5 s timer that sends to the queue and logs the status lines.
+ * API: rtos.h. Used by main.c (created before run_scheduler): the 5 s timer that sends to the
+ * queue and logs the status lines.
  *
  * Docs: kernel.h (kernel_timeout_t, why times are compared as "elapsed" and not as deadlines);
  *       src/os/rtos/scheduler.md "Timeouts and the tick wrap".
@@ -29,6 +30,10 @@ static software_timer_t timers[MAX_TIMERS];
 
 timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void callback( timerhandle_t timer_handle ))
 {
+	if(!rtos_require_create_allowed("create_and_start_software_timer"))
+	{
+		return NULL;
+	}
 	if(callback == NULL || ms == 0)
 	{
 		LOG_ERR("swtmr", "create: need a callback and a period > 0");

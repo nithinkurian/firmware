@@ -12,11 +12,11 @@
 #include <unistd.h>
 
 //No interrupts on the host: nothing to mask
-void disable_interrupt()
+void disable_interrupt(void)
 {
 }
 
-void enable_interrupt()
+void enable_interrupt(void)
 {
 }
 

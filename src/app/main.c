@@ -165,6 +165,8 @@ int main(void)
 		status_watch_task(console);
 		log_output_on_receive(console_received, console);
 	}
+	//Software timer before run_scheduler (no RTOS heap alloc after init; see coding_standard.md)
+	check_created(create_and_start_software_timer(TIMER_PERIOD_MS, true, timer_callback), "software timer");
 
 	//8. Independent watchdog (~2 s). Freeze-on-debug is set inside start; the blink task feeds it.
 	//COVERAGE dumps take many seconds of running between File-I/O stops; IWDG would reset mid-dump.
@@ -188,11 +190,11 @@ int main(void)
 //full queue is reported instead of waited on.
 static void timer_callback(timerhandle_t timer_handle)
 {
-	char data[] = "Welcome to queue";
+	const char data[] = "Welcome to queue";
 	LOG_DBG("timer", "sending \"%s\" (%u bytes)", data, (unsigned)strlen(data));
 	for(size_t index = 0; index < sizeof(data); index++)	//sizeof includes the '\0'
 	{
-		if(!send_to_queue(data_queue_handle, &data[index], 0))
+		if(!send_to_queue(data_queue_handle, (void *)&data[index], 0))
 		{
 			LOG_ERR("timer", "data queue full at index %u", (unsigned)index);
 			break;
@@ -203,13 +205,10 @@ static void timer_callback(timerhandle_t timer_handle)
 }
 
 //YELLOW LED: a long blink per semaphore given, a short heartbeat flash when none came for a
-//second. Also starts the software timer, so the first message comes TIMER_PERIOD_MS after the
-//tasks start.
+//second. The software timer is created in main() before run_scheduler().
 static void led_blink_task(void* parameters)
 {
 	LOG_DBG("blink", "started");
-	//The timer is started from a task, not main(): its first period then counts from when tasks run
-	check_created(create_and_start_software_timer(TIMER_PERIOD_MS, true, timer_callback), "software timer");
 	while(1)
 	{
 		//Feed before each wait/blink so a ~1 s heartbeat or long blink stays inside the IWDG window

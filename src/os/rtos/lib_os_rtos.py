@@ -18,5 +18,5 @@ env.Append(CPPPATH=paths)
 env_plain = get_stm32_env()
 env_plain.Append(CPPPATH=paths)
 
-source_obj = env_plain.Object(['task_scheduler.c']) + kernel_objects(env)
+source_obj = env_plain.Object(['task_scheduler.c']) + kernel_objects(env) + env.Object('init_phase', '#src/os/init_phase.c')
 env.Library('os', source_obj)

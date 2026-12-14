@@ -1,0 +1,40 @@
+# Project MISRA subset suppressions (tighten later). See docs/guides/coding_standard.md.
+# Logging / stdarg (LOG_* macros and vsnprintf path)
+misra-c2012-17.1
+misra-c2012-8.1
+# Prototypes / types (partially fixed; remainder deferred)
+misra-c2012-8.2
+# String literals / const (macros still trip this)
+misra-c2012-7.4
+# Expression style common in embedded C
+misra-c2012-12.2
+misra-c2012-12.3
+misra-c2012-13.3
+misra-c2012-15.4
+misra-c2012-17.8
+# Designated / aggregate init and macros
+misra-c2012-9.5
+misra-c2012-20.1
+misra-c2012-20.7
+misra-c2012-20.9
+# Previously accepted embedded deviations
+misra-c2012-21.3
+misra-c2012-11.4
+misra-c2012-11.5
+misra-c2012-18.4
+misra-c2012-8.7
+misra-c2012-8.9
+misra-c2012-10.4
+misra-c2012-10.3
+misra-c2012-12.1
+misra-c2012-13.4
+misra-c2012-15.5
+misra-c2012-17.7
+misra-c2012-2.7
+misra-c2012-8.13
+misra-c2012-11.8
+misra-c2012-14.4
+misra-c2012-15.6
+misra-c2012-16.4
+misra-c2012-17.3
+misra-c2012-21.6

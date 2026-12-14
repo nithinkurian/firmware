@@ -35,7 +35,7 @@ static pthread_cond_t kernel_cond;
 //It plays the part of current_task in the custom RTOS. NULL in the main thread.
 static __thread TCB_t *self;
 
-char * get_rtos_name()
+char * get_rtos_name(void)
 {
 	return "pthread";
 }
@@ -74,6 +74,10 @@ static void init_task(TCB_t *tcb, void (*task_handler)(void*), const char *name,
 //stack_size is accepted for API compatibility; threads get the host default (8 MB on Linux)
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
 {
+	if(!rtos_require_create_allowed("create_task"))
+	{
+		return NULL;
+	}
 	if(next_task_index >= MAX_TASKS)
 	{
 		LOG_ERR("sched", "%s: no free task slot, increase MAX_TASKS", name);
@@ -154,10 +158,11 @@ static void *thread_function(void *arg)
 }
 
 //Never returns while tasks run: the main thread waits for them
-void run_scheduler()
+void run_scheduler(void)
 {
 	kernel_lock_init();
 	(void)get_rtos_tick_count();	//tick 0 = now, if no log line has started the clock yet
+	rtos_end_init_phase();
 	init_task(&user_tasks[TIMER_SLOT], timer_manager, "timer", RTOS_PRIORITY_MAX);
 
 	//create_task() only filled in TCBs; the threads start here, so like on the board nothing
@@ -193,7 +198,7 @@ static void set_tick_start(void)
 }
 
 //Milliseconds since the first call, so ticks start at 0 with the first log line (TICK_HZ = 1000)
-uint32_t get_rtos_tick_count()
+uint32_t get_rtos_tick_count(void)
 {
 	static pthread_once_t once = PTHREAD_ONCE_INIT;
 	pthread_once(&once, set_tick_start);

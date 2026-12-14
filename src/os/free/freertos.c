@@ -28,15 +28,16 @@ static TickType_t ms_to_ticks(uint32_t ms)
 	return (ms == RTOS_WAIT_FOREVER) ? portMAX_DELAY : pdMS_TO_TICKS(ms);
 }
 
-char * get_rtos_name()
+char * get_rtos_name(void)
 {
 	return "FreeRTOS";
 }
 
 //Creates the idle and timer daemon tasks, starts SysTick and starts the highest priority task.
 //Only returns if the FreeRTOS heap is too small for the idle or timer task.
-void run_scheduler()
+void run_scheduler(void)
 {
+	rtos_end_init_phase();
 	vTaskStartScheduler();
 }
 
@@ -53,6 +54,10 @@ static struct
 taskhandle_t create_task(void (*task_handler)(void*), const char *name, uint16_t stack_size, uint8_t priority)
 {
 	TaskHandle_t task_handle = NULL;
+	if(!rtos_require_create_allowed("create_task"))
+	{
+		return NULL;
+	}
 	if(priority > RTOS_PRIORITY_MAX)
 	{
 		LOG_WRN("sched", "%s: priority %u above RTOS_PRIORITY_MAX, using %u", name, (unsigned)priority, RTOS_PRIORITY_MAX);
@@ -176,7 +181,7 @@ void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms)
 	vTaskDelayUntil(previous_wake_time, pdMS_TO_TICKS(ms));
 }
 
-uint32_t get_rtos_tick_count()
+uint32_t get_rtos_tick_count(void)
 {
 	return xTaskGetTickCount();
 }
@@ -207,6 +212,10 @@ bool notify_task_wait(uint32_t block_time_ms,uint32_t * notification_value)
 
 queuehandle_t create_queue(const uint32_t queue_length,const uint32_t item_size)
 {
+	if(!rtos_require_create_allowed("create_queue"))
+	{
+		return NULL;
+	}
 	QueueHandle_t q_handle = xQueueCreate(queue_length,item_size);
 	if(q_handle == NULL)
 	{
@@ -229,6 +238,10 @@ bool receive_from_queue(queuehandle_t handle,void * data, uint32_t ms)
 //and the daemon starts the timer when it runs (after run_scheduler(), for timers made in main())
 timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void callback( timerhandle_t timer_handle ))
 {
+	if(!rtos_require_create_allowed("create_and_start_software_timer"))
+	{
+		return NULL;
+	}
 	TimerHandle_t soft_timer = xTimerCreate("", pdMS_TO_TICKS(ms), auto_reload, NULL, (TimerCallbackFunction_t)callback);
 	if(soft_timer == NULL)
 	{
@@ -242,13 +255,21 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
 	return soft_timer;
 }
 
-semaphore_handle_t create_binary_semaphore()
+semaphore_handle_t create_binary_semaphore(void)
 {
+	if(!rtos_require_create_allowed("create_binary_semaphore"))
+	{
+		return NULL;
+	}
 	return xSemaphoreCreateBinary();
 }
 
 semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial_count)
 {
+	if(!rtos_require_create_allowed("create_counting_semaphore"))
+	{
+		return NULL;
+	}
 	return xSemaphoreCreateCounting(max_count, initial_count);
 }
 
@@ -266,6 +287,10 @@ bool give_semaphore(semaphore_handle_t handle)
 //task waits for it, the owner runs at that higher priority
 mutex_handle_t create_mutex(void)
 {
+	if(!rtos_require_create_allowed("create_mutex"))
+	{
+		return NULL;
+	}
 	return xSemaphoreCreateMutex();
 }
 

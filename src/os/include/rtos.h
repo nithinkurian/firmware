@@ -39,7 +39,7 @@ typedef void * mutex_handle_t;
 /* ---- Tasks and scheduler ---- */
 
 //"CustomRTOS", "FreeRTOS" or "pthread", for the boot banner
-char * get_rtos_name();
+char * get_rtos_name(void);
 //Creates a task that runs task_handler(NULL) once the scheduler starts; the function must never
 //return. stack_size in bytes (multiple of 8, at least 256 on the custom RTOS). priority
 //1 .. RTOS_PRIORITY_MAX - 1 (higher values are clamped with a warning). name is kept by
@@ -85,7 +85,15 @@ uint32_t get_task_list(task_info_t *list, uint32_t max);
 uint64_t get_run_time_now(void);
 //Starts the tasks (and the timer manager task). Never returns on the board; on the PC it returns
 //only when every thread has ended, which the demo's tasks never do.
-void run_scheduler();
+//Ends the init phase (rtos_end_init_phase): create_* must not be used afterwards.
+void run_scheduler(void);
+
+//Init-phase gate (docs/guides/coding_standard.md): create_* / heap for RTOS objects only before
+//run_scheduler(). Backends call rtos_end_init_phase() when the scheduler starts.
+void rtos_end_init_phase(void);
+bool rtos_create_allowed(void);
+//false (and logs) when create is attempted after the init phase
+bool rtos_require_create_allowed(const char *what);
 
 /* ---- Time ---- */
 
@@ -97,7 +105,7 @@ void rtos_delay_ms(uint32_t ms);
 void rtos_delay_until_ms(uint32_t *previous_wake_time,uint32_t ms);
 //Ticks (= ms) since the scheduler started (PC: since the first call). Wraps after 49.7 days:
 //compare times as differences (now - start), never as now > deadline.
-uint32_t get_rtos_tick_count();
+uint32_t get_rtos_tick_count(void);
 
 /* ---- Direct-to-task notifications ---- */
 
@@ -132,7 +140,7 @@ timerhandle_t create_and_start_software_timer(uint32_t ms,bool auto_reload,void 
 /* ---- Semaphores ---- */
 
 //Count 0..1, starts at 0 (empty): the first take waits for a give
-semaphore_handle_t create_binary_semaphore();
+semaphore_handle_t create_binary_semaphore(void);
 //Count 0..max_count, starts at initial_count. NULL on bad counts or out of memory.
 semaphore_handle_t create_counting_semaphore(uint32_t max_count,uint32_t initial_count);
 //Decrements the count; waits up to ms while it is 0. false on timeout.

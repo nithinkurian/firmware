@@ -108,8 +108,8 @@ static inline bool kernel_wait(const void *object, const kernel_timeout_t *timeo
 	return true;
 }
 
-//Logs and stops: a bug in the caller (bad handle, out of objects)
-void kernel_fatal(const char *what);
+//Logs and stops: a bug in the caller (bad handle, out of objects). Never returns.
+void kernel_fatal(const char *what) __attribute__((noreturn));
 
 //Software timer manager task, created by each backend's run_scheduler()
 void timer_manager(void *parameters);
