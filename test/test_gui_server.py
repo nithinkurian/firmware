@@ -135,6 +135,8 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo'])
 		self.assertIn('swo', config['actions'])
 		self.assertIn('kill-openocd', config['actions'])
+		self.assertIn('ping-eth', config['actions'])
+		self.assertIn('http-eth', config['actions'])
 		self.assertNotIn('loadsemi', config['actions'])
 		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
 		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())

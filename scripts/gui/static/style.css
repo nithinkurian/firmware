@@ -52,6 +52,9 @@ button { padding: 0.35em 0.8em; cursor: pointer; background: var(--accent); bord
 button.secondary { background: transparent; color: var(--text); border-color: var(--line); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:not(:disabled):hover { filter: brightness(1.15); }
+a.button { display: inline-block; padding: 0.35em 0.8em; text-decoration: none; border: 1px solid var(--line); border-radius: 4px; background: var(--accent); border-color: var(--accent); color: #fff; }
+a.button.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+a.button:hover { filter: brightness(1.15); }
 
 #jobs { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0.5em 0.8em; }
 #tabs { display: flex; flex-wrap: wrap; gap: 0.3em; margin-bottom: 0.5em; }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Local web front end for build.sh: build, clean, flash, run, test and collect logs from a browser.
 
-Every button runs a ./build.sh command (shown above its output), so the command line stays the
-one source of truth and anything the page does can be repeated in a terminal. Commands run in a
+Most buttons run a ./build.sh command (shown above its output), so the command line stays the
+one source of truth and anything the page does can be repeated in a terminal. Nucleo LAN smoke
+(ping / curl to 192.168.1.61) runs those host tools directly. Commands run in a
 pseudo-terminal: tools keep their colours and print line by line, as they would in a terminal.
 Output reaches the page through Server-Sent Events (one-way stream, plain HTTP).
 
@@ -17,7 +18,8 @@ API (JSON):
   POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "baud": "..." (uart),
                                "text": "..." or "log": "<name in build/logs>" (decode),
                                "suite": "all" or one of config test_suites (test),
-                               "kind": "pc", "board", or "dump" (coverage; dump needs board target)}
+                               "kind": "pc", "board", or "dump" (coverage; dump needs board target);
+                               ping-eth / http-eth: host ping/curl to Nucleo 192.168.1.61}
   GET  /api/coverage          pc/board report status: ready, summary text, html URL, .gcda count (board)
   GET  /coverage/pc/...       HTML report files under build/coverage/report/
   GET  /coverage/board/...    HTML report files under build/coverage/board/
@@ -68,7 +70,7 @@ COV_ROOT = REPO_ROOT / 'build' / 'coverage'
 COV_DIRS = {'pc': COV_ROOT / 'report', 'board': COV_ROOT / 'board'}
 MAX_LINES = 20000	#per job; older lines are dropped so a day-long UART session doesn't fill memory
 
-#action: (needs a target, board only, runs until stopped). Each one is a build.sh command.
+#action: (needs a target, board only, runs until stopped). Most are build.sh; ping-eth/http-eth are host tools.
 ACTIONS = {
 	'build':    (False, False, False),
 	'clean':    (False, False, False),
@@ -83,7 +85,10 @@ ACTIONS = {
 	'analyzer': (False, False, True),
 	'test':     (False, False, False),
 	'coverage': (False, False, False),	#kind pc|board|dump → ./build.sh coverage <kind> [target]
+	'ping-eth': (False, False, False),	#host: ping Nucleo static IP
+	'http-eth': (False, False, False),	#host: curl GET http://Nucleo/
 }
+NUCLEO_ETH_IP = '192.168.1.61'
 TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
 #Actions whose stdin is a pipe the page can type into: uart (uart.py sends it to the board) and
 #run (the pc firmware's console reads stdin). The others get /dev/null.
@@ -213,14 +218,21 @@ class TaskTracker:
 		return {'updated': self.updated, 'window': self.window, 'tasks': self.tasks}
 
 
+def display_command(argv):
+	"""How the tab shows the command: ./build.sh … for build.sh jobs, else the full argv."""
+	if argv and Path(argv[0]).resolve() == BUILD_SH.resolve():
+		return ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+	return ' '.join(shlex.quote(a) for a in argv)
+
+
 class Job:
-	"""One build.sh command: its process, its output lines and the readers waiting for more."""
+	"""One command (usually build.sh): its process, its output lines and the readers waiting for more."""
 
 	def __init__(self, job_id, title, argv, cleanup=None, request=None):
 		self.id = job_id
 		self.title = title
 		self.argv = argv
-		self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+		self.command = display_command(argv)
 		self.request = request	#what the page asked for, so rerun can build the command again
 		self.lines = []
 		self.first_line = 0	#number of the first line still kept (after dropping old ones)
@@ -290,7 +302,7 @@ class Job:
 			self.lines = []
 			self.task_tracker.reset()
 			self.argv = argv
-			self.command = ' '.join(shlex.quote(a) for a in ['./build.sh'] + argv[1:])
+			self.command = display_command(argv)
 			self.cleanup = cleanup
 			self.state = 'running'
 			self.exit_code = None
@@ -399,7 +411,8 @@ class BadRequest(Exception):
 
 
 def command_for(request, config):
-	"""build.sh argument list for one request, checked against the known actions and option values."""
+	"""Argument list for one request, checked against the known actions and option values.
+	Usually ./build.sh …; ping-eth / http-eth are host ping/curl to the Nucleo."""
 	action = request.get('action')
 	if action not in ACTIONS:
 		raise BadRequest('unknown action: %r' % action)
@@ -414,6 +427,13 @@ def command_for(request, config):
 		raise BadRequest(action + ' is for board targets, not ' + target)
 	if action == 'run' and targets[target]['board'] != 'pc':
 		raise BadRequest('run is for the pc target; use load or semi for the board')
+
+	if action == 'ping-eth':
+		return (['ping', '-c', '5', '-W', '1', NUCLEO_ETH_IP],
+			'ping ' + NUCLEO_ETH_IP, None)
+	if action == 'http-eth':
+		url = 'http://%s/' % NUCLEO_ETH_IP
+		return (['curl', '-sS', '-v', '--max-time', '5', url], 'curl ' + url, None)
 
 	argv = [str(BUILD_SH)]
 	cleanup = None

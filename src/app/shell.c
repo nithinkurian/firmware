@@ -138,7 +138,7 @@ static const command_t commands[] =
 	{ "fault",    "fault <undef|invstate|div0>",    "UsageFault in this task (board only)",       1, 1, cmd_fault },
 	{ "errors",   "errors [clear]",                 "console UART receive errors",                0, 1, cmd_errors },
 	{ "status",   "status",                         "message counters and stack report now",      0, 0, cmd_status },
-	{ "eth",      "eth",                            "link, IP, MAC, RX/TX frame counts",          0, 0, cmd_eth },
+	{ "eth",      "eth",                            "link, IP, MAC, RX/TX, HTTP hits (:80)",      0, 0, cmd_eth },
 #if defined(COVERAGE) && !defined(STM32)
 	/* Board dump is host-only (GDB fileio); UART "coverage" was just a hint. PC can still dump. */
 	{ "coverage", "coverage",                       "write gcov .gcda on this host",              0, 0, cmd_coverage },
@@ -451,11 +451,12 @@ static void cmd_eth(int argc, char *argv[])
 	uint8_t mac[6];
 	eth_get_ip(ip);
 	eth_get_mac(mac);
-	LOG_INF(TAG, "link %s  %u.%u.%u.%u  %02x:%02x:%02x:%02x:%02x:%02x  rx=%"PRIu32" tx=%"PRIu32,
+	LOG_INF(TAG, "link %s  %u.%u.%u.%u  %02x:%02x:%02x:%02x:%02x:%02x  rx=%"PRIu32" tx=%"PRIu32" http=%"PRIu32,
 		eth_link_is_up() ? "up" : "down",
 		ip[0], ip[1], ip[2], ip[3],
 		mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
-		eth_rx_frames(), eth_tx_frames());
+		eth_rx_frames(), eth_tx_frames(), eth_http_hits());
+	LOG_INF(TAG, "HTTP GET / → http://%u.%u.%u.%u/", ip[0], ip[1], ip[2], ip[3]);
 }
 
 #if defined(COVERAGE) && !defined(STM32)

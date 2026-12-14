@@ -12,7 +12,7 @@
  *   fault <undef|invstate|div0>   a UsageFault from this task (board only)
  *   errors [clear]                receive error counters of the console UART
  *   status                        the message counters and stack report now
- *   eth                           link, static IP, MAC, RX/TX counts (ARP/ICMP ping)
+ *   eth                           link, static IP, MAC, RX/TX, HTTP hits (ping + http://.61/)
  *   coverage                      PC + COVERAGE=1 only: write .gcda (board: host Dump board)
  *   reset                         start over (board: system reset; PC: the program runs again)
  *

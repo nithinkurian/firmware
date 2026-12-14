@@ -42,3 +42,8 @@ uint32_t eth_tx_frames(void)
 {
 	return 0;
 }
+
+uint32_t eth_http_hits(void)
+{
+	return 0;
+}

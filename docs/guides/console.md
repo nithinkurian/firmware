@@ -54,7 +54,7 @@ With `LOG_OUT=uart` (and on the PC), each typed line is a command: words separat
 | `fault <undef\|invstate\|div0>` | a UsageFault in the console task, the same faults as the `DEMO=fault_*` builds but without a rebuild; the fault dump comes out and the board stops (use `--decode`). On the PC: a warning |
 | `errors [clear]` | receive error counters of the console UART: overrun, framing, noise, parity, dropped (no room in the receive ring); `clear` zeroes them |
 | `status` | the message counters and stack report now, instead of at the next 5 s report |
-| `eth` | Ethernet status: link up/down, static IP (`192.168.1.61`), MAC, RX/TX frame counts (ARP/ICMP reply for `ping`) |
+| `eth` | Ethernet status: link, static IP (`192.168.1.61`), MAC, RX/TX counts, HTTP hits; board serves `http://192.168.1.61/` (GET /) and answers `ping` |
 | `coverage` | PC + `COVERAGE=1` only: write `.gcda` on the host. Board dumps are host-only (`./build.sh coverage dump` / GUI **Dump board** — see [Coverage](coverage.md)); there is no UART `coverage` command on STM32 |
 | `reset` | starts over: on the board a system reset (`SYSRESETREQ`), and the banner says `reset cause: software reset`; on the PC the program executes itself again on the same stdin and stdout, so the GUI tab or pipe carries on, and the banner says `software reset (cpu_reset re-executed the program)` |
 

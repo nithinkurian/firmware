@@ -15,7 +15,7 @@ Finished checks and kit notes: [Done](#done).
 | 2 | Nucleo ETH cable + link (WR845N / switch) | Done — RJ45 link LEDs up (green + orange, occasional blink) |
 | 3 | Firmware: ETH / ARP+ICMP (static `192.168.1.61`) | Done — flash & `ping` (plan #4) |
 | 4 | Host ↔ Nucleo IP smoke (`ping`) | Done enough — `ping 192.168.1.61` OK from PC (`.50`); confirm from Pi when SSH handy |
-| 5 | Stretch: HTTP on Nucleo (optional) | Pending — after 4 |
+| 5 | Stretch: HTTP on Nucleo | Done — `http://192.168.1.61/` (GET /) |
 | 6 | Buy DS1302 coin cell | Later |
 | 7 | Receive soldering iron | Pending — Friday |
 | 8 | Receive multi-row tray | Pending — Friday |
@@ -30,7 +30,7 @@ Finished checks and kit notes: [Done](#done).
 | 17 | Firmware: LED BSRR DMA | Pending — after 16 |
 | 18 | Firmware: DS1302 | Pending — after 12 |
 
-Pi SSH is up; ETH is next. Stages: [Firmware stages](#firmware-stages).
+ETH (#1–5) done. Next: Fri/Sat kit → morpho LEDs. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -75,8 +75,9 @@ PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway
 - From Pi (`.60` / `.4`): same when SSH available.
 - Nucleo outbound ping not required yet (no full stack).
 
-### 5 — Stretch: HTTP on Nucleo
-Optional after #4; can wait behind morpho LED work if time is short.
+### 5 — Stretch: HTTP on Nucleo — Done
+- Tiny TCP listener on port 80; `GET /` returns a short plain-text page (not full lwIP).
+- Smoke: `curl http://192.168.1.61/` or open that URL in a browser; shell `eth` shows `http=` hit count.
 
 ### 6 — DS1302 coin cell
 Buy when ready for DS1302 keep-alive. Not a blocker for ETH or #13–15.
@@ -139,22 +140,20 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (12). Pins: [be
 
 ## Firmware stages
 1. LEDs — GPIO/`leds` done (HW morpho later: plan #13–15; PWM/DMA plan #16–17)  
-2. **ETH / ARP+ICMP** (plan #3) — Done; static `192.168.1.61`; on-board RJ45  
-3. **Pi ↔ Nucleo on LAN** (plan #4) — `ping 192.168.1.61` from Pi  
-
-4. Stretch: HTTP on Nucleo (plan #5)  
-5. DS1302 (plan #18)  
-6. LSE RTC  
-7. I2C (Uno / IMU)  
-8. SPI  
-9. EXTI  
-10. DAC  
-11. UART / M5  
-12. IWDG (already in tree; exercise on bench)  
-13. Flash  
-14. USB CDC  
-15. Cache / MPU  
-16. Stretch: M5 Wi-Fi  
+2. **ETH / ARP+ICMP+HTTP** (plan #3–5) — Done; ping + `http://192.168.1.61/`  
+3. **Pi ↔ Nucleo on LAN** (plan #4) — Done enough from PC; confirm from Pi when handy  
+4. DS1302 (plan #18)  
+5. LSE RTC  
+6. I2C (Uno / IMU)  
+7. SPI  
+8. EXTI  
+9. DAC  
+10. UART / M5  
+11. IWDG (already in tree; exercise on bench)  
+12. Flash  
+13. USB CDC  
+14. Cache / MPU  
+15. Stretch: M5 Wi-Fi  
 
 ## Software ideas
 Not in the Plan table yet.
