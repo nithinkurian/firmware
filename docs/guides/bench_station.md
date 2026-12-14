@@ -68,7 +68,7 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 | Stage | Pins from this map |
 |---|---|
 | 1. LEDs | LED bank PE/PG/PF above (`leds` / mask / sweep) |
-| 2. Ethernet / ARP+ICMP+HTTP | on-board RJ45 (plan #2–5); `eth` shell; ping / `http://192.168.1.61/` |
+| 2. Ethernet / ARP+ICMP+HTTP | Done — on-board RJ45; `eth` shell; ping / `http://192.168.1.61/` ([roadmap Done](../roadmap.md#done)) |
 | 3. Pi ↔ Nucleo LAN | same RJ45 + Pi `.60` / `.4` |
 | 5. DS1302 | PD3 / PD4 / PD7 |
 | 6. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
