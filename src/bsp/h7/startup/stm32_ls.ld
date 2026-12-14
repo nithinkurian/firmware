@@ -97,5 +97,13 @@ SECTIONS
 		end = .;
 		__end__ = .;
 	}> SRAM
+
+	/* ETH DMA descriptors and frame buffers (D2 SRAM1/2/3). Owned by drv/hal_eth.c. */
+	.eth_dma (NOLOAD) :
+	{
+		. = ALIGN(32);
+		*(.eth_dma)
+		. = ALIGN(32);
+	}> SRAM123
 }
 

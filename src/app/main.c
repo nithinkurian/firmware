@@ -17,7 +17,7 @@
  *   console_task        ("console", LOG_OUT=uart only)
  *       sleeps until the UART receive interrupt notifies it (CONSOLE_INPUT), then collects what was
  *       typed on the PC (./build.sh uart, the GUI; on the PC build, stdin) into lines and runs each
- *       as a shell command (shell.c: help, tasks, led, fault, errors, status, reset)
+ *       as a shell command (shell.c: help, tasks, led, eth, fault, errors, status, reset)
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
  * semaphore, mutex (inside status.c), delays. LED roles are in led.h; DEMO= builds in demo.c.
@@ -40,6 +40,7 @@
 #include "shell.h"
 #include "demo.h"
 #include "hal_watchdog.h"
+#include "hal_eth.h"
 #include "rtos.h"
 
 #define WATCHDOG_TIMEOUT_MS	2000	//IWDG1; blink must feed within this
@@ -59,10 +60,12 @@
 #define MESSAGE_MAX			80		//queue length, and the longest string rx can collect
 #define CONSOLE_INPUT		0x01	//console's notification bit: the UART received bytes
 #define CONSOLE_IDLE_MS		1000	//console reads anyway after this long without a notification
+#define ETH_POLL_MS		10	//ARP/ICMP RX poll period
 
 //Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
 //on top. The status line shows how much of it each task really uses.
 #define TASK_STACK_BYTES	3072	//console shell + logging; 2048 was ~92% used
+#define ETH_STACK_BYTES		3072	//eth_poll + logging (reply buffer is in .eth_dma)
 //Same priority for the three application tasks: they take turns. The timer task runs above them
 //(RTOS_PRIORITY_MAX), demo tasks below (1).
 #define APP_PRIORITY		2
@@ -79,6 +82,7 @@ static void led_blink_task(void* parameters);
 static void queue_receive_task(void* parameters);
 static void notification_task(void* parameters);
 static void console_task(void* parameters);
+static void eth_task(void* parameters);
 static void console_received(void *console_task_handle);
 static void timer_callback(timerhandle_t timer_handle);
 
@@ -145,6 +149,12 @@ int main(void)
 	//6. DEMO= experiments (nothing in a normal build). Fault demos never return from here.
 	demo_start();
 
+	//6b. Ethernet (RMII + LAN8742): static 192.168.1.61, ARP/ICMP. Fail soft — board still boots.
+	if(!eth_init())
+	{
+		LOG_ERR("boot", "ETH init failed (no ping until fixed)");
+	}
+
 	//7. Create everything the tasks use before any task runs: nothing below runs until run_scheduler()
 	led_blink_task_handle     = check_created(create_task(led_blink_task, "blink", TASK_STACK_BYTES, APP_PRIORITY), "blink task");
 	notification_task_handle  = check_created(create_task(notification_task, "notify", TASK_STACK_BYTES, APP_PRIORITY), "notify task");
@@ -159,6 +169,10 @@ int main(void)
 	status_watch_task(led_blink_task_handle);
 	status_watch_task(notification_task_handle);
 	status_watch_task(queue_receive_task_handle);
+	{
+		taskhandle_t eth = check_created(create_task(eth_task, "eth", ETH_STACK_BYTES, APP_PRIORITY), "eth task");
+		status_watch_task(eth);
+	}
 	if(log_output_can_read())
 	{
 		taskhandle_t console = check_created(create_task(console_task, "console", TASK_STACK_BYTES, APP_PRIORITY), "console task");
@@ -307,6 +321,18 @@ static void notification_task(void* parameters)
 			give_semaphore(blink_semaphore_handle);
 			give_semaphore(blink_semaphore_handle);
 		}
+	}
+}
+
+//ARP/ICMP poll: answers ping on 192.168.1.61 when the RJ45 link is up.
+static void eth_task(void* parameters)
+{
+	(void)parameters;
+	LOG_DBG("eth", "started");
+	while(1)
+	{
+		eth_poll();
+		rtos_delay_ms(ETH_POLL_MS);
 	}
 }
 

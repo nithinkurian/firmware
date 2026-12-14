@@ -13,8 +13,8 @@ Finished checks and kit notes: [Done](#done).
 |---|--------|--------|
 | 1 | Bench LAN (WR845N + Pi) | Done enough — Pi Wi‑Fi `.4` + ETH static `.60` |
 | 2 | Nucleo ETH cable + link (WR845N / switch) | Done — RJ45 link LEDs up (green + orange, occasional blink) |
-| 3 | Firmware: ETH / lwIP (static `192.168.1.61`) | Pending — can do now |
-| 4 | Pi ↔ Nucleo IP smoke (`ping` / small UDP) | Pending — after 3 |
+| 3 | Firmware: ETH / ARP+ICMP (static `192.168.1.61`) | Done — flash & `ping` (plan #4) |
+| 4 | Host ↔ Nucleo IP smoke (`ping`) | Done enough — `ping 192.168.1.61` OK from PC (`.50`); confirm from Pi when SSH handy |
 | 5 | Stretch: HTTP on Nucleo (optional) | Pending — after 4 |
 | 6 | Buy DS1302 coin cell | Later |
 | 7 | Receive soldering iron | Pending — Friday |
@@ -65,15 +65,15 @@ PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway
 - Ethernet: Nucleo **RJ45** → WR845N **LAN**. Link LEDs: green + orange, occasional orange blink.
 - Reserved address for firmware: **`192.168.1.61/24`**, gateway `192.168.1.1` (same LAN as Pi `.60` / `.4`).
 
-### 3 — Firmware: ETH / lwIP
-- Bring up H7 MAC + on-board PHY; static IP `192.168.1.61` (DHCP optional later).
-- Shell or log proof of link/IP (e.g. print IP, `ping` reply, or netif up).
-- Pins: on-board RJ45 only — [bench_station.md](guides/bench_station.md). Does **not** wait on #12 morpho.
+### 3 — Firmware: ETH / ARP+ICMP — Done
+- H7 MAC + LAN8742 RMII; static IP `192.168.1.61/24`; tiny ARP + ICMP echo (not full lwIP yet).
+- Shell `eth`: link, IP, MAC, RX/TX counts. Task `eth` polls RX.
+- Pins: on-board RJ45 only — [bench_station.md](guides/bench_station.md).
 
-### 4 — Pi ↔ Nucleo IP smoke
-- From Pi: `ping 192.168.1.61` (and/or small UDP echo).
-- From Nucleo: reach Pi `.60` or `.4` if stack supports outbound ping.
-- Pass: stable ping both ways (or at least Pi → Nucleo).
+### 4 — Host ↔ Nucleo IP smoke — Done enough
+- From PC (`.50`): `ping 192.168.1.61` — OK (ARP + ICMP echo).
+- From Pi (`.60` / `.4`): same when SSH available.
+- Nucleo outbound ping not required yet (no full stack).
 
 ### 5 — Stretch: HTTP on Nucleo
 Optional after #4; can wait behind morpho LED work if time is short.
@@ -139,8 +139,9 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (12). Pins: [be
 
 ## Firmware stages
 1. LEDs — GPIO/`leds` done (HW morpho later: plan #13–15; PWM/DMA plan #16–17)  
-2. **ETH / lwIP** (plan #3) — static `192.168.1.61`; on-board RJ45  
-3. **Pi ↔ Nucleo on LAN** (plan #4) — ping / small UDP  
+2. **ETH / ARP+ICMP** (plan #3) — Done; static `192.168.1.61`; on-board RJ45  
+3. **Pi ↔ Nucleo on LAN** (plan #4) — `ping 192.168.1.61` from Pi  
+
 4. Stretch: HTTP on Nucleo (plan #5)  
 5. DS1302 (plan #18)  
 6. LSE RTC  
@@ -167,7 +168,7 @@ core until the next interrupt (SysTick at the latest), which is the standard idl
   if `DBGMCU->CR` has DBGSLEEP_D1 set (OpenOCD sets it on reset init).
 
 ### Shell extras
-Shell exists (`help`, `tasks`, `led`, `leds`, `fault`, `errors`, `status`, `reset` — [Console](guides/console.md#shell-commands)). Possible adds:
+Shell exists (`help`, `tasks`, `led`, `leds`, `fault`, `errors`, `status`, `eth`, `reset` — [Console](guides/console.md#shell-commands)). Possible adds:
 - `demo fpu`, `log <level>`, `mco2`, `heap` (FreeRTOS free heap).
 - Board-side line editing (backspace, history) would need echo the tools don't expect today.
 

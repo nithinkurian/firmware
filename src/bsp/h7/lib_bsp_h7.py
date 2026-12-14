@@ -28,6 +28,7 @@ source.append('drv/hal_gpio.c')
 source.append('drv/hal_usart.c')
 source.append('drv/hal_semihosting.c')
 source.append('drv/hal_swo.c')
+source.append('drv/hal_eth.c')
 source.append('startup/stm32_startup.c')
 
 #CLOCK= choice from SConstruct (CLOCK_HSI or CLOCK_PLL400), used by hal_clock.c
