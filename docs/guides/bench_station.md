@@ -68,11 +68,12 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 | Stage | Pins from this map |
 |---|---|
 | 1. LEDs | LED bank PE/PG/PF above (`leds` / mask / sweep) |
-| 2. DS1302 | PD3 / PD4 / PD7 |
-| 3. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
-| 4–5. I2C / SPI + Uno | PB8/PB9; PA5/PA6/PA7 |
-| 8. UART + M5 | PD5 / PD6 |
-| 13. Ethernet | on-board RJ45 |
+| 2. Ethernet / lwIP | on-board RJ45 (plan #2–4; no morpho) |
+| 3. Pi ↔ Nucleo LAN | same RJ45 + Pi `.60` / `.4` |
+| 5. DS1302 | PD3 / PD4 / PD7 |
+| 6. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
+| 7–8. I2C / SPI + Uno | PB8/PB9; PA5/PA6/PA7 |
+| 11. UART + M5 | PD5 / PD6 |
 
 ## References
 - UM1974 Table 20 — NUCLEO-H743ZI ST Zio pin assignments

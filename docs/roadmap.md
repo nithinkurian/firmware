@@ -5,33 +5,37 @@ Wiring pin map (no plan text): [Bench station](guides/bench_station.md).
 Finished checks and kit notes: [Done](#done).
 
 ## Plan
-**Order rule:** do-now work first; then Fri/Sat deliveries; then morpho LED bring-up; then later firmware.
+**Order rule:** do-now **ETH / LAN** first (no morpho needed); then Fri/Sat deliveries; then morpho LED bring-up; then remaining firmware.
 
-**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered.
+**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered. Nucleo **RJ45 is on-board** — ETH does not wait on morpho.
 
 | # | Action | Status |
 |---|--------|--------|
-| 1 | Bench LAN (WR845N + Pi; Nucleo ETH later) | Partial — Pi Wi‑Fi+ETH OK on `192.168.1.x`; Nucleo wired ETH not yet |
-| 2 | Buy DS1302 coin cell | Later |
-| 3 | Receive soldering iron | Pending — Friday |
-| 4 | Receive multi-row tray | Pending — Friday |
-| 5 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
-| 6 | Place tray + PC + Nucleo + ST-LINK | Pending — after 4 |
-| 7 | Set up breadboard for LEDs | Pending — after 6 (or prep now) |
-| 8 | Solder morpho headers on CN11/CN12 | Pending — after 3 + 5 |
-| 9 | Wire one LED on bit 0 | Pending — after 8 |
-| 10 | Run `leds 0x1` | Pending — after 9 |
-| 11 | Run `leds sweep` | Pending — after 10 (full bank wired) |
-| 12 | Firmware stage 1: LED PWM | Pending — after 11 |
-| 13 | Firmware stage 1: LED BSRR DMA | Pending — after 12 |
-| 14 | Firmware stage 2: DS1302 | Pending — after 8 |
+| 1 | Bench LAN (WR845N + Pi) | Done enough — Pi Wi‑Fi `.4` + ETH static `.60` |
+| 2 | Nucleo ETH cable + link (WR845N / switch) | Pending — can do now |
+| 3 | Firmware: ETH / lwIP (static `192.168.1.61`) | Pending — can do now |
+| 4 | Pi ↔ Nucleo IP smoke (`ping` / small UDP) | Pending — after 3 |
+| 5 | Stretch: HTTP on Nucleo (optional) | Pending — after 4 |
+| 6 | Buy DS1302 coin cell | Later |
+| 7 | Receive soldering iron | Pending — Friday |
+| 8 | Receive multi-row tray | Pending — Friday |
+| 9 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
+| 10 | Place tray + PC + Nucleo + ST-LINK | Pending — after 8 |
+| 11 | Set up breadboard for LEDs | Pending — after 10 (or prep now) |
+| 12 | Solder morpho headers on CN11/CN12 | Pending — after 7 + 9 |
+| 13 | Wire one LED on bit 0 | Pending — after 12 |
+| 14 | Run `leds 0x1` | Pending — after 13 |
+| 15 | Run `leds sweep` | Pending — after 14 (full bank wired) |
+| 16 | Firmware: LED PWM | Pending — after 15 |
+| 17 | Firmware: LED BSRR DMA | Pending — after 16 |
+| 18 | Firmware: DS1302 | Pending — after 12 |
 
-Pi SSH is up. Stages: [Firmware stages](#firmware-stages).
+Pi SSH is up; ETH is next. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
 
-### 1 — Bench LAN — Partial
+### 1 — Bench LAN — Done enough
 **Topology (Kottarathil modem is far — no cable to it)**
 - **Kottarathil** = main Wi‑Fi / DHCP / internet (`192.168.1.1`).
 - **WR845N** = **extender** near the bench (bridges onto `192.168.1.0/24`). LAN-port **DHCP often fails**; **static IPv4 works**.
@@ -57,48 +61,62 @@ ip -br addr show eth0
 
 PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway `.1` works. `_EXT` SSID may not always appear to the Pi; main **Kottarathil** SSID is enough for Pi Wi‑Fi.
 
-**Nucleo (STM32 ETH) later**
-- Plug into WR845N LAN (or small switch with Pi); static **`192.168.1.61/24`**, gateway `192.168.1.1`.
-- Until lwIP: Nucleo ↔ Pi over USB/UART. Firmware stage 13 = ETH / lwIP.
+### 2 — Nucleo ETH cable + link
+- Ethernet cable: Nucleo **RJ45** → WR845N **LAN** (or bench switch with Pi).
+- No morpho headers required. Confirm link LEDs on the Nucleo jack when powered.
+- Reserved address: **`192.168.1.61/24`**, gateway `192.168.1.1` (same LAN as Pi `.60` / `.4`).
 
-### 2 — DS1302 coin cell
-Buy when ready for stage 2 RTC keep-alive. Not a blocker for 3–11.
+### 3 — Firmware: ETH / lwIP
+- Bring up H7 MAC + on-board PHY; static IP `192.168.1.61` (DHCP optional later).
+- Shell or log proof of link/IP (e.g. print IP, `ping` reply, or netif up).
+- Pins: on-board RJ45 only — [bench_station.md](guides/bench_station.md). Does **not** wait on #12 morpho.
 
-### 3 — Soldering iron
-Replacement arriving **Friday**. Needed before 8.
+### 4 — Pi ↔ Nucleo IP smoke
+- From Pi: `ping 192.168.1.61` (and/or small UDP echo).
+- From Nucleo: reach Pi `.60` or `.4` if stack supports outbound ping.
+- Pass: stable ping both ways (or at least Pi → Nucleo).
 
-### 4 — Multi-row tray
+### 5 — Stretch: HTTP on Nucleo
+Optional after #4; can wait behind morpho LED work if time is short.
+
+### 6 — DS1302 coin cell
+Buy when ready for DS1302 keep-alive. Not a blocker for ETH or #13–15.
+
+### 7 — Soldering iron
+Replacement arriving **Friday**. Needed before 12.
+
+### 8 — Multi-row tray
 Arriving **Friday**. One home for Nucleo, breadboard, Duponts, modules (keep 3.3 V apart from Uno / 5 V).
 
-### 5 — Morpho berg strips
+### 9 — Morpho berg strips
 Male pin headers for **both** CN11 and CN12. Arriving **Saturday**.
 
-### 6 — Place bench core
-On the tray (4): Nucleo + ST-LINK USB + room for the breadboard; Pi aside.
+### 10 — Place bench core
+On the tray (8): Nucleo + ST-LINK USB + room for the breadboard; Pi aside.
 
-### 7 — Breadboard for LEDs
-One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 8).
+### 11 — Breadboard for LEDs
+One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 12).
 
-### 8 — Solder morpho headers
-Iron (3) + berg strips (5); solder CN11 and CN12.
+### 12 — Solder morpho headers
+Iron (7) + berg strips (9); solder CN11 and CN12.
 
-### 9 — First LED on bit 0
+### 13 — First LED on bit 0
 PE1 / CN11 pin 61 → LED → GND ([pin map](guides/bench_station.md)). No series R (your LEDs).
 
-### 10 — `leds 0x1`
+### 14 — `leds 0x1`
 Shell or GUI: only bit 0 lit.
 
-### 11 — `leds sweep`
+### 15 — `leds sweep`
 Shell or GUI: each of 16 LEDs in turn (wire the rest of the bank first).
 
-### 12 — LED PWM
+### 16 — LED PWM
 After GPIO bank works: timer PWM on the LED pins (or a subset). Pins: [bench_station.md](guides/bench_station.md).
 
-### 13 — LED BSRR DMA
+### 17 — LED BSRR DMA
 After PWM: DMA-driven GPIO BSRR updates for the bank.
 
-### 14 — DS1302
-Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (8). Pins: [bench_station.md](guides/bench_station.md).
+### 18 — DS1302
+Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (12). Pins: [bench_station.md](guides/bench_station.md).
 
 ## Inventory
 | Part | Role | Status |
@@ -121,21 +139,22 @@ Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (8). Pins: [ben
 | USB reader + SD adapter | PC ↔ cards | |
 
 ## Firmware stages
-1. LEDs — GPIO/`leds` done → PWM (12) → BSRR DMA (13)  
-2. DS1302 (14)  
-3. LSE RTC  
-4. I2C (Uno / IMU)  
-5. SPI  
-6. EXTI  
-7. DAC  
-8. UART / M5  
-9. IWDG (already in tree; exercise on bench)  
-10. Flash  
-11. USB CDC  
-12. Cache / MPU  
-13. ETH / lwIP  
-14. Pi on LAN (SSH + Wi‑Fi done; Nucleo ETH via WR845N static later)  
-15. Stretch: HTTP / M5 Wi-Fi  
+1. LEDs — GPIO/`leds` done (HW morpho later: plan #13–15; PWM/DMA plan #16–17)  
+2. **ETH / lwIP** (plan #3) — static `192.168.1.61`; on-board RJ45  
+3. **Pi ↔ Nucleo on LAN** (plan #4) — ping / small UDP  
+4. Stretch: HTTP on Nucleo (plan #5)  
+5. DS1302 (plan #18)  
+6. LSE RTC  
+7. I2C (Uno / IMU)  
+8. SPI  
+9. EXTI  
+10. DAC  
+11. UART / M5  
+12. IWDG (already in tree; exercise on bench)  
+13. Flash  
+14. USB CDC  
+15. Cache / MPU  
+16. Stretch: M5 Wi-Fi  
 
 ## Software ideas
 Not in the Plan table yet.
@@ -190,4 +209,4 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
   - **Fresh image:** Lite (64-bit) → gear: user/password, **SSH on**, Wi‑Fi = **Kottarathil**. Write → boot.
   - **IPs:** `wlan0` **DHCP** (example `192.168.1.4` — check with `ip -br addr`); `eth0` via WR845N = **static** `192.168.1.60/24` (`nmcli` eth0-static above). After re-flash: `ssh-keygen -R <ip>`.
   - **Raspberry Pi Connect:** backup remote access + find IP when SSH/`pi.local` fail ([connect.raspberrypi.com](https://connect.raspberrypi.com); needs internet on the Pi).
-  - Nucleo later: static `192.168.1.61`. Fallback user: `bootfs` `ssh` + `userconf.txt` (`openssl passwd -6`).
+  - Nucleo ETH next (plan #2–4): static `192.168.1.61` via WR845N. Fallback user: `bootfs` `ssh` + `userconf.txt` (`openssl passwd -6`).
