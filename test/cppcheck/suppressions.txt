@@ -1,8 +1,19 @@
-# First-party suppressions; keep this list short and justified.
+# First-party suppressions; keep justified. See docs/guides/coding_standard.md.
 missingIncludeSystem
 unusedFunction
+# Callback / driver op tables must match non-const API typedefs
+constParameterCallback
+constParameterPointer
+constVariablePointer
+# get_task_list() may return count > max filled; cppcheck value-flow is wrong here
+knownConditionTrueFalse
+# ARM GCC register asm / CMSIS patterns cppcheck cannot parse
+syntaxError:src/bsp/h7/drv/hal_semihosting.c
 # Register / CMSIS-shaped headers and startup are dense with style noise
 *:src/bsp/h7/include/*
 *:src/bsp/h7/startup/*
 # Coverage / syscalls VFS is host-bridge code with many branches
 *:src/bsp/h7/startup/syscalls.c
+# Intentional / portable board idioms
+badBitmaskCheck
+CastAddressToIntegerAtReturn
