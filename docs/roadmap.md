@@ -12,7 +12,7 @@ Finished checks and kit notes: [Done](#done).
 | # | Action | Status |
 |---|--------|--------|
 | 1 | Bench LAN (WR845N + Pi) | Done enough — Pi Wi‑Fi `.4` + ETH static `.60` |
-| 2 | Nucleo ETH cable + link (WR845N / switch) | Pending — can do now |
+| 2 | Nucleo ETH cable + link (WR845N / switch) | Done — RJ45 link LEDs up (green + orange, occasional blink) |
 | 3 | Firmware: ETH / lwIP (static `192.168.1.61`) | Pending — can do now |
 | 4 | Pi ↔ Nucleo IP smoke (`ping` / small UDP) | Pending — after 3 |
 | 5 | Stretch: HTTP on Nucleo (optional) | Pending — after 4 |
@@ -61,10 +61,9 @@ ip -br addr show eth0
 
 PC on `Kottarathil_EXT`: DHCP may fail — static e.g. `192.168.1.50/24` gateway `.1` works. `_EXT` SSID may not always appear to the Pi; main **Kottarathil** SSID is enough for Pi Wi‑Fi.
 
-### 2 — Nucleo ETH cable + link
-- Ethernet cable: Nucleo **RJ45** → WR845N **LAN** (or bench switch with Pi).
-- No morpho headers required. Confirm link LEDs on the Nucleo jack when powered.
-- Reserved address: **`192.168.1.61/24`**, gateway `192.168.1.1` (same LAN as Pi `.60` / `.4`).
+### 2 — Nucleo ETH cable + link — Done
+- Ethernet: Nucleo **RJ45** → WR845N **LAN**. Link LEDs: green + orange, occasional orange blink.
+- Reserved address for firmware: **`192.168.1.61/24`**, gateway `192.168.1.1` (same LAN as Pi `.60` / `.4`).
 
 ### 3 — Firmware: ETH / lwIP
 - Bring up H7 MAC + on-board PHY; static IP `192.168.1.61` (DHCP optional later).
