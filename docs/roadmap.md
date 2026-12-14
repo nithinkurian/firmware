@@ -186,7 +186,7 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Arriving: iron + multi-row tray Friday; morpho berg strips Saturday.
 - Coding standard doc + CI static analysis (cppcheck, MISRA subset) + no RTOS heap alloc after `run_scheduler()` (`rtos_end_init_phase`).
 - **Pi 4B flash + SSH (current recipe):**
-  - **Do not** commit `imager_*.AppImage` (Desktop / re-download only). AppImage ≥ 2.0 from [raspberrypi.com/software](https://www.raspberrypi.com/software/) — not apt 1.7: `chmod +x ~/Desktop/imager_*.AppImage && ~/Desktop/imager_2.0.12_amd64.AppImage`.
+  - **Do not** commit `imager_*.AppImage`. AppImage ≥ 2.0 from [raspberrypi.com/software](https://www.raspberrypi.com/software/) — not apt 1.7. Place under `tools/rpi_imager/` or `~/Desktop`, then `./build.sh imager` (see `tools/rpi_imager/README.md`).
   - **Fresh image:** Lite (64-bit) → gear: user/password, **SSH on**, Wi‑Fi = **Kottarathil**. Write → boot.
   - **IPs:** `wlan0` **DHCP** (example `192.168.1.4` — check with `ip -br addr`); `eth0` via WR845N = **static** `192.168.1.60/24` (`nmcli` eth0-static above). After re-flash: `ssh-keygen -R <ip>`.
   - **Raspberry Pi Connect:** backup remote access + find IP when SSH/`pi.local` fail ([connect.raspberrypi.com](https://connect.raspberrypi.com); needs internet on the Pi).

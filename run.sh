@@ -67,6 +67,7 @@ Actions:
   coverage-dump <build_id> - halt a COVERAGE=1 image, call firmware_gcov_dump() via GDB
                            (OpenOCD semihosting writes .gcda on the host)
   analyzer               - run logic analyzer AppImage
+  imager                 - run Raspberry Pi Imager AppImage (local; not committed)
 
 Board workflow:
   1. Connect the Nucleo over USB (ST-LINK).
@@ -466,6 +467,32 @@ case "$action" in
             fi
         done
         [[ -n "$app" ]] || die "Logic analyzer AppImage not found under tools/logic_analyzer/ (need 2.4.51 or 2.4.29)"
+        "$app"
+        ;;
+    imager)
+        # Raspberry Pi Imager — keep AppImage local (do not commit). Prefer tools/rpi_imager/, then ~/Desktop.
+        app=""
+        shopt -s nullglob
+        candidates=(
+            "${REPO_ROOT}/tools/rpi_imager/"imager_*.AppImage
+            "${REPO_ROOT}/tools/rpi_imager/"*.AppImage
+            "${HOME}/Desktop/"imager_*.AppImage
+        )
+        shopt -u nullglob
+        # Prefer highest version-looking name last sort
+        if ((${#candidates[@]} > 0)); then
+            IFS=$'\n' sorted=($(printf '%s\n' "${candidates[@]}" | sort -V))
+            unset IFS
+            for candidate in "${sorted[@]}"; do
+                [[ -f "$candidate" ]] || continue
+                chmod +x "$candidate" 2>/dev/null || true
+                if [[ -x "$candidate" ]]; then
+                    app="$candidate"
+                fi
+            done
+        fi
+        [[ -n "$app" ]] || die "Raspberry Pi Imager AppImage not found. Download ≥2.0 from https://www.raspberrypi.com/software/ into tools/rpi_imager/ or ~/Desktop (e.g. imager_2.0.12_amd64.AppImage). Do not use apt 1.7."
+        echo "imager: $app" >&2
         "$app"
         ;;
     -h|--help|help)

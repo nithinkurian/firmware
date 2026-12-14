@@ -34,6 +34,7 @@ Commands:
                           (log build/logs/swo_*); stop other openocd first
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
+  imager                - run Raspberry Pi Imager AppImage (tools/rpi_imager/ or ~/Desktop)
   test [suite...]       - the tests that need no board (default all): lint static uart swo consoles
                           kernel driver smoke gui; see test/run_tests.sh (static needs cppcheck)
   coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
@@ -42,7 +43,7 @@ Commands:
                           above, a log view per command (colours, level filter, save); Ctrl-C stops it
   help                  - show this message
 
-  openocd, load, debug, run, uart, semi, swo, decode and analyzer are handled by run.sh.
+  openocd, load, debug, run, uart, semi, swo, decode, analyzer and imager are handled by run.sh.
 
 Targets (listed in SConstruct):
   h7-rtos   STM32H743 Nucleo, custom RTOS
@@ -160,7 +161,7 @@ while [[ $# -gt 0 ]]; do
 			fi
 			exec bash "${SCRIPT_DIR}/scripts/coverage_report.sh" "$@"
 			;;
-		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer)
+		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer|imager)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)
