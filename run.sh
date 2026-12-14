@@ -453,8 +453,19 @@ case "$action" in
         fi
         ;;
     analyzer)
-        app="${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
-        [[ -x "$app" ]] || die "Logic analyzer not found or not executable: $app"
+        # Prefer a newer local AppImage if present; 2.4.29 is the LFS-tracked default in-repo.
+        # Do not git-add AppImages as normal blobs (GitHub 100 MB limit) — use Git LFS or keep local-only.
+        app=""
+        for candidate in \
+            "${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.51-linux-x64.AppImage" \
+            "${REPO_ROOT}/tools/logic_analyzer/Logic-2.4.29-linux-x64.AppImage"
+        do
+            if [[ -x "$candidate" ]]; then
+                app="$candidate"
+                break
+            fi
+        done
+        [[ -n "$app" ]] || die "Logic analyzer AppImage not found under tools/logic_analyzer/ (need 2.4.51 or 2.4.29)"
         "$app"
         ;;
     -h|--help|help)

@@ -22,3 +22,4 @@ __pycache__/
 reference_project/.metadata/
 reference_project/*/Debug/
 reference_project/*/Release/
+tools/logic_analyzer/Logic-2.4.51-linux-x64.AppImage
