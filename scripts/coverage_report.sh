@@ -27,12 +27,14 @@ ARM_BIN="${ARM_GCC_PATH:-$ROOT/tools/gcc-arm-none-eabi-10.3-2021.10/bin}"
 ARM_GCOV="${ARM_BIN%/}/arm-none-eabi-gcov"
 [[ -x "$ARM_GCOV" ]] || ARM_GCOV="$(command -v arm-none-eabi-gcov || true)"
 
-#H7 instrumented trees (exclude host pc/ and pthread/ objects that share build/scons/libs)
+#H7 instrumented trees (exclude host pc/ and pthread/). syscalls.o lives under the target dir.
 BOARD_LIBS=(
 	"$ROOT/build/scons/libs/app/h7"
 	"$ROOT/build/scons/libs/services/h7"
 	"$ROOT/build/scons/libs/bsp/h7"
 	"$ROOT/build/scons/libs/os/rtos"
+	"$ROOT/build/scons/h7-rtos/bsp/h7/startup"
+	"$ROOT/build/scons/h7-free/bsp/h7/startup"
 )
 
 gcovr_report() {
@@ -103,4 +105,12 @@ gcc "${COV_CFLAGS[@]}" -Isrc/app/include -Isrc/services/include -Isrc/bsp/includ
 find build/scons -path '*/pc/*' -name '*.gcda' -delete 2>/dev/null || true
 find build/scons/libs/os/pthread -name '*.gcda' -delete 2>/dev/null || true
 bash test/smoke_pc.sh || exit 1
-gcovr_report "$cov/report" "$cov/unit" build/scons
+#Host gcov only — do not scan H7 trees (ARM .gcno/.gcda → version mismatch / wrong gcov).
+PC_LIBS=(
+	"$cov/unit"
+	build/scons/libs/app/pc
+	build/scons/libs/services/pc
+	build/scons/libs/bsp/pc
+	build/scons/libs/os/pthread
+)
+gcovr_report "$cov/report" "${PC_LIBS[@]}"

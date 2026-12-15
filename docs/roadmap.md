@@ -5,9 +5,9 @@ Wiring pin map (no plan text): [Bench station](guides/bench_station.md).
 Finished checks and kit notes: [Done](#done).
 
 ## Plan
-**Order rule:** Fri/Sat deliveries → morpho LED bring-up → remaining firmware. (ETH / LAN is done — [Done](#done).)
+**Order rule:** Fri/Sat deliveries → morpho LED bring-up → DS1302 / IMU / M5 → richer Pi use. (ETH / LAN is done — [Done](#done).)
 
-**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered.
+**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered. M5StickC + IMU are **3.3 V only** (no Uno 5 V bus).
 
 | # | Action | Status |
 |---|--------|--------|
@@ -15,7 +15,7 @@ Finished checks and kit notes: [Done](#done).
 | 7 | Receive soldering iron | Pending — Friday |
 | 8 | Receive multi-row tray | Pending — Friday |
 | 9 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
-| 10 | Place tray + PC + Nucleo + ST-LINK | Pending — after 8 |
+| 10 | Place tray + PC + Nucleo + ST-LINK (+ Pi aside) | Pending — after 8 |
 | 11 | Set up breadboard for LEDs | Pending — after 10 (or prep now) |
 | 12 | Solder morpho headers on CN11/CN12 | Pending — after 7 + 9 |
 | 13 | Wire one LED on bit 0 | Pending — after 12 |
@@ -24,8 +24,15 @@ Finished checks and kit notes: [Done](#done).
 | 16 | Firmware: LED PWM | Pending — after 15 |
 | 17 | Firmware: LED BSRR DMA | Pending — after 16 |
 | 18 | Firmware: DS1302 | Pending — after 12 |
+| 19 | Pi: LAN smoke from Pi → Nucleo | Pending — can do now (SSH) |
+| 20 | Pi: bench helper (periodic ping/curl + log) | Pending — after 19 |
+| 21 | Wire IMU on I2C1 (3.3 V) | Pending — after 12 |
+| 22 | Firmware: I2C + IMU read | Pending — after 21 |
+| 23 | Wire M5StickC on USART2 (3.3 V) | Pending — after 12 |
+| 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
+| 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-Next: Fri/Sat kit → morpho LEDs. Stages: [Firmware stages](#firmware-stages).
+Next: Fri/Sat kit → morpho LEDs; in parallel Pi #19–20 if SSH works. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -69,41 +76,62 @@ After PWM: DMA-driven GPIO BSRR updates for the bank.
 ### 18 — DS1302
 Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (12). Pins: [bench_station.md](guides/bench_station.md).
 
+### 19 — Pi → Nucleo LAN smoke
+From Pi (`.60` or `.4`): `ping 192.168.1.61` and `curl http://192.168.1.61/`. Confirms WR845N bridge beyond the PC. SSH: `ssh pi@192.168.1.60` (or `.4`).
+
+### 20 — Pi bench helper
+Small script on the Pi (cron or systemd timer): ping + curl Nucleo every N minutes; append timestamped OK/FAIL to a log (and optionally notify). Makes the Pi the always-on LAN watcher while the PC sleeps. Stretch later: poll Nucleo HTTP and/or forward UART logs over SSH.
+
+### 21 — Wire IMU (I2C1)
+MPU/ITG on **I2C1** PB8 SCL / PB9 SDA, **3.3 V** direct (not through the Uno 5 V path). Pins: [bench_station.md](guides/bench_station.md). Needs morpho (12) or Zio headers if already usable for those pins.
+
+### 22 — Firmware: I2C + IMU
+Bring up I2C1 HAL; whoami / sample read from the IMU; shell e.g. `imu` for raw or scaled axes. Uno as a second I2C peer (via level shifter) can follow once this works.
+
+### 23 — Wire M5StickC (USART2)
+M5 **3.3 V** UART on PD5 TX / PD6 RX (CN9 D53/D52). Common GND; no 5 V on those lines. Pins: [bench_station.md](guides/bench_station.md).
+
+### 24 — Firmware: Nucleo ↔ M5 UART
+USART2 driver + a tiny line protocol (or raw echo); M5 sketch prints what it gets / sends a button event. Shell e.g. `m5` to send a test line.
+
+### 25 — Stretch: M5 Wi‑Fi
+M5 joins Kottarathil; talk to Nucleo `.61` and/or Pi `.60` over Wi‑Fi (HTTP or UDP). Optional after #24; can wait behind LED PWM/DMA if time is short.
+
 ## Inventory
 | Part | Role | Status |
 |------|------|--------|
 | Nucleo-H743ZI | Hub | Load/UART/`led`/`tasks` OK; ETH ping + HTTP OK; morpho headers pending |
-| DS1302 | 3-wire RTC | Physically OK; **3.3 V only** |
-| 16 LEDs (no series R needed) | `leds` | FW done; HW pending |
+| DS1302 | 3-wire RTC | Physically OK; **3.3 V only**; plan #18 |
+| 16 LEDs (no series R needed) | `leds` | FW done; HW pending (#13–17) |
 | Breadboard + Duponts | Wiring | On hand |
 | Ethernet cables | LAN | On hand |
-| Arduino Uno | Fake I2C/SPI | Blink OK |
-| Level shifter | 3.3 ↔ 5 V | |
-| M5StickC Plus2 | UART / Wi-Fi | USB-C OK; display on; **3.3 V** UART later |
-| MPU/ITG IMU | I²C | Physically OK; **3.3 V only** |
-| Push buttons | EXTI | Continuity OK |
-| USB-UART | Second link | |
-| Logic analyzer | Capture | Saleae / fx2lafw OK (`./build.sh analyzer`, `sigrok-cli --scan`) |
-| WR845N | Bench extender | Extends Kottarathil; LAN DHCP flaky, static OK |
-| Pi 4B | 2nd host | SSH OK: Wi‑Fi `.4` (DHCP) + ETH `.60` (static) |
-| µSD (Pi) | Pi boot | Lite 64-bit; Imager 2.0 AppImage (gear user/SSH) |
+| Arduino Uno | Fake I2C/SPI | Blink OK; after IMU (#22) via level shifter |
+| Level shifter | 3.3 ↔ 5 V | For Uno only |
+| M5StickC Plus2 | UART / Wi-Fi | USB-C + display OK; plan #23–25; **3.3 V** |
+| MPU/ITG IMU | I²C | Physically OK; plan #21–22; **3.3 V only** |
+| Push buttons | EXTI | Continuity OK; firmware stage later |
+| USB-UART | Second link | Optional beside ST-LINK VCP |
+| Logic analyzer | Capture | Saleae / fx2lafw OK (`./build.sh analyzer`) |
+| WR845N | Bench extender | Done enough (LAN/ETH) |
+| Pi 4B | Bench host / watcher | SSH OK `.4`/`.60`; plan #19–20 (richer use) |
+| µSD (Pi) | Pi boot | Lite 64-bit; Imager via `./build.sh imager` |
 | USB reader + SD adapter | PC ↔ cards | |
 
 ## Firmware stages
-1. LEDs — GPIO/`leds` done (HW morpho later: plan #13–15; PWM/DMA plan #16–17)  
+1. LEDs — GPIO/`leds` done (HW morpho: plan #13–15; PWM/DMA #16–17)  
 2. ETH / ARP+ICMP+HTTP — Done (see [Done](#done))  
-3. DS1302 (plan #18)  
-4. LSE RTC  
-5. I2C (Uno / IMU)  
-6. SPI  
-7. EXTI  
-8. DAC  
-9. UART / M5  
-10. IWDG (already in tree; exercise on bench)  
-11. Flash  
-12. USB CDC  
-13. Cache / MPU  
-14. Stretch: M5 Wi-Fi  
+3. Pi as bench watcher — plan #19–20  
+4. DS1302 — plan #18  
+5. I2C + IMU — plan #21–22 (Uno I2C/SPI after)  
+6. UART + M5 — plan #23–24  
+7. Stretch: M5 Wi‑Fi — plan #25  
+8. LSE RTC  
+9. EXTI (buttons)  
+10. DAC  
+11. IWDG (already in tree; exercise on bench)  
+12. Flash  
+13. USB CDC  
+14. Cache / MPU  
 
 ## Software ideas
 Not in the Plan table yet.

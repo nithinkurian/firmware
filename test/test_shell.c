@@ -13,6 +13,7 @@
 #include "status.h"
 #include "hal_cpu.h"
 #include "hal_demo.h"
+#include "hal_eth.h"
 #include "rtos.h"
 #include <setjmp.h>
 #include <stdarg.h>
@@ -59,6 +60,23 @@ const char *log_output_name(void) { return has_errors ? "uart" : "swo"; }
 
 static int status_reports;
 void status_report(void) { status_reports++; }
+
+void eth_get_ip(uint8_t ip[4])
+{
+	ip[0] = ETH_IP_A;
+	ip[1] = ETH_IP_B;
+	ip[2] = ETH_IP_C;
+	ip[3] = ETH_IP_D;
+}
+void eth_get_mac(uint8_t mac[6])
+{
+	memset(mac, 0, 6);
+	mac[0] = 0x02;
+}
+bool eth_link_is_up(void) { return true; }
+uint32_t eth_rx_frames(void) { return 1; }
+uint32_t eth_tx_frames(void) { return 2; }
+uint32_t eth_http_hits(void) { return 3; }
 
 static jmp_buf reset_jump;
 void cpu_reset(void) { longjmp(reset_jump, 1); }
@@ -143,7 +161,7 @@ int main(void)
 
 	//every command line is echoed first
 	run("help");
-	CHECK(line_count == 9);	/* echo + help/tasks/led/leds/fault/errors/status/reset */
+	CHECK(line_count == 10);	/* echo + help/tasks/led/leds/fault/errors/status/eth/reset */
 	CHECK(strcmp(lines[0], "I > help") == 0);
 	CHECK(strncmp(lines[1], "I help ", 7) == 0);
 
@@ -222,6 +240,10 @@ int main(void)
 
 	run("status");
 	CHECK(status_reports == 1);
+
+	run("eth");
+	CHECK(logged("I link up  192.168.1.61  02:00:00:00:00:00  rx=1 tx=2 http=3"));
+	CHECK(logged("I HTTP GET / → http://192.168.1.61/"));
 
 	//fault: the right trigger; a target that can't do it says so
 	fault_supported = false;

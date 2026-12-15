@@ -481,8 +481,7 @@ case "$action" in
         shopt -u nullglob
         # Prefer highest version-looking name last sort
         if ((${#candidates[@]} > 0)); then
-            IFS=$'\n' sorted=($(printf '%s\n' "${candidates[@]}" | sort -V))
-            unset IFS
+            mapfile -t sorted < <(printf '%s\n' "${candidates[@]}" | sort -V)
             for candidate in "${sorted[@]}"; do
                 [[ -f "$candidate" ]] || continue
                 chmod +x "$candidate" 2>/dev/null || true

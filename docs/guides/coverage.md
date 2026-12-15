@@ -38,8 +38,8 @@ Prefer **h7-rtos**. `h7-free` does not instrument FreeRTOS sources. Files with T
 ## What is measured
 | Exercise | Sources |
 |---|---|
-| `./build.sh coverage pc` | Host unit tests + instrumented `pc` smoke |
-| `./build.sh coverage dump` + `coverage board` | Instrumented H7 objects under `build/scons/libs/{app,services,bsp,os}/` |
+| `./build.sh coverage pc` | Host unit tests + instrumented `pc` smoke (searches only `pc` / pthread trees — not H7 `.gcda`) |
+| `./build.sh coverage dump` + `coverage board` | Instrumented H7 objects under `build/scons/libs/…/h7` + `os/rtos` (+ target `syscalls`); uses `arm-none-eabi-gcov` |
 
 Excluded from reports: `src/os/free/`, `test/`, `tools/`. Implementation: `scripts/coverage_report.sh`, `src/bsp/h7/gdb/coverage_dump.gdb`.
 

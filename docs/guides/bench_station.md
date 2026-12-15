@@ -57,9 +57,9 @@ Wire when that stage starts; pins are reserved here so stage 1 does not steal th
 
 | Bus | Role | MCU | Notes |
 |---|---|---|---|
-| I2C1 | Uno fake sensor | PB8 SCL, PB9 SDA (Arduino D15/D14) | Through level shifter |
+| I2C1 | IMU first, then Uno | PB8 SCL, PB9 SDA (Arduino D15/D14) | IMU **3.3 V** direct; Uno via level shifter |
 | SPI1 | Uno SPI device | PA5 SCK, PA6 MISO, PA7 MOSI; NSS TBD | Prefer SPI1 over SPI3 (PB3 = SWO) |
-| USART2 | M5StickC | PD5 TX, PD6 RX (CN9 D53/D52) | Both sides 3.3 V |
+| USART2 | M5StickC | PD5 TX, PD6 RX (CN9 D53/D52) | Both sides **3.3 V** |
 | Ethernet | Nucleo RJ45 | on-board PHY | Leave PHY pins alone; no DIY remap |
 
 ## Which stage uses what
@@ -68,12 +68,13 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 | Stage | Pins from this map |
 |---|---|
 | 1. LEDs | LED bank PE/PG/PF above (`leds` / mask / sweep) |
-| 2. Ethernet / ARP+ICMP+HTTP | Done — on-board RJ45; `eth` shell; ping / `http://192.168.1.61/` ([roadmap Done](../roadmap.md#done)) |
-| 3. Pi ↔ Nucleo LAN | same RJ45 + Pi `.60` / `.4` |
-| 5. DS1302 | PD3 / PD4 / PD7 |
-| 6. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
-| 7–8. I2C / SPI + Uno | PB8/PB9; PA5/PA6/PA7 |
-| 11. UART + M5 | PD5 / PD6 |
+| 2. Ethernet / ARP+ICMP+HTTP | Done — RJ45; ping / `http://192.168.1.61/` ([roadmap Done](../roadmap.md#done)) |
+| 3. Pi bench watcher | same LAN — Pi `.60`/`.4` smoke + helper (plan #19–20) |
+| 4. DS1302 | PD3 / PD4 / PD7 (plan #18) |
+| 5. I2C + IMU | PB8/PB9 (plan #21–22); Uno later via shifter |
+| 6. UART + M5 | PD5 / PD6 (plan #23–24); Wi‑Fi stretch #25 |
+| 7. Internal RTC (LSE) | PC14 / PC15 (crystal; already reserved) |
+| 8. SPI + Uno | PA5/PA6/PA7 |
 
 ## References
 - UM1974 Table 20 — NUCLEO-H743ZI ST Zio pin assignments
