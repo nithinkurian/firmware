@@ -6,6 +6,7 @@
 #  ./build.sh pi-static             # copy+run set_static_ips.sh on the Pi (sudo)
 #  PI_HOST=pi@192.168.1.60 ./build.sh pi-smoke
 #
+#Docs: docs/guides/bench_lan.md
 #One-time on the PC (password once): ssh-copy-id pi@192.168.1.60
 #Scripts live in this repo — they are not on the Pi until copied.
 set -euo pipefail

@@ -72,3 +72,6 @@ GitHub Actions (`.github/workflows/ci.yml`) runs them all:
 - Lint: shellcheck, **static analysis** (cppcheck + MISRA subset + heap policy — [Coding standard](coding_standard.md)), UART tool tests, SWO decoder and console tests, kernel timeout tests, driver lifecycle tests.
 - Build: all targets, the PC smoke test, the GUI server tests, then **coverage** (gcovr report artifact).
 - Option builds: `OPT=2`, `CLOCK=hsi`, `UART_DMA=0`, `DEMO=fpu_tasks`, `LOG_OUT=swo`, `LOG_OUT=semi`, and the PC smoke test again on the `LOG_OUT=semi` build.
+
+## Bench LAN (Pi)
+`./build.sh pi-static`, `pi-smoke`, `pi-smoke install` — IPs, SSH, watcher: [Bench LAN](bench_lan.md). Full command list: `./build.sh help`.

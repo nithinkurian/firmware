@@ -4,10 +4,9 @@
 #  eth0  (WR845N)   → 192.168.1.60/24  metric 700  (bench / rpi.local)
 #  wlan0 (Kottarathil) → 192.168.1.4/24   metric 600  (internet default route)
 #
-#This file lives in the firmware repo on the PC. From the PC after ssh-copy-id:
+#Docs: docs/guides/bench_lan.md
+#Lives in the firmware repo on the PC. From the PC after ssh-copy-id:
 #  ./build.sh pi-static
-#Or: scp scripts/pi/set_static_ips.sh pi@192.168.1.60:/tmp/ && \
-#    ssh -t pi@192.168.1.60 'sudo bash /tmp/set_static_ips.sh'
 #
 #Override: ETH_IP=… WIFI_IP=… WIFI_CON=Kottarathil sudo -E bash set_static_ips.sh
 set -euo pipefail

@@ -11,4 +11,6 @@ chmod +x tools/rpi_imager/imager_*.AppImage
 
 `./build.sh imager` also finds `~/Desktop/imager_*.AppImage` if nothing is under this directory.
 
-Do **not** use Ubuntu apt `rpi-imager` 1.7 for current Pi OS user/SSH setup. See [Roadmap — Done](../../docs/roadmap.md#done).
+Do **not** use Ubuntu apt `rpi-imager` 1.7 for current Pi OS user/SSH setup.
+
+After imaging: SSH key, static IPs, smoke, and watcher — **[Bench LAN](../../docs/guides/bench_lan.md)** (not duplicated here).
