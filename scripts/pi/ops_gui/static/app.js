@@ -270,23 +270,56 @@ function startAutoRefresh() {
 	}, Number($('tasks-interval').value));
 }
 
+function fillBaudSelect(rates, def, saved) {
+	const el = $('uart-baud');
+	if (!el) return;
+	el.innerHTML = '';
+	for (const b of rates) el.add(new Option(b, b));
+	const pick = saved && rates.includes(saved) ? saved : def;
+	el.value = pick;
+}
+
+function fillImageSelect(images, keep) {
+	const el = $('load-image');
+	if (!el) return;
+	const prev = keep || el.value;
+	el.innerHTML = '';
+	if (!images.length) {
+		el.add(new Option('(none — Sync images on PC)', ''));
+		el.disabled = true;
+		return;
+	}
+	el.disabled = false;
+	for (const img of images) {
+		const when = new Date(img.mtime * 1000).toLocaleString();
+		el.add(new Option(`${img.id}  (${img.size} B, ${when})`, img.id));
+	}
+	if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev;
+}
+
 async function refreshMeta() {
 	const s = await api('/api/status');
 	$('meta').textContent =
 		`${s.nucleo_ip} · ${s.uart_port}@${s.baud}` +
 		(s.uart_open ? ' · uart open' : '') +
-		(s.watch_exists ? '' : ' · no watch log');
+		(s.images && s.images.length ? ` · ${s.images.length} image(s)` : ' · no images');
 	$('btn-browser').href = `http://${s.nucleo_ip}/`;
+	const baudEl = $('uart-baud');
+	if (baudEl && !baudEl.options.length) {
+		fillBaudSelect(s.baud_rates || ['115200'], s.baud_default || '115200',
+			localStorage.getItem('pi-uart-baud'));
+	}
+	fillImageSelect(s.images || []);
 	return s;
 }
 
-async function runOneShot(id, title, command, path) {
+async function runOneShot(id, title, command, path, body = {}) {
 	const job = ensureJob(id, title, command, {longRunning: false, input: false});
 	job.lines = [];
 	setJobState(id, 'running');
 	renderOutput();
 	try {
-		const r = await api(path, {});
+		const r = await api(path, body);
 		const text = (r.output || '').replace(/\r\n/g, '\n');
 		appendLines(id, text ? text.split('\n') : ['(no output)']);
 		setJobState(id, r.ok ? 'ok' : 'failed');
@@ -301,6 +334,20 @@ $('btn-ping').onclick = () =>
 	runOneShot('ping', 'Ping .61', 'ping -c 3 -W 2 192.168.1.61', '/api/ping');
 $('btn-http').onclick = () =>
 	runOneShot('http', 'HTTP GET /', 'curl http://192.168.1.61/', '/api/http');
+$('btn-openocd').onclick = () =>
+	runOneShot('openocd', 'OpenOCD', 'openocd bindto 0.0.0.0 :3333', '/api/openocd');
+$('btn-kill-openocd').onclick = () =>
+	runOneShot('kill-openocd', 'Kill OpenOCD', 'killall openocd', '/api/kill-openocd');
+$('btn-refresh-images').onclick = () => refreshMeta();
+$('btn-load').onclick = async () => {
+	const id = $('load-image').value;
+	if (!id) {
+		showError('No image — on PC: Sync images → Pi');
+		return;
+	}
+	await runOneShot('load', 'Load ' + id, 'openocd program images/' + id + '.elf', '/api/load', {image: id});
+	await refreshMeta();
+};
 
 $('btn-watch').onclick = async () => {
 	const job = ensureJob('watch', 'Watch log', 'tail ~/bench_watch.log', {longRunning: false, input: false});
@@ -324,12 +371,21 @@ $('btn-watch').onclick = async () => {
 async function openUart() {
 	showError('');
 	const port = $('uart-port').value.trim() || '/dev/ttyACM0';
-	const r = await api('/api/uart/open', {port});
+	const baud = Number(($('uart-baud') && $('uart-baud').value) || 115200);
+	localStorage.setItem('pi-uart-baud', String(baud));
+	const r = await api('/api/uart/open', {port, baud});
 	if (!r.ok) {
-		showError(r.error || 'UART open failed');
+		const msg = r.error || 'UART open failed';
+		showError(msg);
+		ensureJob('uart', 'UART', `uart ${port} ${baud}`, {longRunning: false, input: false});
+		appendLines('uart', [
+			`[uart error] ${msg}`,
+			'Usually: another holder of the port (PC GUI UART with ST-LINK=Pi), or OpenOCD just re-enumerated ttyACM0 — Close UART / Kill OpenOCD, wait 1s, try again.',
+		]);
+		setJobState('uart', 'failed');
 		return;
 	}
-	ensureJob('uart', 'UART', `uart ${port} 115200`, {longRunning: true, input: true});
+	ensureJob('uart', 'UART', `uart ${port} ${baud}`, {longRunning: true, input: true});
 	setJobState('uart', 'running');
 	if (uartEs) uartEs.close();
 	uartEs = new EventSource('/api/uart/stream');
@@ -377,12 +433,38 @@ $('send-text').addEventListener('keydown', (e) => {
 	}
 });
 
+function confirmed(button) {
+	if (button.classList.contains('armed')) {
+		button.classList.remove('armed');
+		button.textContent = button.dataset.label || button.textContent.replace(/^click again:\s*/i, '');
+		return true;
+	}
+	button.dataset.label = button.textContent;
+	button.classList.add('armed');
+	button.textContent = 'click again';
+	setTimeout(() => {
+		if (button.classList.contains('armed')) {
+			button.classList.remove('armed');
+			button.textContent = button.dataset.label;
+		}
+	}, 3000);
+	return false;
+}
+
 document.querySelectorAll('#command-bar [data-command]').forEach((btn) => {
-	btn.onclick = () => sendText(btn.dataset.command);
+	btn.onclick = () => {
+		if (btn.dataset.confirm && !confirmed(btn)) return;
+		sendText(btn.dataset.command);
+	};
 });
 document.querySelectorAll('#command-bar [data-led]').forEach((btn) => {
 	btn.onclick = () => sendText(`led ${$('led-colour').value} ${btn.dataset.led}`);
 });
+if ($('fault')) {
+	$('fault').onclick = () => {
+		if (confirmed($('fault'))) sendText(`fault ${$('fault-kind').value}`);
+	};
+}
 
 $('tasks-refresh').onclick = () => sendText('tasks');
 (() => {

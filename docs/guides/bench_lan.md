@@ -61,13 +61,19 @@ ssh pi@192.168.1.60
 ./build.sh pi-ops-gui stop
 ```
 
-| On Pi ops GUI | Not on Pi (stay on PC `./build.sh gui`) |
-|---------------|----------------------------------------|
-| UART + shell + task table | Build / Clean / options |
-| Nucleo LAN ping / curl / open | Semihosting, SWO |
-| Watch log (`bench_watch`) | Coverage PC/board, decode fault, analyzer |
-| (stretch #32: Load) | Run on PC, full job history across rebuilds |
+**PC GUI with ST-LINK on the Pi:** set **ST-LINK → Pi**. OpenOCD / Load / UART / Dump board go to the Pi. **Sync images → Pi** copies every built `h7-*` ELF to `~/firmware-bench/images/<target>.elf`. **Update Pi ops** redeploys the Pi page. Semi/SWO need the cable on this PC (those buttons hide when host is Pi).
 
+| Pi ops GUI | PC GUI only |
+|------------|-------------|
+| OpenOCD / Kill / Load (pick image) | Build / Clean / options |
+| UART (port + baud, default 115200) | Semihosting, SWO (ST-LINK on PC) |
+| Nucleo LAN | Decode, analyzer, Run on PC |
+| Watch log | Coverage reports; Dump board with ST-LINK=Pi |
+
+```sh
+./build.sh pi-sync              # all board ELFs → Pi images/
+./build.sh pi-load h7-rtos      # sync one + flash
+```
 ## Pi: first setup
 Scripts live in the **PC** firmware tree (`scripts/pi/`). They are not on the Pi until copied (`./build.sh pi-*`).
 

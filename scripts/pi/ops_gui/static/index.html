@@ -2,40 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>firmware — Pi ops</title>
+<title>firmware — Pi</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-	<h1>firmware <span class="hint" style="text-transform:none;letter-spacing:0;font-size:0.75em">Pi ops</span></h1>
-	<span class="hint">bench host — UART, Nucleo LAN, watch log (not the full build GUI)</span>
-	<span class="spacer"></span>
+	<h1>firmware <span class="hint" style="text-transform:none;letter-spacing:0;font-size:0.75em">Pi</span></h1>
 	<span class="hint" id="meta"></span>
+	<span class="spacer"></span>
 </header>
 
 <main>
 <aside id="aside">
 	<section>
-		<h2>Nucleo LAN</h2>
+		<h2>Board</h2>
+		<label class="field">image
+			<select id="load-image"></select>
+		</label>
 		<div class="buttons">
-			<button id="btn-ping" class="secondary" title="ping -c 3 192.168.1.61">Ping .61</button>
-			<button id="btn-http" class="secondary" title="curl http://192.168.1.61/">HTTP GET /</button>
-			<a class="button secondary" id="btn-browser" href="http://192.168.1.61/" target="_blank" rel="noopener">Open in browser</a>
+			<button id="btn-openocd">OpenOCD</button>
+			<button id="btn-kill-openocd" class="secondary">Kill OpenOCD</button>
+			<button id="btn-load">Load</button>
+			<button id="btn-refresh-images" class="secondary" title="rescan ~/firmware-bench/images">&#x21bb;</button>
 		</div>
-		<p class="hint">Same smoke as the PC GUI Nucleo LAN section. Needs ETH image + RJ45.</p>
 	</section>
 
 	<section>
-		<h2>Watch log</h2>
-		<div class="buttons">
-			<button id="btn-watch" class="secondary" title="~/bench_watch.log">Refresh log</button>
-		</div>
-		<p class="hint">Pi <code>bench_watch</code> timer (ping+curl every 5 min).</p>
-	</section>
-
-	<section>
-		<h2>UART</h2>
+		<h2>Logs</h2>
 		<div class="buttons">
 			<button id="btn-uart">UART</button>
 			<button id="btn-uart-close" class="secondary">Close UART</button>
@@ -43,10 +37,28 @@
 		<label class="field">port
 			<input id="uart-port" value="/dev/ttyACM0" spellcheck="false">
 		</label>
-		<p class="hint">ST-LINK VCP. Shell buttons and the task table appear only on the UART tab.</p>
+		<label class="field">baud
+			<select id="uart-baud"></select>
+		</label>
+	</section>
+
+	<section>
+		<h2>Nucleo LAN</h2>
+		<div class="buttons">
+			<button id="btn-ping" class="secondary">Ping .61</button>
+			<button id="btn-http" class="secondary">HTTP GET /</button>
+			<a class="button secondary" id="btn-browser" href="http://192.168.1.61/" target="_blank" rel="noopener">Open</a>
+		</div>
+	</section>
+
+	<section>
+		<h2>Watch log</h2>
+		<div class="buttons">
+			<button id="btn-watch" class="secondary">Refresh log</button>
+		</div>
 	</section>
 </aside>
-<div id="aside-resize" title="drag to resize sidebar"></div>
+<div id="aside-resize" title="drag to resize"></div>
 
 <section id="jobs">
 	<nav id="tabs"></nav>
@@ -68,12 +80,12 @@
 			<button id="save" class="secondary">Save</button>
 		</div>
 		<div class="toolbar" id="input-bar" hidden>
-			<input id="send-text" placeholder="text to send (Enter sends)" spellcheck="false" autocomplete="off">
-			<label>line ending
+			<input id="send-text" placeholder="text to send (Enter)" spellcheck="false" autocomplete="off">
+			<label>ending
 				<select id="line-ending">
-					<option value="&#10;">LF (\n)</option>
-					<option value="&#13;">CR (\r)</option>
-					<option value="&#13;&#10;">CR LF (\r\n)</option>
+					<option value="&#10;">LF</option>
+					<option value="&#13;">CR</option>
+					<option value="&#13;&#10;">CRLF</option>
 					<option value="">none</option>
 				</select>
 			</label>
@@ -86,6 +98,7 @@
 			<button class="secondary" data-command="status">status</button>
 			<button class="secondary" data-command="eth">eth</button>
 			<button class="secondary" data-command="errors">errors</button>
+			<button class="secondary" data-command="errors clear">errors clear</button>
 			<button class="secondary" data-command="leds sweep">leds sweep</button>
 			<span class="group">
 				<select id="led-colour">
@@ -96,6 +109,15 @@
 				<button class="secondary" data-led="on">on</button>
 				<button class="secondary" data-led="off">off</button>
 			</span>
+			<span class="group">
+				<select id="fault-kind">
+					<option value="div0">div0</option>
+					<option value="undef">undef</option>
+					<option value="invstate">invstate</option>
+				</select>
+				<button class="secondary" id="fault" data-confirm>fault</button>
+			</span>
+			<button class="secondary" data-command="reset" data-confirm>reset</button>
 		</div>
 		<div id="task-panel" hidden>
 			<div class="toolbar">
@@ -103,7 +125,7 @@
 				<span id="tasks-updated" class="hint"></span>
 				<span class="spacer"></span>
 				<label>
-					<input type="checkbox" id="tasks-auto"> refresh every
+					<input type="checkbox" id="tasks-auto"> every
 					<select id="tasks-interval">
 						<option value="2000">2 s</option>
 						<option value="5000" selected>5 s</option>
@@ -116,11 +138,11 @@
 				<thead><tr><th>task</th><th>pri</th><th>state</th><th>cpu</th><th>stack used</th></tr></thead>
 				<tbody></tbody>
 			</table>
-			<p id="tasks-empty" class="hint">No task table yet: press Refresh (sends <code>tasks</code>).</p>
+			<p id="tasks-empty" class="hint">Refresh to send <code>tasks</code>.</p>
 		</div>
 		<pre id="output"></pre>
 	</div>
-	<p id="empty" class="hint">No tabs yet. Use Nucleo LAN, Watch log, or UART on the left.</p>
+	<p id="empty" class="hint">No tabs yet.</p>
 	<p id="error" hidden></p>
 </section>
 </main>

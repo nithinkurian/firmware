@@ -3,8 +3,11 @@
 #
 #  ./build.sh pi-openocd              # start OpenOCD on Pi (bind 0.0.0.0:3333)
 #  ./build.sh pi-kill-openocd         # stop it
+#  ./build.sh pi-sync                 # scp all board ELFs → ~/firmware-bench/images/<id>.elf
+#  ./build.sh pi-load h7-rtos         # sync that ELF + openocd program on Pi
+#  ./build.sh pi-uart [--baud N] …    # run scripts/uart.py on the Pi (/dev/ttyACM0)
 #  ./build.sh pi-debug h7-rtos        # gdb -tui → 192.168.1.60:3333 (loads ELF)
-#  PI_HOST=pi@192.168.1.60 OPENOCD_HOST=192.168.1.60 ./build.sh pi-debug h7-rtos
+#  STLINK_HOST=pi ./build.sh load|openocd|uart|kill-openocd   # same via build.sh
 #
 #Docs: docs/guides/bench_lan.md
 set -euo pipefail
@@ -12,6 +15,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/scripts/pi"
 OPENOCD_HOST="${OPENOCD_HOST:-192.168.1.60}"
+UART_PORT="${UART_PORT:-/dev/ttyACM0}"
 GDB="${ARM_GCC_GDB:-$ROOT/tools/gcc-arm-none-eabi-10.3-2021.10/bin/arm-none-eabi-gdb}"
 [[ -x "$GDB" ]] || GDB="$(command -v arm-none-eabi-gdb || true)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build/scons}"
@@ -65,6 +69,43 @@ case "$mode" in
 		echo "Pi: $host — killall openocd"
 		ssh -o BatchMode=yes "$host" 'killall openocd 2>/dev/null && echo stopped || echo none'
 		;;
+	sync|pi-sync)
+		#Copy every board firmware.elf to ~/firmware-bench/images/<target>.elf on the Pi.
+		ssh -o BatchMode=yes "$host" 'mkdir -p ~/firmware-bench/images'
+		n=0
+		shopt -s nullglob
+		for elf in "$BUILD_DIR"/h7-*/firmware.elf; do
+			id="$(basename "$(dirname "$elf")")"
+			echo "sync $id → images/${id}.elf"
+			scp -o BatchMode=yes "$elf" "${host}:firmware-bench/images/${id}.elf"
+			n=$((n + 1))
+		done
+		[[ "$n" -gt 0 ]] || { echo "ERROR: no board ELFs under $BUILD_DIR/h7-*/ — build first" >&2; exit 1; }
+		echo "Pi: $host — synced $n image(s)"
+		;;
+	load|pi-load)
+		build_id="${1:-}"
+		[[ -n "$build_id" ]] || { echo "Usage: $0 load <build_id>" >&2; exit 2; }
+		elf="${BUILD_DIR}/${build_id}/firmware.elf"
+		[[ -f "$elf" ]] || { echo "ERROR: missing $elf — ./build.sh $build_id" >&2; exit 1; }
+		remote="firmware-bench/images/${build_id}.elf"
+		echo "Pi: $host — load $elf → $remote"
+		ssh -o BatchMode=yes "$host" 'mkdir -p ~/firmware-bench/images; killall openocd 2>/dev/null || true'
+		scp -o BatchMode=yes "$elf" "${host}:${remote}"
+		#Keep legacy path as a copy of the last load for old scripts.
+		ssh -o BatchMode=yes "$host" "cp \$HOME/${remote} \$HOME/firmware-bench/firmware.elf"
+		ssh -o BatchMode=yes "$host" \
+			"openocd -f board/st_nucleo_h743zi.cfg -c \"program \$HOME/${remote} verify reset exit\""
+		;;
+	uart|pi-uart)
+		#Run uart.py on the Pi (ST-LINK VCP). Extra args passed through (--baud, --expect, …).
+		ssh -o BatchMode=yes "$host" 'mkdir -p ~/firmware-bench'
+		scp -o BatchMode=yes "$ROOT/scripts/uart.py" "${host}:firmware-bench/uart.py"
+		# -tt so the GUI PTY can send stdin to the board.
+		echo "Pi: $host — uart.py $UART_PORT $*"
+		exec ssh -tt -o BatchMode=yes "$host" \
+			"python3 \$HOME/firmware-bench/uart.py --port $(printf '%q' "$UART_PORT") $(printf '%q ' "$@")"
+		;;
 	debug|pi-debug)
 		build_id="${1:-}"
 		[[ -n "$build_id" ]] || { echo "Usage: $0 debug <build_id>" >&2; exit 2; }
@@ -93,7 +134,7 @@ EOF
 		rm -f "$gdbinit"
 		;;
 	*)
-		echo "Usage: $0 openocd|kill-openocd|debug <build_id>" >&2
+		echo "Usage: $0 openocd|kill-openocd|sync|load <id>|uart [args]|debug <id>" >&2
 		exit 2
 		;;
 esac

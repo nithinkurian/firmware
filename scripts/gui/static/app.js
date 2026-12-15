@@ -317,19 +317,41 @@ function currentTarget() {
 	return config.targets.find((t) => t.name === $('target').value);
 }
 
-function updateForTarget() {
+function stlinkHost() {
+	return ($('stlink-host') && $('stlink-host').value) || 'local';
+}
+
+function updateVisibility() {
 	const target = currentTarget();
 	const isPc = target.board === 'pc';
-	for (const el of document.querySelectorAll('aside .board')) {
-		el.classList.toggle('disabled', isPc);
-		for (const control of el.querySelectorAll('button, input, textarea')) control.disabled = isPc;
-		if (el.matches('button')) el.disabled = isPc;
+	const onPi = !isPc && stlinkHost() === 'pi';
+	const onLocal = !isPc && stlinkHost() === 'local';
+	for (const el of document.querySelectorAll('.show-board')) {
+		el.hidden = isPc;
 	}
-	for (const el of document.querySelectorAll('aside .pc')) el.disabled = !isPc;
-	$('target-hint').textContent = isPc ? 'host build with pthreads: no board needed' :
-		`STM32H743 Nucleo-144, ${target.os === 'free' ? 'FreeRTOS' : 'custom RTOS'}`;
-	$('debug-command').textContent = `./build.sh debug ${target.name}`;
-	if (!isPc) $('debug-command').textContent += '  (with OpenOCD running)';
+	for (const el of document.querySelectorAll('.show-pc')) {
+		el.hidden = !isPc;
+	}
+	for (const el of document.querySelectorAll('.show-stlink-pi')) {
+		el.hidden = !onPi;
+	}
+	for (const el of document.querySelectorAll('.show-stlink-local')) {
+		el.hidden = !onLocal;
+	}
+	const hint = $('header-hint');
+	if (hint) {
+		hint.textContent = isPc ? 'pc target' :
+			(onPi ? 'ST-LINK on Pi' : 'ST-LINK on this PC');
+	}
+	const dbg = $('debug-command');
+	if (dbg) {
+		dbg.textContent = isPc ? '' :
+			`./build.sh ${onPi ? 'pi-debug' : 'debug'} ${target.name}`;
+	}
+}
+
+function updateForTarget() {
+	updateVisibility();
 }
 
 function buildControls() {
@@ -365,6 +387,17 @@ function buildControls() {
 	$('log-args').value = localStorage.getItem('log-args') || '';
 	$('log-args').onchange = () => localStorage.setItem('log-args', $('log-args').value);
 
+	const stlink = $('stlink-host');
+	if (stlink) {
+		stlink.value = localStorage.getItem('stlink-host') || 'local';
+		if (!(config.stlink_hosts || []).includes(stlink.value)) stlink.value = 'local';
+		stlink.onchange = () => {
+			localStorage.setItem('stlink-host', stlink.value);
+			updateVisibility();
+		};
+	}
+	if ($('pi-ops-link') && config.pi_ops_url) $('pi-ops-link').href = config.pi_ops_url;
+
 	const suites = $('test-suite');
 	for (const suite of config.test_suites) suites.add(new Option(suite, suite));
 	suites.value = localStorage.getItem('test-suite') || 'all';
@@ -380,12 +413,17 @@ function buildControls() {
 //extra: more request fields, e.g. the text or log file for decode
 async function start(action, scope, extra = {}) {
 	showError('');
+	const meta = config.actions[action];
+	if (!meta) {
+		showError('unknown action "' + action + '" — restart ./build.sh gui to load the new server');
+		return;
+	}
 	const request = {action, ...extra};
 	const target = currentTarget().name;
 	if (action === 'build') {
 		request.options = Object.fromEntries(Object.keys(config.options).map((n) => [n, $('opt-' + n).value]));
 		if (scope === 'target') request.target = target;
-	} else if (config.actions[action].target) {
+	} else if (meta.target) {
 		request.target = target;
 	}
 	if (['uart', 'semi', 'swo'].includes(action)) {
@@ -400,6 +438,11 @@ async function start(action, scope, extra = {}) {
 	if (action === 'coverage') {
 		request.kind = extra.kind;
 		if (extra.kind === 'dump') request.target = target;
+	}
+	//Board flash/console: follow ST-LINK host (local PC vs Pi).
+	if (['openocd', 'kill-openocd', 'load', 'uart', 'semi', 'swo', 'pi-ops-gui'].includes(action) ||
+		(action === 'coverage' && extra.kind === 'dump')) {
+		request.stlink_host = ($('stlink-host') && $('stlink-host').value) || 'local';
 	}
 	try {
 		const summary = await api('/api/jobs', request);
@@ -428,7 +471,8 @@ async function refreshLogs() {
 	}
 	if (!logs.length) list.add(new Option('no logs yet (UART, Semihosting and SWO save them)', ''));
 	if (logs.some((l) => l.name === previous)) list.value = previous;
-	$('decode-log').disabled = !logs.length || currentTarget().board === 'pc';
+	const decodeLog = $('decode-log');
+	if (decodeLog) decodeLog.disabled = !logs.length || currentTarget().board === 'pc';
 }
 
 function watchCoverageJob(id) {

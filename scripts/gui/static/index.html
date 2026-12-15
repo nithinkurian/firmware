@@ -9,9 +9,9 @@
 <body>
 <header>
 	<h1>firmware</h1>
-	<span class="hint">every button runs a <code>./build.sh</code> command, shown above its output</span>
+	<span class="hint" id="header-hint"></span>
 	<span class="spacer"></span>
-	<button id="clear-finished" class="secondary" title="close every tab whose command has ended">Clear finished</button>
+	<button id="clear-finished" class="secondary" title="close finished tabs">Clear finished</button>
 </header>
 
 <main>
@@ -19,74 +19,80 @@
 	<section>
 		<h2>Target</h2>
 		<select id="target"></select>
-		<p class="hint" id="target-hint"></p>
 	</section>
 
 	<section>
 		<h2>Build</h2>
 		<div class="options" id="options"></div>
 		<div class="buttons">
-			<button data-action="build" data-scope="target">Build target</button>
-			<button data-action="build" data-scope="all">Build all</button>
+			<button data-action="build" data-scope="target">Build</button>
+			<button data-action="build" data-scope="all" class="secondary">All</button>
 			<button data-action="clean" class="secondary">Clean</button>
 		</div>
 	</section>
 
-	<section class="board">
+	<section class="show-board">
+		<h2>ST-LINK</h2>
+		<label class="field">host
+			<select id="stlink-host">
+				<option value="local">This PC</option>
+				<option value="pi">Pi</option>
+			</select>
+		</label>
+		<div class="buttons">
+			<button data-action="pi-sync" class="secondary show-stlink-pi" title="./build.sh pi-sync">Sync images → Pi</button>
+			<button data-action="pi-ops-gui" class="secondary" title="./build.sh pi-ops-gui install">Update Pi ops</button>
+			<a class="button secondary" id="pi-ops-link" href="http://192.168.1.60:8765" target="_blank" rel="noopener">Open Pi ops</a>
+		</div>
+	</section>
+
+	<section class="show-board">
 		<h2>Board</h2>
 		<div class="buttons">
 			<button data-action="openocd">OpenOCD</button>
-			<button data-action="kill-openocd" class="secondary" title="./build.sh kill-openocd">Kill OpenOCD</button>
+			<button data-action="kill-openocd" class="secondary">Kill OpenOCD</button>
 			<button data-action="load">Load</button>
 		</div>
-		<p class="hint">Load needs OpenOCD running. With LOG_OUT=uart it stops OpenOCD when done; with semi or swo it leaves it running. Kill OpenOCD stops every openocd process before a fresh start.</p>
-	</section>
-
-	<section>
-		<h2>Nucleo LAN</h2>
-		<div class="buttons">
-			<button data-action="ping-eth" class="secondary" title="ping -c 5 -W 1 192.168.1.61">Ping .61</button>
-			<button data-action="http-eth" class="secondary" title="curl -v --max-time 5 http://192.168.1.61/">HTTP GET /</button>
-			<a class="button secondary" href="http://192.168.1.61/" target="_blank" rel="noopener" title="open the Nucleo page in a new tab">Open in browser</a>
-		</div>
-		<p class="hint">Host smoke against the board’s static IP (ARP/ICMP/HTTP). Needs the ETH image loaded and RJ45 linked. UART shell <code>eth</code> shows link and HTTP hits.</p>
 	</section>
 
 	<section>
 		<h2>Logs</h2>
 		<div class="buttons">
-			<button data-action="uart" class="board">UART</button>
-			<button data-action="semi" class="board">Semihosting</button>
-			<button data-action="swo" class="board">SWO</button>
-			<button data-action="run" class="pc">Run on PC</button>
+			<button data-action="uart" class="show-board">UART</button>
+			<button data-action="semi" class="show-board show-stlink-local">Semihosting</button>
+			<button data-action="swo" class="show-board show-stlink-local">SWO</button>
+			<button data-action="run" class="show-pc">Run on PC</button>
 		</div>
-		<label class="field board">extra arguments (UART, Semihosting, SWO)
-			<input id="log-args" placeholder="--port /dev/ttyACM0 --decode h7-rtos" spellcheck="false">
+		<label class="field show-board">extra args
+			<input id="log-args" placeholder="--port /dev/ttyACM0" spellcheck="false">
 		</label>
-		<p class="hint board">Each needs a build with the matching LOG_OUT (uart, semi, swo). Semihosting and SWO start their own OpenOCD: stop the OpenOCD job first.</p>
 	</section>
 
-	<section class="board">
-		<h2>Decode a fault</h2>
-		<p class="hint">Uses the target above; the dump's build= line picks the matching ELF.</p>
+	<section>
+		<h2>Nucleo LAN</h2>
 		<div class="buttons">
-			<button id="decode-tab" title="the fault lines in the tab shown on the right (UART, Semihosting, SWO)">From selected tab</button>
+			<button data-action="ping-eth" class="secondary">Ping .61</button>
+			<button data-action="http-eth" class="secondary">HTTP GET /</button>
+			<a class="button secondary" href="http://192.168.1.61/" target="_blank" rel="noopener">Open</a>
 		</div>
-		<label class="field">from a saved log (build/logs)
+	</section>
+
+	<section class="show-board">
+		<h2>Decode</h2>
+		<div class="buttons">
+			<button id="decode-tab">From tab</button>
+			<button id="decode-log" class="secondary">From log</button>
+			<button id="decode-text" class="secondary">From paste</button>
+		</div>
+		<label class="field">log
 			<span class="row">
 				<select id="log-file"></select>
-				<button id="refresh-logs" class="secondary" title="read build/logs again">&#x21bb;</button>
+				<button id="refresh-logs" class="secondary" title="refresh">&#x21bb;</button>
 			</span>
 		</label>
-		<div class="buttons">
-			<button id="decode-log">From log</button>
-		</div>
-		<label class="field">or paste the fault lines
-			<textarea id="fault-text" rows="4" placeholder="fault : ... lines" spellcheck="false"></textarea>
+		<label class="field">paste
+			<textarea id="fault-text" rows="3" placeholder="fault : …" spellcheck="false"></textarea>
 		</label>
-		<div class="buttons">
-			<button id="decode-text">From pasted text</button>
-		</div>
 	</section>
 
 	<section>
@@ -97,22 +103,20 @@
 		<div class="buttons">
 			<button data-action="test">Run tests</button>
 		</div>
-		<p class="hint">No board needed. smoke and gui build the pc target first; all runs every suite, as CI does.</p>
 	</section>
 
 	<section>
 		<h2>Coverage</h2>
-		<p class="hint" id="coverage-status">Checking reports…</p>
+		<p class="hint" id="coverage-status"></p>
 		<div class="buttons">
-			<button id="coverage-pc" title="./build.sh coverage pc">Run PC</button>
-			<button id="coverage-dump" class="board" title="./build.sh coverage dump &lt;target&gt; (GDB call; OpenOCD writes .gcda)">Dump board</button>
-			<button id="coverage-board" title="./build.sh coverage board (after Dump board)">Board report</button>
-			<button id="coverage-view-pc" class="secondary" disabled title="open build/coverage/report/index.html">View PC</button>
-			<button id="coverage-view-board" class="secondary" disabled title="open build/coverage/board/index.html">View board</button>
-			<button id="coverage-refresh" class="secondary" title="read report status again">&#x21bb;</button>
+			<button id="coverage-pc">Run PC</button>
+			<button id="coverage-dump" class="show-board">Dump board</button>
+			<button id="coverage-board">Board report</button>
+			<button id="coverage-view-pc" class="secondary" disabled>View PC</button>
+			<button id="coverage-view-board" class="secondary" disabled>View board</button>
+			<button id="coverage-refresh" class="secondary">&#x21bb;</button>
 		</div>
 		<pre id="coverage-summary" class="hint" hidden></pre>
-		<p class="hint">PC: unit tests + smoke. Board: COVERAGE=1 load, exercise, <strong>Dump board</strong> (in-RAM bundle + one GDB memory dump — job tab shows <code>finished (N .gcda) in Xs</code>), then Board report → View board. Enable <strong>PC time</strong> on the job toolbar for host wall-clock stamps. See docs/guides/coverage.md.</p>
 	</section>
 
 	<section>
@@ -120,10 +124,10 @@
 		<div class="buttons">
 			<button data-action="analyzer" class="secondary">Logic analyzer</button>
 		</div>
-		<p class="hint">Debugging (gdb -tui) needs a terminal: <code id="debug-command"></code></p>
+		<p class="hint"><code id="debug-command"></code></p>
 	</section>
 </aside>
-<div id="aside-resize" title="drag to resize sidebar"></div>
+<div id="aside-resize" title="drag to resize"></div>
 
 <section id="jobs">
 	<nav id="tabs"></nav>
@@ -140,36 +144,36 @@
 				<label><input type="checkbox" data-level="D" checked>D</label>
 			</span>
 			<label><input type="checkbox" id="follow" checked>follow</label>
-			<label title="prefix each line with the PC clock (HH:MM:SS.mmm); UART/Semi/SWO also get --host-time in the log"><input type="checkbox" id="pc-time">PC time</label>
-			<button id="clear" class="secondary" title="empty this tab's output; the command keeps running">Clear</button>
+			<label title="host wall-clock on each line"><input type="checkbox" id="pc-time">PC time</label>
+			<button id="clear" class="secondary">Clear</button>
 			<button id="save" class="secondary">Save</button>
-			<button id="rerun" title="run the same command again in this tab">Rerun</button>
+			<button id="rerun">Rerun</button>
 			<button id="stop">Stop</button>
 			<button id="close" class="secondary">Close</button>
 		</div>
 		<div class="toolbar" id="input-bar" hidden>
-			<input id="send-text" placeholder="text to send (Enter sends)" spellcheck="false" autocomplete="off">
-			<label>line ending
-				<select id="line-ending" title="added after the text, nothing else is">
-					<option value="&#10;">LF (\n)</option>
-					<option value="&#13;">CR (\r)</option>
-					<option value="&#13;&#10;">CR LF (\r\n)</option>
+			<input id="send-text" placeholder="text to send (Enter)" spellcheck="false" autocomplete="off">
+			<label>ending
+				<select id="line-ending">
+					<option value="&#10;">LF</option>
+					<option value="&#13;">CR</option>
+					<option value="&#13;&#10;">CRLF</option>
 					<option value="">none</option>
 				</select>
 			</label>
 			<button id="send">Send</button>
 		</div>
-		<div class="toolbar" id="command-bar" hidden title="console shell commands (src/app/shell.c), sent with the line ending above">
+		<div class="toolbar" id="command-bar" hidden>
 			<span class="group-label">shell</span>
 			<button class="secondary" data-command="help">help</button>
 			<button class="secondary" data-command="tasks">tasks</button>
 			<button class="secondary" data-command="status">status</button>
-			<button class="secondary" data-command="eth" title="Ethernet: link, 192.168.1.61, MAC, RX/TX, HTTP hits — also try http://192.168.1.61/">eth</button>
+			<button class="secondary" data-command="eth">eth</button>
 			<button class="secondary" data-command="errors">errors</button>
 			<button class="secondary" data-command="errors clear">errors clear</button>
-			<button class="secondary" data-command="leds sweep" title="bench 16-LED morpho bank chase">leds sweep</button>
+			<button class="secondary" data-command="leds sweep">leds sweep</button>
 			<span class="group">
-				<select id="led-colour" title="LED">
+				<select id="led-colour">
 					<option>yellow</option>
 					<option>blue</option>
 					<option selected>red</option>
@@ -178,39 +182,39 @@
 				<button class="secondary" data-led="off">off</button>
 			</span>
 			<span class="group">
-				<select id="fault-kind" title="UsageFault to cause: the board prints a dump and stops">
+				<select id="fault-kind">
 					<option value="div0">div0</option>
 					<option value="undef">undef</option>
 					<option value="invstate">invstate</option>
 				</select>
-				<button class="secondary" id="fault" title="click twice: the board prints a fault dump and stops">fault</button>
+				<button class="secondary" id="fault" data-confirm>fault</button>
 			</span>
-			<button class="secondary" data-command="reset" data-confirm title="click twice: the board restarts">reset</button>
+			<button class="secondary" data-command="reset" data-confirm>reset</button>
 		</div>
 		<div id="task-panel" hidden>
 			<div class="toolbar">
-				<button id="tasks-toggle" class="secondary" title="show or hide the task table">&#x25BE; tasks</button>
+				<button id="tasks-toggle" class="secondary">&#x25BE; tasks</button>
 				<span id="tasks-updated" class="hint"></span>
 				<span class="spacer"></span>
-				<label title="send tasks to the firmware every few seconds; each answer also shows in the output">
-					<input type="checkbox" id="tasks-auto"> refresh every
+				<label>
+					<input type="checkbox" id="tasks-auto"> every
 					<select id="tasks-interval">
 						<option value="2000">2 s</option>
 						<option value="5000" selected>5 s</option>
 						<option value="10000">10 s</option>
 					</select>
 				</label>
-				<button id="tasks-refresh" class="secondary" title="send tasks once">Refresh</button>
+				<button id="tasks-refresh" class="secondary">Refresh</button>
 			</div>
 			<table id="task-table">
 				<thead><tr><th>task</th><th>pri</th><th>state</th><th>cpu</th><th>stack used</th></tr></thead>
 				<tbody></tbody>
 			</table>
-			<p id="tasks-empty" class="hint">No task table yet: press Refresh (it sends the shell's tasks command).</p>
+			<p id="tasks-empty" class="hint">Refresh to send <code>tasks</code>.</p>
 		</div>
 		<pre id="output"></pre>
 	</div>
-	<p id="empty" class="hint">No commands yet. Pick a target and press a button.</p>
+	<p id="empty" class="hint">No commands yet.</p>
 	<p id="error" hidden></p>
 </section>
 </main>

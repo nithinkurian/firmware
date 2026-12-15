@@ -40,7 +40,11 @@ Commands:
   pi-static             - copy scripts/pi/set_static_ips.sh to the Pi and run it (eth .60, wifi .4)
   pi-openocd            - start OpenOCD on the Pi (GDB :3333 on LAN). Stop: pi-kill-openocd
   pi-debug <target>     - arm-none-eabi-gdb on PC → Pi OpenOCD (roadmap #30). OPENOCD_HOST=.60
-  pi-ops-gui [install|stop] - thin Pi ops GUI (uart / ping .61 / watch log) on :8765 (#31)
+  pi-sync               - scp all board ELFs → Pi ~/firmware-bench/images/<target>.elf
+  pi-load <target>      - scp that ELF into images/ + flash via OpenOCD on the Pi
+  pi-uart [uart.py args] - UART console on the Pi (/dev/ttyACM0)
+  pi-ops-gui [install|stop] - Pi ops GUI (uart / load image / ping / watch) on :8765
+  STLINK_HOST=pi|local  - with pi, openocd/kill-openocd/load/uart go to the Pi (PC GUI uses this)
   test [suite...]       - the tests that need no board (default all): lint static uart swo consoles
                           kernel driver smoke gui; see test/run_tests.sh (static needs cppcheck)
   coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
@@ -184,11 +188,40 @@ while [[ $# -gt 0 ]]; do
 			shift
 			exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" debug "$@"
 			;;
+		pi-sync)
+			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" sync
+			;;
+		pi-load)
+			shift
+			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" load "$@"
+			;;
+		pi-uart)
+			shift
+			exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" uart "$@"
+			;;
 		pi-ops-gui)
 			shift
 			exec bash "${SCRIPT_DIR}/scripts/pi/deploy_ops_gui.sh" "$@"
 			;;
-		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer|imager)
+		openocd|kill-openocd|load|uart)
+			#STLINK_HOST=pi → ST-LINK plugged into the Pi; local (default) → this machine.
+			if [[ "${STLINK_HOST:-local}" == pi ]]; then
+				case "$1" in
+					openocd) exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" openocd ;;
+					kill-openocd) exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" kill-openocd ;;
+					load)
+						shift
+						BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" load "$@"
+						;;
+					uart)
+						shift
+						exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" uart "$@"
+						;;
+				esac
+			fi
+			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
+			;;
+		loadsemi|debug|debugsemi|run|semi|swo|decode|analyzer|imager)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"
 			;;
 		-h|--help|help)

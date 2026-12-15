@@ -410,7 +410,16 @@ case "$action" in
         build_id="${1:-}"
         [[ -n "$build_id" ]] || die "coverage-dump requires a build id"
         [[ -n "$ARM_GCC_GDB" ]] || die "arm-none-eabi-gdb not found; set ARM_GCC_GDB or install gcc-arm-none-eabi"
-        require_openocd
+        #ST-LINK on Pi: GDB on PC → OpenOCD on OPENOCD_HOST (default .60). Else localhost.
+        gdb_host="127.0.0.1"
+        if [[ "${STLINK_HOST:-local}" == pi ]]; then
+            gdb_host="${OPENOCD_HOST:-192.168.1.60}"
+            if ! timeout 0.3 bash -c "echo >/dev/tcp/${gdb_host}/3333" 2>/dev/null; then
+                die "OpenOCD not reachable at ${gdb_host}:3333 (ST-LINK on Pi). On PC: ./build.sh pi-openocd — or Pi ops GUI OpenOCD"
+            fi
+        else
+            require_openocd
+        fi
         elf="${BUILD_DIR}/${build_id}/firmware.elf"
         script="${REPO_ROOT}/src/bsp/h7/gdb/coverage_dump.gdb"
         [[ -f "$elf" ]] || die "no build for '${build_id}' in ${BUILD_DIR}"
@@ -421,20 +430,26 @@ case "$action" in
         clear_board_gcda
         [[ -x "${GCOV_STAGING_SH}" ]] || chmod +x "${GCOV_STAGING_SH}"
         "${GCOV_STAGING_SH}" prepare "${BUILD_DIR}"
-        echo "coverage-dump: ${elf#"${REPO_ROOT}"/} (in-RAM bundle → GDB dump memory → ${GCOV_STAGING})"
+        dump_script="$script"
+        if [[ "$gdb_host" != "127.0.0.1" ]]; then
+            dump_script=$(mktemp)
+            sed "s/localhost:3333/${gdb_host}:3333/" "$script" >"$dump_script"
+        fi
+        echo "coverage-dump: ${elf#"${REPO_ROOT}"/} → ${gdb_host}:3333 (in-RAM bundle → GDB dump memory → ${GCOV_STAGING})"
         dump_t0=$(date +%s)
         set +e
         timeout --signal=INT --kill-after=10 60 "${ARM_GCC_GDB}" -batch -nx -quiet \
-            --command="$script" "$elf"
+            --command="$dump_script" "$elf"
         dump_status=$?
         set -e
+        [[ "$dump_script" != "$script" ]] && rm -f "$dump_script"
         dump_secs=$(( $(date +%s) - dump_t0 ))
         if (( dump_secs >= 60 )); then
             dump_took="$((dump_secs / 60))m$((dump_secs % 60))s"
         else
             dump_took="${dump_secs}s"
         fi
-        echo -e 'resume\n' | nc -w 1 127.0.0.1 4444 >/dev/null 2>&1 || true
+        echo -e 'resume\n' | nc -w 1 "${gdb_host}" 4444 >/dev/null 2>&1 || true
         "${GCOV_STAGING_SH}" relocate "${BUILD_DIR}"
         n_gcda=0
         for dir in \

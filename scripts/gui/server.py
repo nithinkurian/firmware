@@ -87,6 +87,8 @@ ACTIONS = {
 	'coverage': (False, False, False),	#kind pc|board|dump → ./build.sh coverage <kind> [target]
 	'ping-eth': (False, False, False),	#host: ping Nucleo static IP
 	'http-eth': (False, False, False),	#host: curl GET http://Nucleo/
+	'pi-ops-gui': (False, False, False),	#deploy/update Pi ops GUI
+	'pi-sync': (False, False, False),	#scp all board ELFs to Pi images/
 }
 NUCLEO_ETH_IP = '192.168.1.61'
 TEST_SCRIPT = REPO_ROOT / 'test' / 'run_tests.sh'
@@ -135,7 +137,11 @@ def read_config():
 		'COVERAGE': {'values': list(values['coverage_values']), 'default': '0'},
 	}
 	actions = {name: {'target': t, 'board': b, 'long': l} for name, (t, b, l) in ACTIONS.items()}
-	return {'targets': targets, 'options': options, 'actions': actions, 'test_suites': test_suites()}
+	return {
+		'targets': targets, 'options': options, 'actions': actions, 'test_suites': test_suites(),
+		'stlink_hosts': ['local', 'pi'],
+		'pi_ops_url': os.environ.get('PI_OPS_URL', 'http://192.168.1.60:8765'),
+	}
 
 
 def test_suites():
@@ -428,12 +434,45 @@ def command_for(request, config):
 	if action == 'run' and targets[target]['board'] != 'pc':
 		raise BadRequest('run is for the pc target; use load or semi for the board')
 
+	stlink = str(request.get('stlink_host') or os.environ.get('STLINK_HOST') or 'local')
+	if stlink not in ('local', 'pi'):
+		raise BadRequest('stlink_host must be local or pi')
+
 	if action == 'ping-eth':
 		return (['ping', '-c', '5', '-W', '1', NUCLEO_ETH_IP],
 			'ping ' + NUCLEO_ETH_IP, None)
 	if action == 'http-eth':
 		url = 'http://%s/' % NUCLEO_ETH_IP
 		return (['curl', '-sS', '-v', '--max-time', '5', url], 'curl ' + url, None)
+	if action == 'pi-ops-gui':
+		return ([str(BUILD_SH), 'pi-ops-gui', 'install'], 'Update Pi ops', None)
+	if action == 'pi-sync':
+		return ([str(BUILD_SH), 'pi-sync'], 'Sync images → Pi', None)
+
+	#ST-LINK on Pi: call pi-* wrappers explicitly (do not rely on env alone).
+	if stlink == 'pi' and action in ('openocd', 'kill-openocd', 'load', 'uart'):
+		if action == 'openocd':
+			return ([str(BUILD_SH), 'pi-openocd'], 'openocd (ST-LINK on Pi)', None)
+		if action == 'kill-openocd':
+			return ([str(BUILD_SH), 'pi-kill-openocd'], 'kill-openocd (ST-LINK on Pi)', None)
+		if action == 'load':
+			return ([str(BUILD_SH), 'pi-load', target], 'load %s (ST-LINK on Pi)' % target, None)
+		#uart — baud + extra args like the local path
+		argv = [str(BUILD_SH), 'pi-uart']
+		try:
+			extra = shlex.split(request.get('args') or '')
+		except ValueError as error:
+			raise BadRequest('extra arguments: %s' % error)
+		baud = str(request.get('baud') or '')
+		if baud and '--baud' not in extra:
+			if baud not in config['options']['BAUD']['values']:
+				raise BadRequest('BAUD=%s is not one of %s' % (baud, config['options']['BAUD']['values']))
+			if baud != config['options']['BAUD']['default']:
+				argv += ['--baud', baud]
+		argv += extra
+		return (argv, 'uart (ST-LINK on Pi)', None)
+	if stlink == 'pi' and action in ('semi', 'swo'):
+		raise BadRequest('semi/swo need ST-LINK on this PC (OpenOCD capture); use UART with ST-LINK on Pi, or move the cable')
 
 	argv = [str(BUILD_SH)]
 	cleanup = None
@@ -480,6 +519,9 @@ def command_for(request, config):
 				raise BadRequest('coverage dump is for board targets, not ' + target)
 			argv.append(target)
 			title += ' ' + target
+			if stlink == 'pi':
+				title += ' (ST-LINK on Pi)'
+				argv = ['env', 'STLINK_HOST=pi'] + argv
 	else:
 		argv.append(action)
 		if target:
@@ -701,7 +743,7 @@ class Handler(BaseHTTPRequestHandler):
 		self.send_response(HTTPStatus.OK)
 		self.send_header('Content-Type', ctype)
 		self.send_header('Content-Length', str(len(body)))
-		self.send_header('Cache-Control', 'no-cache')
+		self.send_header('Cache-Control', 'no-store')
 		self.end_headers()
 		self.wfile.write(body)
 

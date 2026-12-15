@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Thin bench ops GUI for the Pi (roadmap #31).
+"""Thin bench ops GUI for the Pi (roadmap #31–32).
 
-UART (/dev/ttyACM0), ping/curl Nucleo .61, tail ~/bench_watch.log.
+OpenOCD / Load, UART (/dev/ttyACM0), ping/curl Nucleo .61, tail ~/bench_watch.log.
 Not the full build GUI — Cursor/build stay on the PC.
 
   python3 server.py [--port 8765] [--bind 0.0.0.0] [--uart /dev/ttyACM0] [--baud 115200]
@@ -30,9 +30,38 @@ except ImportError:
 
 NUCLEO_IP = os.environ.get('NUCLEO_IP', '192.168.1.61')
 WATCH_LOG = Path(os.environ.get('BENCH_WATCH_LOG', str(Path.home() / 'bench_watch.log')))
+IMAGES_DIR = Path.home() / 'firmware-bench' / 'images'
 STATIC = Path(__file__).resolve().parent / 'static'
 MAX_LINES = 5000
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
+#Same list / default as SConstruct baud_rates / baud_default.
+BAUD_RATES = ['9600', '19200', '38400', '57600', '115200', '230400', '460800', '921600',
+	'1000000', '2000000', '3000000', '4000000']
+BAUD_DEFAULT = '115200'
+
+
+def list_images():
+	"""Board ELFs synced from the PC (pi-sync / pi-load)."""
+	out = []
+	if IMAGES_DIR.is_dir():
+		for path in sorted(IMAGES_DIR.glob('*.elf')):
+			st = path.stat()
+			out.append({
+				'id': path.stem,
+				'path': str(path),
+				'size': st.st_size,
+				'mtime': st.st_mtime,
+			})
+	legacy = Path.home() / 'firmware-bench' / 'firmware.elf'
+	if not out and legacy.is_file():
+		st = legacy.stat()
+		out.append({
+			'id': 'firmware',
+			'path': str(legacy),
+			'size': st.st_size,
+			'mtime': st.st_mtime,
+		})
+	return out
 
 
 class UartSession:
@@ -143,15 +172,21 @@ def make_handler(state: State):
 			if path == '/api/status':
 				with state.lock:
 					uart_on = state.uart is not None
+				images = list_images()
 				return self._json(HTTPStatus.OK, {
 					'nucleo_ip': NUCLEO_IP,
 					'uart_port': state.uart_port,
 					'baud': state.baud,
+					'baud_rates': BAUD_RATES,
+					'baud_default': BAUD_DEFAULT,
 					'uart_open': uart_on,
 					'watch_log': str(WATCH_LOG),
 					'watch_exists': WATCH_LOG.is_file(),
 					'pyserial': serial is not None,
+					'images': images,
 				})
+			if path == '/api/images':
+				return self._json(HTTPStatus.OK, {'images': list_images()})
 			if path == '/api/watch':
 				qs = parse_qs(urlparse(self.path).query)
 				n = int(qs.get('n', ['40'])[0])
@@ -181,20 +216,22 @@ def make_handler(state: State):
 				return self._json(HTTPStatus.OK, {'ok': rc == 0, 'output': out})
 			if path == '/api/uart/open':
 				port = (body.get('port') or state.uart_port or '/dev/ttyACM0').strip()
+				baud = int(body.get('baud') or state.baud or 115200)
 				with state.lock:
 					if state.uart:
-						if state.uart.port == port:
+						if state.uart.port == port and state.uart.baud == baud:
 							return self._json(HTTPStatus.OK, {'ok': True, 'already': True})
 						state.uart.stop()
 						state.uart = None
 					try:
 						state.uart_port = port
-						sess = UartSession(port, state.baud)
+						state.baud = baud
+						sess = UartSession(port, baud)
 						sess.start()
 						state.uart = sess
 					except Exception as exc:
 						return self._json(HTTPStatus.OK, {'ok': False, 'error': str(exc)})
-				return self._json(HTTPStatus.OK, {'ok': True})
+				return self._json(HTTPStatus.OK, {'ok': True, 'port': port, 'baud': baud})
 			if path == '/api/uart/close':
 				with state.lock:
 					if state.uart:
@@ -213,6 +250,72 @@ def make_handler(state: State):
 				except Exception as exc:
 					return self._json(HTTPStatus.OK, {'ok': False, 'error': str(exc)})
 				return self._json(HTTPStatus.OK, {'ok': True})
+			if path == '/api/load':
+				#Flash a synced image (id from /api/images) or legacy firmware.elf.
+				image_id = str(body.get('image') or '').strip()
+				images = {i['id']: Path(i['path']) for i in list_images()}
+				if image_id and image_id in images:
+					elf = images[image_id]
+				elif image_id:
+					return self._json(HTTPStatus.OK, {
+						'ok': False,
+						'output': f'unknown image {image_id!r} — on PC: Sync images → Pi or ./build.sh pi-sync',
+					})
+				elif 'firmware' in images:
+					elf = images['firmware']
+				elif images:
+					elf = next(iter(images.values()))
+				else:
+					return self._json(HTTPStatus.OK, {
+						'ok': False,
+						'output': f'no images in {IMAGES_DIR} — on PC: Sync images → Pi or ./build.sh pi-sync / pi-load',
+					})
+				st = elf.stat()
+				header = f'programming {elf} ({st.st_size} bytes, mtime {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))})\n'
+				with state.lock:
+					if state.uart:
+						state.uart.stop()
+						state.uart = None
+				rc, out = run_cmd([
+					'openocd', '-f', 'board/st_nucleo_h743zi.cfg',
+					'-c', f'program {elf} verify reset exit',
+				], timeout=120)
+				return self._json(HTTPStatus.OK, {'ok': rc == 0, 'output': header + out})
+			if path == '/api/openocd':
+				#GDB server for PC ./build.sh pi-debug / coverage dump (bind LAN :3333).
+				with state.lock:
+					if state.uart:
+						state.uart.stop()
+						state.uart = None
+				run_cmd(['killall', 'openocd'], timeout=5)
+				time.sleep(0.3)
+				log = Path('/tmp/openocd_bench.log')
+				try:
+					with open(log, 'w') as logf:
+						subprocess.Popen(
+							['openocd', '-f', 'board/st_nucleo_h743zi.cfg',
+								'-c', 'bindto 0.0.0.0', '-c', 'init', '-c', 'arm semihosting enable'],
+							stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+				except Exception as exc:
+					return self._json(HTTPStatus.OK, {'ok': False, 'output': str(exc)})
+				ok = False
+				for _ in range(20):
+					time.sleep(0.25)
+					rc, _ = run_cmd(['bash', '-c', 'ss -ltn 2>/dev/null | grep -q ":3333 "'], timeout=2)
+					if rc == 0:
+						ok = True
+						break
+				tail = log.read_text(errors='replace')[-2000:] if log.is_file() else ''
+				return self._json(HTTPStatus.OK, {
+					'ok': ok,
+					'output': ('listening :3333 (LAN)\n' if ok else 'failed to open :3333\n') + tail,
+				})
+			if path == '/api/kill-openocd':
+				rc, out = run_cmd(['killall', 'openocd'], timeout=5)
+				return self._json(HTTPStatus.OK, {
+					'ok': True,
+					'output': out.strip() or ('stopped' if rc == 0 else 'none running'),
+				})
 			self._send(HTTPStatus.NOT_FOUND, b'not found', 'text/plain')
 
 		def _file(self, path: Path, content_type: str):
@@ -264,7 +367,7 @@ def main():
 	ap.add_argument('--port', type=int, default=8765)
 	ap.add_argument('--bind', default='0.0.0.0')
 	ap.add_argument('--uart', default=os.environ.get('UART_PORT', '/dev/ttyACM0'))
-	ap.add_argument('--baud', type=int, default=int(os.environ.get('UART_BAUD', '115200')))
+	ap.add_argument('--baud', type=int, default=int(os.environ.get('UART_BAUD', BAUD_DEFAULT)))
 	args = ap.parse_args()
 
 	state = State(args.uart, args.baud)

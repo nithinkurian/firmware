@@ -25,7 +25,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 29 | Pi UART console: `uart.py` / `./build.sh uart` equivalent over SSH; shell `help`/`tasks` | Done — `/dev/ttyACM0` @ 115200; `help`/`tasks` OK |
 | 30 | Optional: OpenOCD on Pi, **GDB on PC** → `192.168.1.60:3333` (Cursor debug, cable stays on Pi) | Done — `./build.sh pi-openocd` / `pi-debug` |
 | 31 | Ops GUI on Pi: uart + ping/curl `.61` + watch-log tail (LAN bind / SSH tunnel); **not** full build GUI | Done — `./build.sh pi-ops-gui` → http://192.168.1.60:8765 |
-| 32 | Stretch: Pi GUI **Load** button (OpenOCD on Pi) | Pending — after 28 + 31 |
+| 32 | Pi GUI OpenOCD/Load + PC GUI ST-LINK host = Pi (openocd/load/uart/dump/update ops) | Done |
 | 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Pending — after 26 (HW check now; FW later) |
 | 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Pending — after 33 (big FW; after LEDs OK is fine) |
 | 35 | Pi: second TTY from CDC; ops GUI / shell over CDC as well as ST‑LINK VCP | Pending — after 34 |
@@ -53,7 +53,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-**Next:** **#32** stretch Load in ops GUI, or **#33** plug user USB; Fri/Sat kit → morpho **#7–15**. CDC FW **#34** after LEDs OK. Stages: [Firmware stages](#firmware-stages).
+**Next:** **#33** plug user USB; Fri/Sat kit → morpho **#7–15**. CDC FW **#34** after LEDs OK. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.

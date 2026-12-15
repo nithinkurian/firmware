@@ -29,8 +29,9 @@ aside {
 	width: var(--aside-width, 320px); flex: 0 0 auto; overflow-y: auto; padding: 0.8em;
 	border-right: none; background: var(--panel);
 }
-aside section { margin-bottom: 1.2em; }
+aside section { margin-bottom: 1em; }
 aside .disabled { opacity: 0.45; }
+aside [hidden], button[hidden], a[hidden], label[hidden] { display: none !important; }
 #aside-resize {
 	flex: 0 0 5px; cursor: col-resize; background: var(--line); position: relative; z-index: 2;
 }

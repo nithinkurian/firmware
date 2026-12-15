@@ -71,7 +71,9 @@ a.button:hover { filter: brightness(1.15); border-color: var(--accent); }
 #send-text { flex: 1; min-width: 12em; font-family: monospace; }
 #command-bar .group-label { color: var(--muted); font-size: 0.85em; }
 #command-bar button { padding-left: 0.6em; padding-right: 0.6em; }
+#command-bar button.armed { border-color: var(--warn); color: var(--warn); }
 #command-bar .group { display: inline-flex; gap: 0.3em; padding-left: 0.6em; border-left: 1px solid var(--line); }
+#load-image { width: 100%; }
 
 #task-panel { margin-bottom: 0.4em; }
 #task-panel[hidden], #task-panel.collapsed #task-table, #task-panel.collapsed #tasks-empty { display: none; }

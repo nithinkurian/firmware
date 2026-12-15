@@ -137,6 +137,9 @@ class GuiServerTest(unittest.TestCase):
 		self.assertIn('kill-openocd', config['actions'])
 		self.assertIn('ping-eth', config['actions'])
 		self.assertIn('http-eth', config['actions'])
+		self.assertIn('pi-ops-gui', config['actions'])
+		self.assertIn('pi-sync', config['actions'])
+		self.assertEqual(config['stlink_hosts'], ['local', 'pi'])
 		self.assertNotIn('loadsemi', config['actions'])
 		listed = subprocess.run(['bash', 'test/run_tests.sh', '--list'], cwd=REPO_ROOT, capture_output=True, text=True)
 		self.assertEqual(config['test_suites'], ['all'] + listed.stdout.split())
@@ -147,6 +150,25 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual(config['options']['COVERAGE']['values'], ['0', '1'])
 		self.assertEqual(config['options']['COVERAGE']['default'], '0')
 		self.assertIn('coverage', config['actions'])
+
+	def test_stlink_host_pi_uses_pi_wrappers(self):
+		status, job = self.request('/api/jobs', {
+			'action': 'load', 'target': 'h7-rtos', 'stlink_host': 'pi',
+		})
+		self.assertEqual(status, 201, job)
+		self.assertIn('pi-load', job['command'])
+		self.assertIn('(ST-LINK on Pi)', job['title'])
+		self.request('/api/jobs/%d/stop' % job['id'], {})
+		status, job = self.request('/api/jobs', {
+			'action': 'openocd', 'target': 'h7-rtos', 'stlink_host': 'pi',
+		})
+		self.assertEqual(status, 201, job)
+		self.assertIn('pi-openocd', job['command'])
+		self.request('/api/jobs/%d/stop' % job['id'], {})
+		status, reply = self.request('/api/jobs', {
+			'action': 'semi', 'target': 'h7-rtos', 'stlink_host': 'pi', 'args': '--port - --no-log',
+		})
+		self.assertEqual(status, 400, reply)
 
 	def test_uart_listens_at_build_baud(self):
 		for baud, args, expect in (('921600', '--port - --no-log', 'uart h7-rtos --baud 921600 --port - --no-log'),
