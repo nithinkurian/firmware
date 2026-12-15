@@ -25,19 +25,19 @@ static void console_received(void *unused)
 #if defined(LOG_OUT_SEMI)
 #include "drv/hal_semihosting.h"
 #define LOG_DRIVER	(&hal_semihosting)
-#define LOG_NAME	"semi"
+#define LOG_NAME	"semi (debugger)"
 #define LOG_GET_BAUD	0U		//no baud rate: the debugger polls
 #define LOG_CAN_READ	false
 #elif defined(LOG_OUT_SWO)
 #include "drv/hal_swo.h"
 #define LOG_DRIVER	(&hal_swo)
-#define LOG_NAME	"swo"
+#define LOG_NAME	"SWO (PB3)"
 #define LOG_GET_BAUD	HAL_SWO_IOCTL_GET_BAUD
 #define LOG_CAN_READ	false	//SWO only goes out
 #elif defined(LOG_OUT_CDC)
 #include "drv/hal_usb_cdc.h"
 #define LOG_DRIVER	hal_usb_cdc_console
-#define LOG_NAME	"cdc"
+#define LOG_NAME	"CDC (user USB)"
 #define LOG_GET_BAUD	0U		//USB packet framing, no UART baud
 #define LOG_CAN_READ	true
 static const hal_usb_cdc_config_t console_config = { .on_receive = console_received };
@@ -45,7 +45,7 @@ static const hal_usb_cdc_config_t console_config = { .on_receive = console_recei
 #else
 #include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
-#define LOG_NAME	"uart"
+#define LOG_NAME	"UART (ST-LINK VCP)"
 #define LOG_GET_BAUD	HAL_USART_IOCTL_GET_BAUD
 #define LOG_CAN_READ	true
 #ifndef CONSOLE_BAUD

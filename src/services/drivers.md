@@ -188,7 +188,7 @@ Not yet tested on the board; the prescaler assumes the trace clock is the CPU cl
 | `log_output_init()` | `driver_init(drv, NULL)` and `driver_start`; false if either fails (`main` turns the red LED on) |
 | `log_output_write(buffer, length)` | `driver_write`; used by `log_write` (`services/log.c`) and newlib's `_write` (`bsp/h7/startup/syscalls.c`, so `printf` too) |
 | `log_output_flush()` | `DRIVER_IOCTL_FLUSH`; `cpu_halt` calls it so the last line gets out |
-| `log_output_name()` | `"uart"`, `"semi"` or `"swo"`, for the boot banner |
+| `log_output_name()` | `"UART (ST-LINK VCP)"`, `"CDC (user USB)"`, `"semi (debugger)"` or `"SWO (PB3)"`, for the boot banner |
 
 The build only links the driver that is used: the others' code is in the library, but nothing references it.
 

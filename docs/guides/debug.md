@@ -38,7 +38,7 @@ With `LOG_OUT=semi` OpenOCD must keep running, because it answers every semihost
 | `semi` | `hal_semihosting` (`bsp/h7/drv/hal_semihosting.c`) | Semihosting `SYS_WRITE` to `:tt`: the **OpenOCD** terminal |
 | `swo` | `hal_swo` (`bsp/h7/drv/hal_swo.c`) | ITM stimulus port 0 on the SWO pin (PB3), 2 Mbit/s NRZ, captured by OpenOCD through the ST-LINK |
 
-Only the selected driver is started, and the boot banner names it (`log output: cdc`). The PC build has stand-ins that write to stdout. User USB still enumerates on H7 when `LOG_OUT=uart` (stack always started); the shell stays on USART3 until `LOG_OUT=cdc`.
+Only the selected driver is started, and the boot banner names it (`log output: CDC (user USB)` or `UART (ST-LINK VCP)`). The PC build has stand-ins that write to stdout. User USB still enumerates on H7 when `LOG_OUT=uart` (stack always started); the shell stays on USART3 until `LOG_OUT=cdc`.
 `log_write` formats a whole line and hands it over in one call, skipping stdio buffering. Output before `log_output_init()` is dropped by the driver state check; the lamp test covers that window. If the driver fails to start, the red LED goes on.
 
 The UART driver copies each buffer into a 1 KB ring in one go (interrupts off for a few microseconds) and `USART3_IRQHandler` sends it byte by byte. Lines from different tasks therefore never mix, which they did when every byte was sent by polling and a 1 ms tick could switch tasks mid-line. In handler mode or with interrupts masked (fault handlers, PendSV, critical sections) it drains the ring and sends by polling, so fault dumps still come out in order.

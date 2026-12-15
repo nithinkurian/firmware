@@ -44,6 +44,9 @@
 #include "hal_watchdog.h"
 #include "hal_eth.h"
 #include "hal_usb.h"
+#if defined(LOG_OUT_CDC)
+#include "drv/hal_usb_cdc.h"
+#endif
 #include "rtos.h"
 
 #define WATCHDOG_TIMEOUT_MS	2000	//IWDG1; blink must feed within this
@@ -357,6 +360,13 @@ static void usb_task(void* parameters)
 	while(1)
 	{
 		hal_usb_task();
+#if defined(LOG_OUT_CDC)
+		/* Early boot lines may miss the host; re-announce when the ACM is opened. */
+		if(hal_usb_cdc_take_host_open())
+		{
+			LOG_INF("boot", "log output: %s", log_output_name());
+		}
+#endif
 		rtos_delay_ms(USB_POLL_MS);
 	}
 }

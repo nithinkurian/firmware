@@ -33,9 +33,16 @@
 		<div class="buttons">
 			<button id="btn-uart">UART</button>
 		</div>
-		<label class="field">port
-			<input id="uart-port" value="/dev/ttyACM0" spellcheck="false">
+		<label class="field">console
+			<select id="uart-console-kind">
+				<option value="stlink">ST-LINK VCP (USART3)</option>
+				<option value="cdc">MCU CDC (user USB CN13)</option>
+			</select>
 		</label>
+		<p class="hint" id="uart-console-hint">Match firmware LOG_OUT: uart↔ST-LINK, cdc↔CDC</p>
+		<div class="buttons">
+			<button id="btn-refresh-ports" class="secondary" title="rescan ST-LINK / CDC">&#x21bb; ports</button>
+		</div>
 		<label class="field">baud
 			<select id="uart-baud"></select>
 		</label>

@@ -5,7 +5,7 @@ Every line comes from `LOG_ERR/WRN/INF/DBG` in `src/services/include/log.h` and 
 ```text
 00:00:00.000 I boot   : h7 CustomRTOS build=09174b55 git=fb61fd8 (Dec 11 2026 00:15:02)
 00:00:00.000 I boot   : reset cause: NRST pin (reset button or ST-LINK), clock: PLL1 400 MHz (HSI)
-00:00:00.000 I boot   : log output: uart at 115200 baud, tx and rx by DMA
+00:00:00.000 I boot   : log output: UART (ST-LINK VCP) at 115200 baud, tx and rx by DMA
 00:00:00.001 I boot   : starting the scheduler, a message every 5000 ms
 00:00:05.009 I status : messages sent=1 received=0
 00:00:05.009 I stack  : blink 912/2048 (44%), notify 840/2048 (41%), rx 1004/2048 (49%), timer 1144/2048 (55%)
@@ -80,7 +80,11 @@ ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'
 # expect 0483:374b (ST-LINK → ttyACM0) and cafe:4001 (CDC → ttyACM1)
 ./build.sh pi-uart --port /dev/ttyACM1 --send 'help\n' --expect 'shell +: > help'
 ```
-BAUD is ignored (USB packet framing). Flash still goes through ST-LINK/OpenOCD. Dual-shell mux (both ports at once) is out of scope — [Roadmap #35](../roadmap.md).
+BAUD is ignored (USB packet framing). Flash still goes through ST-LINK/OpenOCD.
+
+**Pi / PC GUI:** pick **console** from the labeled list (ST-LINK VCP vs MCU CDC) — no path typing. Boot banner says `log output: CDC (user USB)` or `UART (ST-LINK VCP)`. Redeploy Pi page: `./build.sh pi-ops-gui`.
+
+Dual-shell mux (both ports at once) is out of scope.
 
 ## Semihosting console
 For an image built with `LOG_OUT=semi`. `./build.sh semi <target>` is the same console as `uart`, but semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.

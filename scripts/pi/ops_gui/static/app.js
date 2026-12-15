@@ -299,6 +299,45 @@ function fillImageSelect(images, keep) {
 	if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev;
 }
 
+let consolePortsCache = [];
+
+function consoleKind() {
+	return ($('uart-console-kind') && $('uart-console-kind').value) || 'stlink';
+}
+
+function resolveConsolePort(kind) {
+	const hit = (consolePortsCache || []).find((p) => p.kind === (kind || consoleKind()));
+	if (hit) return hit.path;
+	return (kind || consoleKind()) === 'cdc' ? '/dev/ttyACM1' : '/dev/ttyACM0';
+}
+
+function updateConsoleHint() {
+	const hint = $('uart-console-hint');
+	if (!hint) return;
+	const kind = consoleKind();
+	const path = resolveConsolePort(kind);
+	const found = (consolePortsCache || []).some((p) => p.kind === kind);
+	hint.textContent = found
+		? `Opens ${path}. Firmware LOG_OUT must be ${kind === 'cdc' ? 'cdc' : 'uart'} for shell here.`
+		: `No ${kind} device yet — using ${path}. Plug cables / click ↻ ports.`;
+}
+
+async function refreshPorts() {
+	try {
+		const r = await api('/api/serial/ports');
+		consolePortsCache = r.ports || [];
+		showError('');
+	} catch (e) {
+		consolePortsCache = [];
+		showError(String(e.message || e));
+	}
+	updateConsoleHint();
+}
+
+function selectedUartPort() {
+	return resolveConsolePort(consoleKind());
+}
+
 async function refreshMeta() {
 	const s = await api('/api/status');
 	$('meta').textContent =
@@ -312,6 +351,7 @@ async function refreshMeta() {
 			localStorage.getItem('pi-uart-baud'));
 	}
 	fillImageSelect(s.images || []);
+	await refreshPorts();
 	return s;
 }
 
@@ -372,9 +412,11 @@ $('btn-watch').onclick = async () => {
 
 async function openUart() {
 	showError('');
-	const port = $('uart-port').value.trim() || '/dev/ttyACM0';
+	const port = selectedUartPort();
 	const baud = Number(($('uart-baud') && $('uart-baud').value) || 115200);
 	localStorage.setItem('pi-uart-baud', String(baud));
+	localStorage.setItem('pi-uart-console-kind', consoleKind());
+	localStorage.setItem('pi-uart-port', port);
 	const r = await api('/api/uart/open', {port, baud});
 	if (!r.ok) {
 		const msg = r.error || 'UART open failed';
@@ -382,7 +424,7 @@ async function openUart() {
 		ensureJob('uart', 'UART', `uart ${port} ${baud}`, {longRunning: false, input: false});
 		appendLines('uart', [
 			`[uart error] ${msg}`,
-			'Usually: another holder of the port (PC GUI UART with ST-LINK=Pi), or OpenOCD just re-enumerated ttyACM0 — Stop UART / Kill OpenOCD, wait 1s, try again.',
+			'Usually: another holder of the port (PC GUI UART with ST-LINK=Pi), or OpenOCD just re-enumerated ACM — Stop UART / Kill OpenOCD, wait 1s, try again.',
 		]);
 		setJobState('uart', 'failed');
 		return;
@@ -399,6 +441,18 @@ async function openUart() {
 }
 
 $('btn-uart').onclick = () => openUart();
+if ($('btn-refresh-ports')) {
+	$('btn-refresh-ports').onclick = () => refreshPorts();
+}
+const kindEl = $('uart-console-kind');
+if (kindEl) {
+	const saved = localStorage.getItem('pi-uart-console-kind');
+	if (saved === 'cdc' || saved === 'stlink') kindEl.value = saved;
+	kindEl.onchange = () => {
+		localStorage.setItem('pi-uart-console-kind', kindEl.value);
+		updateConsoleHint();
+	};
+}
 
 async function stopUart() {
 	await api('/api/uart/close', {});

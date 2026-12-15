@@ -27,6 +27,7 @@ import argparse
 import codecs
 import datetime
 import glob
+import json
 import os
 import re
 import select
@@ -58,14 +59,68 @@ def port_error(message):
 	sys.exit(EXIT_PORT)
 
 
+def classify_serial_name(name):
+	"""kind for a by-id basename or tty node: stlink | cdc | other (roadmap #34–35)."""
+	n = name.lower()
+	#ST-LINK VCP (0483:374b) — match before generic "stm"
+	if re.search(r'st-?link|stm32.?stlink|0483_374', n):
+		return 'stlink'
+	#TinyUSB CDC (cafe:4001, product Nucleo-H743 CDC)
+	if re.search(r'cafe|nucleo-h743|firmware_nucleo|4001', n):
+		return 'cdc'
+	if 'cdc' in n:
+		return 'cdc'
+	return 'other'
+
+
+def list_ports():
+	"""Serial devices for console: [{path, label, kind, device}]. Prefer /dev/serial/by-id."""
+	seen = {}	#realpath → entry (dedupe by-id vs ttyACM*)
+	entries = []
+
+	def add(path, kind, label):
+		try:
+			real = os.path.realpath(path)
+		except OSError:
+			real = path
+		if real in seen:
+			return
+		entry = {'path': path, 'label': label, 'kind': kind, 'device': real}
+		seen[real] = entry
+		entries.append(entry)
+
+	for path in sorted(glob.glob('/dev/serial/by-id/*')):
+		base = os.path.basename(path)
+		kind = classify_serial_name(base)
+		try:
+			dev = os.path.basename(os.path.realpath(path))
+		except OSError:
+			dev = base
+		if kind == 'stlink':
+			label = f'ST-LINK VCP ({dev})'
+		elif kind == 'cdc':
+			label = f'MCU CDC ({dev})'
+		else:
+			label = f'{base} ({dev})'
+		add(path, kind, label)
+
+	for path in sorted(glob.glob('/dev/ttyACM*') + glob.glob('/dev/ttyUSB*')):
+		add(path, 'other', os.path.basename(path))
+
+	order = {'cdc': 0, 'stlink': 1, 'other': 2}
+	entries.sort(key=lambda e: (order.get(e['kind'], 9), e['path']))
+	return entries
+
+
 def find_port():
-	"""ST-LINK virtual COM port: stable /dev/serial/by-id name if present, else the first ttyACM."""
-	by_id = sorted(p for p in glob.glob('/dev/serial/by-id/*') if re.search(r'st-?link|stm', p, re.I))
-	if by_id:
-		return by_id[0]
-	acm = sorted(glob.glob('/dev/ttyACM*'))
-	if acm:
-		return acm[0]
+	"""ST-LINK VCP: by-id if present, else first ttyACM. Use list_ports() / --port for CDC."""
+	ports = list_ports()
+	for entry in ports:
+		if entry['kind'] == 'stlink':
+			return entry['path']
+	for entry in ports:
+		if entry['device'].startswith('/dev/ttyACM') or entry['path'].startswith('/dev/ttyACM'):
+			return entry['path']
 	port_error('No serial port found (no /dev/serial/by-id/*STLink*, no /dev/ttyACM*). '
 			   'Is the board connected? Use --port to choose one.')
 
@@ -155,7 +210,13 @@ def main():
 	parser.add_argument('--no-colour', action='store_true', help='strip ANSI colours on screen')
 	parser.add_argument('--send', action='append', default=[], metavar='TEXT',
 						help=r'bytes to send once the port is open, with \n \r \t \xNN escapes; repeatable')
+	parser.add_argument('--list-ports', action='store_true',
+						help='print ST-LINK/CDC serial ports as JSON and exit')
 	args = parser.parse_args()
+
+	if args.list_ports:
+		print(json.dumps({'ports': list_ports()}))
+		sys.exit(EXIT_OK)
 
 	expects = [re.compile(p) for p in args.expect]
 	fails = [re.compile(p) for p in args.fail]

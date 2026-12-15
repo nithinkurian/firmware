@@ -51,3 +51,8 @@ static const driver_ops_t cdc_ops = {
 
 DRIVER_DEFINE(hal_usb_cdc, "usb-cdc (stdio)", &cdc_ops);
 driver_t *const hal_usb_cdc_console = &hal_usb_cdc;
+
+bool hal_usb_cdc_take_host_open(void)
+{
+	return false;
+}

@@ -58,8 +58,18 @@
 			<button data-action="swo" class="show-board show-stlink-local">SWO</button>
 			<button data-action="run" class="show-pc">Run PC</button>
 		</div>
+		<label class="field show-board">console
+			<select id="uart-console-kind">
+				<option value="stlink">ST-LINK VCP (USART3)</option>
+				<option value="cdc">MCU CDC (user USB CN13)</option>
+			</select>
+		</label>
+		<p class="hint show-board" id="uart-console-hint">Ports live on the machine with the USB cables (Pi if ST-LINK=Pi). Match LOG_OUT: uart↔ST-LINK, cdc↔CDC.</p>
+		<div class="buttons show-board">
+			<button type="button" id="btn-refresh-console" class="secondary" title="rescan ports on ST-LINK host">&#x21bb; ports</button>
+		</div>
 		<label class="field show-board">extra args
-			<input id="log-args" placeholder="--port /dev/ttyACM0" spellcheck="false">
+			<input id="log-args" placeholder="--expect …" spellcheck="false">
 		</label>
 	</section>
 

@@ -25,4 +25,7 @@ typedef struct
 
 extern driver_t *const hal_usb_cdc_console;
 
+/* True once after the host opens CDC (DTR); clear by calling. Used to re-print the boot log-output line. */
+bool hal_usb_cdc_take_host_open(void);
+
 #endif /* HAL_USB_CDC_H */

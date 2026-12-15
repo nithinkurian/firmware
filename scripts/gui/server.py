@@ -14,6 +14,7 @@ Python standard library only. Listens on 127.0.0.1, so only this machine can rea
 API (JSON):
   GET  /api/config            targets and option values, read from SConstruct; test suites from test/run_tests.sh
   GET  /api/logs              saved logs in build/logs, newest first
+  GET  /api/serial/ports      ST-LINK/CDC ports (?host=local|pi); labels for the console picker
   GET  /api/jobs              all jobs: id, title, command, state, exit code
   POST /api/jobs              {"action", "target", "options": {...}, "args": "...", "baud": "..." (uart),
                                "text": "..." or "log": "<name in build/logs>" (decode),
@@ -61,8 +62,11 @@ from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+UART_PY = REPO_ROOT / 'scripts' / 'uart.py'
+PI_HOST = os.environ.get('PI_HOST', 'pi@192.168.1.60')
 STATIC_DIR = Path(__file__).resolve().parent / 'static'
 BUILD_SH = REPO_ROOT / 'build.sh'
 LOG_DIR = REPO_ROOT / 'build' / 'logs'	#where uart and semi save their logs (scripts/uart.py)
@@ -115,6 +119,28 @@ def literal_assignments(path, names):
 				except ValueError:
 					pass
 	return found
+
+
+def list_serial_ports(host='local'):
+	"""ST-LINK / CDC ports for the console picker. host=pi lists on the Pi over SSH."""
+	if host == 'local':
+		result = subprocess.run([sys.executable, str(UART_PY), '--list-ports'],
+			capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=10)
+		if result.returncode != 0:
+			raise RuntimeError((result.stderr or result.stdout or 'list-ports failed').strip())
+		return json.loads(result.stdout)
+	if host != 'pi':
+		raise ValueError('host must be local or pi')
+	#Ensure uart.py is on the Pi, then list there (ACM numbers live on the Pi USB bus).
+	subprocess.run(['scp', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4',
+		str(UART_PY), f'{PI_HOST}:firmware-bench/uart.py'],
+		capture_output=True, text=True, timeout=20, check=False)
+	remote = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4', PI_HOST,
+		'mkdir -p ~/firmware-bench && python3 ~/firmware-bench/uart.py --list-ports'],
+		capture_output=True, text=True, timeout=25)
+	if remote.returncode != 0:
+		raise RuntimeError((remote.stderr or remote.stdout or 'pi list-ports failed').strip())
+	return json.loads(remote.stdout)
 
 
 def read_config():
@@ -643,7 +669,8 @@ class Handler(BaseHTTPRequestHandler):
 		return job
 
 	def do_GET(self):
-		path = self.path.split('?', 1)[0]
+		parsed = urlparse(self.path)
+		path = parsed.path
 		parts = path.strip('/').split('/')
 		if path == '/api/config':
 			self.send_json(read_config())
@@ -651,6 +678,12 @@ class Handler(BaseHTTPRequestHandler):
 			self.send_json([job.summary() for job in self.server.jobs.all()])
 		elif path == '/api/logs':
 			self.send_json(saved_logs())
+		elif path == '/api/serial/ports':
+			host = (parse_qs(parsed.query).get('host') or ['local'])[0]
+			try:
+				self.send_json(list_serial_ports(host))
+			except Exception as error:
+				self.send_json({'error': str(error), 'ports': []}, HTTPStatus.BAD_GATEWAY)
 		elif path == '/api/coverage':
 			self.send_json(coverage_status())
 		elif len(parts) >= 2 and parts[0] == 'coverage' and parts[1] in COV_DIRS:

@@ -28,7 +28,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 32 | Pi GUI OpenOCD/Load + PC GUI ST-LINK host = Pi (openocd/load/uart/dump/update ops) | Done |
 | 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Done — cable + LD power |
 | 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Done — TinyUSB on CN13; `cafe:4001` → `/dev/ttyACM1`; `LOG_OUT=cdc` shell |
-| 35 | Pi: second TTY from CDC; ops GUI / shell over CDC as well as ST‑LINK VCP | Pending — after 34 |
+| 35 | Pi: second TTY from CDC; ops GUI / shell over CDC as well as ST‑LINK VCP | Done — ops GUI port picker (ST-LINK vs CDC); `pi-uart --port` |
 | — | DFU / bulk / MSC over user USB | **Later** — not in this plan |
 
 ### B — Morpho / modules (after Fri/Sat kit)
@@ -53,7 +53,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-**Next:** Fri/Sat kit → morpho **#7–15**, or CDC on ops GUI **#35**. Stages: [Firmware stages](#firmware-stages).
+**Next:** Fri/Sat kit → morpho **#7–15**. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -96,7 +96,7 @@ Done — second micro‑USB: Nucleo **user USB** (CN13, STM32 OTG FS) into a Pi 
 Done — TinyUSB DWC2 + CDC ACM on PA11/PA12; HSI48 USB clock; `LOG_OUT=cdc`. Pi: `lsusb` shows `cafe:4001` and a second `/dev/ttyACM*` (usually `ttyACM1`). Flash stays OpenOCD/ST‑LINK. See [Console](guides/console.md#usb-cdc-console) / [Bench LAN](guides/bench_lan.md).
 
 ### 35 — Use CDC on the Pi
-Two serial devices: ST‑LINK VCP (debug/console) + CDC (MCU USB). Point uart tool / ops GUI at CDC when useful; keep ST‑LINK for OpenOCD/load.
+Done — ops GUI port dropdown (ST-LINK VCP vs MCU CDC, by-id when present); `./build.sh pi-uart --port /dev/ttyACM1`. OpenOCD/load stay on ST-LINK. See [Console](guides/console.md#usb-cdc-console) / [Bench LAN](guides/bench_lan.md).
 
 ### 6 — DS1302 coin cell
 Buy when ready for DS1302 keep-alive. Not a blocker for #13–15.

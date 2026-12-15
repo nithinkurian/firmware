@@ -43,7 +43,11 @@ case "$mode" in
 		;;
 esac
 
-ssh -o BatchMode=yes "$host" "mkdir -p $remote_dir/static"
+ssh -o BatchMode=yes "$host" "mkdir -p $remote_dir/static ~/firmware-bench"
+#uart.py list_ports() used by ops GUI (#35 ST-LINK vs CDC picker)
+scp -o BatchMode=yes \
+	"$ROOT/scripts/uart.py" \
+	"${host}:firmware-bench/uart.py"
 scp -o BatchMode=yes \
 	"$SRC/server.py" \
 	"$SRC/ops-gui.service" \

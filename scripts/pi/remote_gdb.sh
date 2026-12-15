@@ -5,7 +5,8 @@
 #  ./build.sh pi-kill-openocd         # stop it
 #  ./build.sh pi-sync                 # scp all board ELFs → ~/firmware-bench/images/<id>.elf
 #  ./build.sh pi-load h7-rtos         # sync that ELF + openocd program on Pi
-#  ./build.sh pi-uart [--baud N] …    # run scripts/uart.py on the Pi (/dev/ttyACM0)
+#  ./build.sh pi-uart [--port /dev/ttyACM1] …  # Pi UART (default UART_PORT=/dev/ttyACM0 ST-LINK;
+#                                              # CDC: --port /dev/ttyACM1 or by-id)
 #  ./build.sh pi-debug h7-rtos        # gdb -tui → 192.168.1.60:3333 (loads ELF)
 #  STLINK_HOST=pi ./build.sh load|openocd|uart|kill-openocd   # same via build.sh
 #
@@ -98,13 +99,26 @@ case "$mode" in
 			"openocd -f board/st_nucleo_h743zi.cfg -c \"program \$HOME/${remote} verify reset exit\""
 		;;
 	uart|pi-uart)
-		#Run uart.py on the Pi (ST-LINK VCP). Extra args passed through (--baud, --expect, …).
+		#Run uart.py on the Pi (ST-LINK VCP or MCU CDC). Extra args passed through.
+		#If the caller already has --port, do not inject UART_PORT (avoids a double --port).
 		ssh -o BatchMode=yes "$host" 'mkdir -p ~/firmware-bench'
 		scp -o BatchMode=yes "$ROOT/scripts/uart.py" "${host}:firmware-bench/uart.py"
+		has_port=0
+		for a in "$@"; do
+			case "$a" in
+				--port|--port=*) has_port=1; break ;;
+			esac
+		done
 		# -tt so the GUI PTY can send stdin to the board.
-		echo "Pi: $host — uart.py $UART_PORT $*"
-		exec ssh -tt -o BatchMode=yes "$host" \
-			"python3 \$HOME/firmware-bench/uart.py --port $(printf '%q' "$UART_PORT") $(printf '%q ' "$@")"
+		if [[ "$has_port" -eq 1 ]]; then
+			echo "Pi: $host — uart.py $*"
+			exec ssh -tt -o BatchMode=yes "$host" \
+				"python3 \$HOME/firmware-bench/uart.py $(printf '%q ' "$@")"
+		else
+			echo "Pi: $host — uart.py $UART_PORT $*"
+			exec ssh -tt -o BatchMode=yes "$host" \
+				"python3 \$HOME/firmware-bench/uart.py --port $(printf '%q' "$UART_PORT") $(printf '%q ' "$@")"
+		fi
 		;;
 	debug|pi-debug)
 		build_id="${1:-}"

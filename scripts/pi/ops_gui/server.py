@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Thin bench ops GUI for the Pi (roadmap #31–32).
+"""Thin bench ops GUI for the Pi (roadmap #31–35).
 
-OpenOCD / Load, UART (/dev/ttyACM0), ping/curl Nucleo .61, tail ~/bench_watch.log.
+OpenOCD / Load, UART (ST-LINK VCP or MCU CDC), ping/curl Nucleo .61, tail ~/bench_watch.log.
 Not the full build GUI — Cursor/build stay on the PC.
 
   python3 server.py [--port 8765] [--bind 0.0.0.0] [--uart /dev/ttyACM0] [--baud 115200]
@@ -27,6 +27,25 @@ try:
 	import serial
 except ImportError:
 	serial = None
+
+#list_ports from scripts/uart.py (repo) or ~/firmware-bench/uart.py (Pi deploy)
+def _import_list_ports():
+	here = Path(__file__).resolve()
+	candidates = [
+		here.parents[2] / 'uart.py',					# scripts/pi/ops_gui → scripts/uart.py
+		Path.home() / 'firmware-bench' / 'uart.py',
+	]
+	for path in candidates:
+		if path.is_file():
+			import importlib.util
+			spec = importlib.util.spec_from_file_location('fw_uart', path)
+			mod = importlib.util.module_from_spec(spec)
+			spec.loader.exec_module(mod)
+			return mod.list_ports
+	raise ImportError('uart.py with list_ports not found (deploy scripts/uart.py too)')
+
+
+list_ports = _import_list_ports()
 
 NUCLEO_IP = os.environ.get('NUCLEO_IP', '192.168.1.61')
 WATCH_LOG = Path(os.environ.get('BENCH_WATCH_LOG', str(Path.home() / 'bench_watch.log')))
@@ -187,6 +206,9 @@ def make_handler(state: State):
 				})
 			if path == '/api/images':
 				return self._json(HTTPStatus.OK, {'images': list_images()})
+			if path == '/api/serial/ports':
+				ports = list_ports()
+				return self._json(HTTPStatus.OK, {'ports': ports})
 			if path == '/api/watch':
 				qs = parse_qs(urlparse(self.path).query)
 				n = int(qs.get('n', ['40'])[0])

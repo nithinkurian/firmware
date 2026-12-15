@@ -7,12 +7,14 @@
 #include "tusb.h"
 #include <stddef.h>
 #include <string.h>
+#include <stdbool.h>
 
 #define WRITE_SPIN_LIMIT	1000000U
 
 static void (*rx_cb)(void *arg);
 static void *rx_arg;
 static bool started;
+static volatile bool host_open_event;
 
 static driver_status_t cdc_init_op(driver_t *drv, const void *config)
 {
@@ -130,11 +132,30 @@ static const driver_ops_t cdc_ops = {
 DRIVER_DEFINE(hal_usb_cdc, "usb-cdc", &cdc_ops);
 driver_t *const hal_usb_cdc_console = &hal_usb_cdc;
 
+bool hal_usb_cdc_take_host_open(void)
+{
+	if(!host_open_event) {
+		return false;
+	}
+	host_open_event = false;
+	return true;
+}
+
 /* TinyUSB: host opened the CDC data interface — runs under tud_task (lock already held). */
 void tud_cdc_rx_cb(uint8_t itf)
 {
 	(void)itf;
 	if(rx_cb != NULL) {
 		rx_cb(rx_arg);
+	}
+}
+
+/* DTR set when a terminal opens the ACM device; do not LOG here (would nest under the USB lock). */
+void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
+{
+	(void)itf;
+	(void)rts;
+	if(dtr) {
+		host_open_event = true;
 	}
 }

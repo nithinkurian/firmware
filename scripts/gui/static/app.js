@@ -321,6 +321,45 @@ function stlinkHost() {
 	return ($('stlink-host') && $('stlink-host').value) || 'local';
 }
 
+let consolePortsCache = [];
+
+function consoleKind() {
+	return ($('uart-console-kind') && $('uart-console-kind').value) || 'stlink';
+}
+
+function resolveConsolePort(kind, ports) {
+	const list = ports || consolePortsCache || [];
+	const hit = list.find((p) => p.kind === kind);
+	if (hit) return hit.path;
+	//Fallback when list is empty (SSH blip): ACM numbers on the Pi USB bus
+	return kind === 'cdc' ? '/dev/ttyACM1' : '/dev/ttyACM0';
+}
+
+function updateConsoleHint() {
+	const hint = $('uart-console-hint');
+	if (!hint) return;
+	const kind = consoleKind();
+	const path = resolveConsolePort(kind);
+	const host = stlinkHost() === 'pi' ? 'Pi' : 'this PC';
+	const logOut = ($('opt-LOG_OUT') && $('opt-LOG_OUT').value) || 'uart';
+	const match = (kind === 'cdc' && logOut === 'cdc') || (kind === 'stlink' && logOut === 'uart');
+	hint.textContent = `Opens ${path} on the ${host}. LOG_OUT=${logOut}` +
+		(match ? '' : ` — build/load LOG_OUT=${kind === 'cdc' ? 'cdc' : 'uart'} for shell on this console`);
+}
+
+async function refreshConsolePorts() {
+	const host = stlinkHost() === 'pi' ? 'pi' : 'local';
+	try {
+		const r = await api('/api/serial/ports?host=' + encodeURIComponent(host));
+		consolePortsCache = r.ports || [];
+		showError('');
+	} catch (error) {
+		consolePortsCache = [];
+		showError(error.message || String(error));
+	}
+	updateConsoleHint();
+}
+
 function updateVisibility() {
 	const target = currentTarget();
 	const isPc = target.board === 'pc';
@@ -352,6 +391,7 @@ function updateVisibility() {
 		dbg.textContent = isPc ? '' :
 			`./build.sh ${onPi ? 'pi-debug' : 'debug'} ${target.name}`;
 	}
+	if (!isPc) refreshConsolePorts();
 }
 
 function updateForTarget() {
@@ -388,8 +428,40 @@ function buildControls() {
 		label.appendChild(input);
 		options.appendChild(label);
 	}
-	$('log-args').value = localStorage.getItem('log-args') || '';
+	{
+		//Drop stale --port from saved extras; console kind owns the port now.
+		let savedArgs = localStorage.getItem('log-args') || '';
+		savedArgs = savedArgs.replace(/(^|\s)--port(=\S+|\s+\S+)/g, ' ').replace(/\s+/g, ' ').trim();
+		$('log-args').value = savedArgs;
+		localStorage.setItem('log-args', savedArgs);
+	}
 	$('log-args').onchange = () => localStorage.setItem('log-args', $('log-args').value);
+	if ($('btn-refresh-console')) {
+		$('btn-refresh-console').onclick = () => refreshConsolePorts();
+	}
+	const kindEl = $('uart-console-kind');
+	const logOutEl = $('opt-LOG_OUT');
+	if (kindEl) {
+		const savedKind = localStorage.getItem('uart-console-kind');
+		if (savedKind === 'cdc' || savedKind === 'stlink') {
+			kindEl.value = savedKind;
+		} else if (logOutEl && logOutEl.value === 'cdc') {
+			kindEl.value = 'cdc';
+		}
+		kindEl.onchange = () => {
+			localStorage.setItem('uart-console-kind', kindEl.value);
+			updateConsoleHint();
+		};
+	}
+	if (logOutEl) {
+		logOutEl.addEventListener('change', () => {
+			if (kindEl && (logOutEl.value === 'cdc' || logOutEl.value === 'uart')) {
+				kindEl.value = logOutEl.value === 'cdc' ? 'cdc' : 'stlink';
+				localStorage.setItem('uart-console-kind', kindEl.value);
+			}
+			updateConsoleHint();
+		});
+	}
 
 	const stlink = $('stlink-host');
 	if (stlink) {
@@ -434,6 +506,14 @@ async function start(action, scope, extra = {}) {
 		let args = $('log-args').value.trim();
 		if (pcTimeOn() && !/(^|\s)--host-time(\s|$)/.test(args)) {
 			args = (args ? args + ' ' : '') + '--host-time';
+		}
+		if (action === 'uart') {
+			//Console kind always wins; strip any stale --port left in extra args (e.g. old ACM0).
+			args = args.replace(/(^|\s)--port(=\S+|\s+\S+)/g, ' ').replace(/\s+/g, ' ').trim();
+			const port = resolveConsolePort(consoleKind());
+			if (port) {
+				args = `--port ${port}` + (args ? ' ' + args : '');
+			}
 		}
 		request.args = args;
 	}

@@ -24,7 +24,7 @@ Firmware: H7 MAC + LAN8742 RMII; tiny stack (ARP, ICMP echo, TCP HTTP `GET /` on
 | HTTP | `curl http://192.168.1.61/` |
 | Shell | `eth` ([Console](console.md#shell-commands)) |
 | GUI (PC today) | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) |
-| Pi host | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC ACM (`LOG_OUT=cdc`, usually `/dev/ttyACM1`) — [Console](console.md#usb-cdc-console); ops GUI port picker — [Roadmap #35](../roadmap.md#plan) |
+| Pi host | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC ACM (`LOG_OUT=cdc`, usually `/dev/ttyACM1`) — [Console](console.md#usb-cdc-console); ops GUI port picker (#35) |
 
 ### ST‑LINK on the Pi (permissions)
 If OpenOCD prints `LIBUSB_ERROR_ACCESS`, install udev rules (once), then unplug/replug if needed:
@@ -51,6 +51,8 @@ ssh pi@192.168.1.60
 ```sh
 ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'   # cafe:4001 → ttyACM1 typically
 ./build.sh pi-uart --port /dev/ttyACM1
+# or ops GUI → Logs → pick "MCU CDC" → UART
+./build.sh pi-ops-gui
 ```
 
 **Remote GDB (#30)** — OpenOCD on Pi, GDB on PC (ST‑LINK cable stays on Pi):
@@ -71,7 +73,7 @@ ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'   # cafe:4001 → ttyACM1 typica
 | Pi ops GUI | PC GUI only |
 |------------|-------------|
 | OpenOCD / Kill / Load (pick image) | Build / Clean / options |
-| UART (port + baud, default 115200) | Semihosting, SWO (ST-LINK on PC) |
+| UART (ST-LINK / CDC port picker + baud) | Semihosting, SWO (ST-LINK on PC); CDC via `--port` extra args when host=Pi |
 | Nucleo LAN | Decode, analyzer, Run on PC |
 | Watch log | Coverage reports; Dump board with ST-LINK=Pi |
 
