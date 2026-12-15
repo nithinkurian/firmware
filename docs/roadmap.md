@@ -5,7 +5,7 @@ Wiring pin map (no plan text): [Bench station](guides/bench_station.md).
 Finished checks and kit notes: [Done](#done).
 
 ## Plan
-**Order rule:** Fri/Sat deliveries → morpho LED bring-up → DS1302 / IMU / M5 → richer Pi use. (ETH / LAN is done — [Done](#done).)
+**Order rule:** Fri/Sat deliveries → morpho LED bring-up → DS1302 / IMU / M5. (ETH / LAN + Pi watcher done — [Done](#done).)
 
 **Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered. M5StickC + IMU are **3.3 V only** (no Uno 5 V bus).
 
@@ -24,15 +24,13 @@ Finished checks and kit notes: [Done](#done).
 | 16 | Firmware: LED PWM | Pending — after 15 |
 | 17 | Firmware: LED BSRR DMA | Pending — after 16 |
 | 18 | Firmware: DS1302 | Pending — after 12 |
-| 19 | Pi: LAN smoke from Pi → Nucleo | Pending — can do now (SSH) |
-| 20 | Pi: bench helper (periodic ping/curl + log) | Pending — after 19 |
 | 21 | Wire IMU on I2C1 (3.3 V) | Pending — after 12 |
 | 22 | Firmware: I2C + IMU read | Pending — after 21 |
 | 23 | Wire M5StickC on USART2 (3.3 V) | Pending — after 12 |
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-Next: Fri/Sat kit → morpho LEDs; in parallel Pi #19–20 if SSH works. Stages: [Firmware stages](#firmware-stages).
+Next: Fri/Sat kit → morpho LEDs (#7–15); optional now: breadboard prep (#11), DS1302 coin cell (#6). Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -76,12 +74,6 @@ After PWM: DMA-driven GPIO BSRR updates for the bank.
 ### 18 — DS1302
 Bit-bang CLK/DAT/RST on PD3/PD4/PD7; read/set time. Needs morpho (12). Pins: [bench_station.md](guides/bench_station.md).
 
-### 19 — Pi → Nucleo LAN smoke
-From Pi (`.60` or `.4`): `ping 192.168.1.61` and `curl http://192.168.1.61/`. Confirms WR845N bridge beyond the PC. SSH: `ssh pi@192.168.1.60` (or `.4`).
-
-### 20 — Pi bench helper
-Small script on the Pi (cron or systemd timer): ping + curl Nucleo every N minutes; append timestamped OK/FAIL to a log (and optionally notify). Makes the Pi the always-on LAN watcher while the PC sleeps. Stretch later: poll Nucleo HTTP and/or forward UART logs over SSH.
-
 ### 21 — Wire IMU (I2C1)
 MPU/ITG on **I2C1** PB8 SCL / PB9 SDA, **3.3 V** direct (not through the Uno 5 V path). Pins: [bench_station.md](guides/bench_station.md). Needs morpho (12) or Zio headers if already usable for those pins.
 
@@ -113,14 +105,14 @@ M5 joins Kottarathil; talk to Nucleo `.61` and/or Pi `.60` over Wi‑Fi (HTTP or
 | USB-UART | Second link | Optional beside ST-LINK VCP |
 | Logic analyzer | Capture | Saleae / fx2lafw OK (`./build.sh analyzer`) |
 | WR845N | Bench extender | Done enough (LAN/ETH) |
-| Pi 4B | Bench host / watcher | SSH OK `.4`/`.60`; plan #19–20 (richer use) |
+| Pi 4B | Bench host / watcher | eth **`.60`** + wifi **`.4`** static; SSH `rpi` / `rpi.local`; `bench_watch` timer OK |
 | µSD (Pi) | Pi boot | Lite 64-bit; Imager via `./build.sh imager` |
 | USB reader + SD adapter | PC ↔ cards | |
 
 ## Firmware stages
 1. LEDs — GPIO/`leds` done (HW morpho: plan #13–15; PWM/DMA #16–17)  
 2. ETH / ARP+ICMP+HTTP — Done (see [Done](#done))  
-3. Pi as bench watcher — plan #19–20  
+3. Pi as bench watcher — Done (see [Done](#done))  
 4. DS1302 — plan #18  
 5. I2C + IMU — plan #21–22 (Uno I2C/SPI after)  
 6. UART + M5 — plan #23–24  
@@ -185,18 +177,48 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - **Pi 4B flash + SSH:**
   - **Do not** commit `imager_*.AppImage`. AppImage ≥ 2.0 from [raspberrypi.com/software](https://www.raspberrypi.com/software/) — not apt 1.7. Place under `tools/rpi_imager/` or `~/Desktop`, then `./build.sh imager` (see `tools/rpi_imager/README.md`).
   - **Fresh image:** Lite (64-bit) → gear: user/password, **SSH on**, Wi‑Fi = **Kottarathil**. Write → boot.
-  - **IPs:** `wlan0` **DHCP** (example `192.168.1.4` — check with `ip -br addr`); `eth0` via WR845N = **static** `192.168.1.60/24` (`nmcli` below). After re-flash: `ssh-keygen -R <ip>`.
-  - **Raspberry Pi Connect:** backup remote access + find IP ([connect.raspberrypi.com](https://connect.raspberrypi.com); needs internet on the Pi).
+  - **IPs (both static — do not leave Wi‑Fi on DHCP):**
+    | NIC | Path | Address | Metric |
+    |-----|------|---------|--------|
+    | `eth0` | WR845N LAN | **`192.168.1.60/24`** | 700 |
+    | `wlan0` | Kottarathil Wi‑Fi | **`192.168.1.4/24`** | 600 (default route) |
+    - SSH / scripts: prefer **`rpi.local`** or **`.60`** (eth). Wi‑Fi `.4` is backup when the cable is out — never chase a DHCP lease (`.7` etc.).
+    - **First login from PC** (installs your key; password once):
+      ```sh
+      ssh-copy-id pi@192.168.1.60
+      ```
+      `ssh-copy-id` = SSH in with password + append `~/.ssh/id_ed25519.pub` to the Pi’s `authorized_keys`. After that: `ssh pi@192.168.1.60` with no password.
+    - **Pin both NICs** (script is in the **PC** firmware tree — push it; do not expect `scripts/pi/` on the Pi):
+      ```sh
+      ./build.sh pi-static
+      # equivalent:
+      #   scp scripts/pi/set_static_ips.sh pi@192.168.1.60:/tmp/
+      #   ssh -t pi@192.168.1.60 'sudo bash /tmp/set_static_ips.sh'
+      ```
+      Or the raw `nmcli` below. After re-flash: `ssh-copy-id` again if the SD was wiped; re-run `pi-static`; `ssh-keygen -R 192.168.1.60` if the host key changed.
+  - **Raspberry Pi Connect:** backup remote access ([connect.raspberrypi.com](https://connect.raspberrypi.com)).
   - Fallback user: `bootfs` `ssh` + `userconf.txt` (`openssl passwd -6`).
 - **Bench LAN + Nucleo ETH (former plan #1–5):**
   - **Topology:** Kottarathil = Wi‑Fi / DHCP / internet (`192.168.1.1`); WR845N = extender (LAN DHCP flaky → use static). PC e.g. `.50` on `Kottarathil_EXT`.
-  - **Pi:** `.4` Wi‑Fi DHCP; `.60` ETH static via WR845N:
+  - **Pi static IPs** (`./build.sh pi-static` / `scripts/pi/set_static_ips.sh`, or by hand):
     ```sh
+    # eth0 — bench / rpi.local (higher metric = not the default route)
     sudo nmcli con add type ethernet ifname eth0 con-name eth0-static \
       ipv4.method manual ipv4.addresses 192.168.1.60/24 ipv4.gateway 192.168.1.1 \
       ipv4.dns 192.168.1.1 ipv4.route-metric 700
     sudo nmcli con up eth0-static
+    # wlan0 — pin the existing Wi‑Fi profile (name is often the SSID)
+    sudo nmcli con modify Kottarathil \
+      ipv4.method manual ipv4.addresses 192.168.1.4/24 \
+      ipv4.gateway 192.168.1.1 ipv4.dns 192.168.1.1 ipv4.route-metric 600
+    sudo nmcli con up Kottarathil
     ```
+    On the PC, optional `~/.ssh/config`: `Host rpi` / `HostName 192.168.1.60` / `User pi`.
   - **Link:** Nucleo RJ45 → WR845N LAN (green + orange LEDs).
   - **Firmware:** H7 MAC + LAN8742 RMII; static `192.168.1.61/24`; ARP, ICMP echo, tiny TCP/HTTP on `:80` (`GET /`). Shell / GUI `eth`; GUI **Nucleo LAN** (ping / curl / open browser).
-  - **Smoke:** `ping 192.168.1.61` and `curl http://192.168.1.61/` from PC (`.50`). Confirm from Pi when SSH handy.
+  - **Smoke:** `ping 192.168.1.61` and `curl http://192.168.1.61/` from PC (`.50`). From Pi: `./build.sh pi-smoke` (SSH via `rpi.local` / `.60`).
+- **Pi LAN smoke + bench watcher (former plan #19–20):**
+  - **SSH:** `ssh-copy-id pi@192.168.1.60` once; PC `Host rpi` → `.60`.
+  - **Static IPs:** `./build.sh pi-static` → eth **`.60`**, wifi **`.4`** (`scripts/pi/set_static_ips.sh`).
+  - **Smoke:** `./build.sh pi-smoke` — on Pi, ping + curl Nucleo `.61` OK.
+  - **Watcher:** `./build.sh pi-smoke install` — user timer `bench-watch.timer` every 5 min → `~/bench_watch.log` (`OK ping=1 http=1`). Linger: `sudo loginctl enable-linger $USER` if the timer should survive logout.

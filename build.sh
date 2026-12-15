@@ -35,6 +35,9 @@ Commands:
   decode <target_id> [log] - decode a fault dump (paste it, or give a log file) to file:line
   analyzer              - run logic analyzer appimage
   imager                - run Raspberry Pi Imager AppImage (tools/rpi_imager/ or ~/Desktop)
+  pi-smoke [install]    - SSH to the Pi: ping+curl Nucleo .61 (#19); with install, also deploy the
+                          5‑min bench_watch timer (#20). Needs ssh-copy-id once. PI_HOST=user@ip
+  pi-static             - copy scripts/pi/set_static_ips.sh to the Pi and run it (eth .60, wifi .4)
   test [suite...]       - the tests that need no board (default all): lint static uart swo consoles
                           kernel driver smoke gui; see test/run_tests.sh (static needs cppcheck)
   coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
@@ -160,6 +163,13 @@ while [[ $# -gt 0 ]]; do
 				BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" coverage-dump "$@"
 			fi
 			exec bash "${SCRIPT_DIR}/scripts/coverage_report.sh" "$@"
+			;;
+		pi-smoke)
+			shift
+			exec bash "${SCRIPT_DIR}/scripts/pi/pi_lan.sh" "$@"
+			;;
+		pi-static)
+			exec bash "${SCRIPT_DIR}/scripts/pi/pi_lan.sh" static
 			;;
 		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer|imager)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"

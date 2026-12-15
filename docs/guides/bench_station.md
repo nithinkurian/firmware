@@ -69,7 +69,7 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 |---|---|
 | 1. LEDs | LED bank PE/PG/PF above (`leds` / mask / sweep) |
 | 2. Ethernet / ARP+ICMP+HTTP | Done — RJ45; ping / `http://192.168.1.61/` ([roadmap Done](../roadmap.md#done)) |
-| 3. Pi bench watcher | same LAN — Pi `.60`/`.4` smoke + helper (plan #19–20) |
+| 3. Pi bench watcher | Done — eth `.60` / wifi `.4`; `pi-smoke` + `bench_watch` ([roadmap Done](../roadmap.md#done)) |
 | 4. DS1302 | PD3 / PD4 / PD7 (plan #18) |
 | 5. I2C + IMU | PB8/PB9 (plan #21–22); Uno later via shifter |
 | 6. UART + M5 | PD5 / PD6 (plan #23–24); Wi‑Fi stretch #25 |

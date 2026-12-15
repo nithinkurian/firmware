@@ -1,0 +1,13 @@
+[Unit]
+Description=Bench LAN watch (ping + curl Nucleo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/bench_watch.sh
+#NUCLEO_IP=192.168.1.61
+#BENCH_WATCH_LOG=%h/bench_watch.log
+
+[Install]
+WantedBy=default.target
