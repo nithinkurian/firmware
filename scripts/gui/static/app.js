@@ -338,6 +338,10 @@ function updateVisibility() {
 	for (const el of document.querySelectorAll('.show-stlink-local')) {
 		el.hidden = !onLocal;
 	}
+	//Folded <details class="fold show-board"> must hide as a unit when target is pc.
+	for (const el of document.querySelectorAll('aside details.fold.show-board')) {
+		el.hidden = isPc;
+	}
 	const hint = $('header-hint');
 	if (hint) {
 		hint.textContent = isPc ? 'pc target' :

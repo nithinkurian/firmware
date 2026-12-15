@@ -155,6 +155,8 @@ function updateChrome(job) {
 	$('command-bar').hidden = !uart;
 	$('task-panel').hidden = !isUartTab(job);
 	$('tasks-refresh').disabled = !uart;
+	if ($('stop')) $('stop').disabled = job.state !== 'running';
+	if ($('close')) $('close').disabled = job.state === 'running';
 }
 
 function selectJob(id) {
@@ -380,7 +382,7 @@ async function openUart() {
 		ensureJob('uart', 'UART', `uart ${port} ${baud}`, {longRunning: false, input: false});
 		appendLines('uart', [
 			`[uart error] ${msg}`,
-			'Usually: another holder of the port (PC GUI UART with ST-LINK=Pi), or OpenOCD just re-enumerated ttyACM0 — Close UART / Kill OpenOCD, wait 1s, try again.',
+			'Usually: another holder of the port (PC GUI UART with ST-LINK=Pi), or OpenOCD just re-enumerated ttyACM0 — Stop UART / Kill OpenOCD, wait 1s, try again.',
 		]);
 		setJobState('uart', 'failed');
 		return;
@@ -398,7 +400,7 @@ async function openUart() {
 
 $('btn-uart').onclick = () => openUart();
 
-$('btn-uart-close').onclick = async () => {
+async function stopUart() {
 	await api('/api/uart/close', {});
 	if (uartEs) { uartEs.close(); uartEs = null; }
 	if (jobs.has('uart')) setJobState('uart', 'ok');
@@ -406,6 +408,25 @@ $('btn-uart-close').onclick = async () => {
 	if (job) updateChrome(job);
 	await refreshMeta();
 	startAutoRefresh();
+}
+
+$('stop').onclick = async () => {
+	const job = jobs.get(selected);
+	if (!job || job.state !== 'running') return;
+	if (job.id === 'uart') await stopUart();
+};
+
+$('close').onclick = () => {
+	const job = jobs.get(selected);
+	if (!job || job.state === 'running') return;
+	jobs.delete(job.id);
+	selected = jobs.size ? [...jobs.keys()].pop() : null;
+	renderTabs();
+	if (selected) selectJob(selected);
+	else {
+		$('job-view').hidden = true;
+		$('empty').hidden = false;
+	}
 };
 
 async function sendText(text) {

@@ -16,9 +16,16 @@
 
 <main>
 <aside id="aside">
-	<section>
-		<h2>Target</h2>
-		<select id="target"></select>
+	<section class="row-fields">
+		<label class="field">target
+			<select id="target"></select>
+		</label>
+		<label class="field show-board">ST-LINK
+			<select id="stlink-host">
+				<option value="local">This PC</option>
+				<option value="pi">Pi</option>
+			</select>
+		</label>
 	</section>
 
 	<section>
@@ -32,26 +39,14 @@
 	</section>
 
 	<section class="show-board">
-		<h2>ST-LINK</h2>
-		<label class="field">host
-			<select id="stlink-host">
-				<option value="local">This PC</option>
-				<option value="pi">Pi</option>
-			</select>
-		</label>
-		<div class="buttons">
-			<button data-action="pi-sync" class="secondary show-stlink-pi" title="./build.sh pi-sync">Sync images → Pi</button>
-			<button data-action="pi-ops-gui" class="secondary" title="./build.sh pi-ops-gui install">Update Pi ops</button>
-			<a class="button secondary" id="pi-ops-link" href="http://192.168.1.60:8765" target="_blank" rel="noopener">Open Pi ops</a>
-		</div>
-	</section>
-
-	<section class="show-board">
 		<h2>Board</h2>
 		<div class="buttons">
 			<button data-action="openocd">OpenOCD</button>
-			<button data-action="kill-openocd" class="secondary">Kill OpenOCD</button>
+			<button data-action="kill-openocd" class="secondary">Kill</button>
 			<button data-action="load">Load</button>
+			<button data-action="pi-sync" class="secondary show-stlink-pi" title="./build.sh pi-sync">Sync→Pi</button>
+			<button data-action="pi-ops-gui" class="secondary" title="./build.sh pi-ops-gui install">Update Pi</button>
+			<a class="button secondary" id="pi-ops-link" href="http://192.168.1.60:8765" target="_blank" rel="noopener">Pi ops</a>
 		</div>
 	</section>
 
@@ -59,26 +54,26 @@
 		<h2>Logs</h2>
 		<div class="buttons">
 			<button data-action="uart" class="show-board">UART</button>
-			<button data-action="semi" class="show-board show-stlink-local">Semihosting</button>
+			<button data-action="semi" class="show-board show-stlink-local">Semi</button>
 			<button data-action="swo" class="show-board show-stlink-local">SWO</button>
-			<button data-action="run" class="show-pc">Run on PC</button>
+			<button data-action="run" class="show-pc">Run PC</button>
 		</div>
 		<label class="field show-board">extra args
 			<input id="log-args" placeholder="--port /dev/ttyACM0" spellcheck="false">
 		</label>
 	</section>
 
-	<section>
-		<h2>Nucleo LAN</h2>
+	<details class="fold">
+		<summary>Nucleo LAN</summary>
 		<div class="buttons">
 			<button data-action="ping-eth" class="secondary">Ping .61</button>
-			<button data-action="http-eth" class="secondary">HTTP GET /</button>
+			<button data-action="http-eth" class="secondary">HTTP</button>
 			<a class="button secondary" href="http://192.168.1.61/" target="_blank" rel="noopener">Open</a>
 		</div>
-	</section>
+	</details>
 
-	<section class="show-board">
-		<h2>Decode</h2>
+	<details class="fold show-board">
+		<summary>Decode</summary>
 		<div class="buttons">
 			<button id="decode-tab">From tab</button>
 			<button id="decode-log" class="secondary">From log</button>
@@ -91,23 +86,22 @@
 			</span>
 		</label>
 		<label class="field">paste
-			<textarea id="fault-text" rows="3" placeholder="fault : …" spellcheck="false"></textarea>
+			<textarea id="fault-text" rows="2" placeholder="fault : …" spellcheck="false"></textarea>
 		</label>
-	</section>
+	</details>
 
-	<section>
-		<h2>Tests</h2>
+	<details class="fold">
+		<summary>Tests</summary>
 		<label class="field">suite
 			<select id="test-suite"></select>
 		</label>
 		<div class="buttons">
 			<button data-action="test">Run tests</button>
 		</div>
-	</section>
+	</details>
 
-	<section>
-		<h2>Coverage</h2>
-		<p class="hint" id="coverage-status"></p>
+	<details class="fold">
+		<summary>Coverage <span class="hint" id="coverage-status"></span></summary>
 		<div class="buttons">
 			<button id="coverage-pc">Run PC</button>
 			<button id="coverage-dump" class="show-board">Dump board</button>
@@ -117,15 +111,15 @@
 			<button id="coverage-refresh" class="secondary">&#x21bb;</button>
 		</div>
 		<pre id="coverage-summary" class="hint" hidden></pre>
-	</section>
+	</details>
 
-	<section>
-		<h2>Other</h2>
+	<details class="fold">
+		<summary>Other</summary>
 		<div class="buttons">
 			<button data-action="analyzer" class="secondary">Logic analyzer</button>
 		</div>
 		<p class="hint"><code id="debug-command"></code></p>
-	</section>
+	</details>
 </aside>
 <div id="aside-resize" title="drag to resize"></div>
 
