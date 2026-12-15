@@ -6,17 +6,39 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 - Finished work: [Done](#done)
 
 ## Plan
-**Order rule:** Fri/Sat deliveries → morpho LED bring-up → DS1302 / IMU / M5. (ETH / LAN + Pi watcher done — [Done](#done).)
+**Order rule:** (A) Pi bench-host path can start **now** in parallel with waiting for kit. (B) Fri/Sat → morpho LEDs → DS1302 / IMU / M5. ETH / LAN watcher done — [Done](#done) / [Bench LAN](guides/bench_lan.md).
 
-**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered. M5StickC + IMU are **3.3 V only** (no Uno 5 V bus).
+**Roles (fixed):** **Cursor + build stay on the PC.** Pi is the always-on bench host (ST‑LINK USB, user USB/CDC, UART console, LAN watch, later ops GUI). Do not move Cursor to the Pi.
 
+**Constraints:** soldering iron + multi-row tray arriving **Friday**; morpho berg strips arriving **Saturday**; breadboard + Duponts + Ethernet cables on hand; no perfboard; CN11/CN12 bare until headers soldered. M5StickC + IMU are **3.3 V only** (no Uno 5 V bus). **USART2 = M5 only**. Two different USB plugs on the Nucleo (do not mix them up):
+| Nucleo connector | Goes to | What it is |
+|---|---|---|
+| **ST‑LINK** micro‑USB | Pi (#26) | Debugger SWD + **USART3 VCP** (existing console) — not the STM32 USB peripheral |
+| **User USB** micro‑USB (MCU OTG FS) | Pi (#33) | **STM32 USB device** — **CDC ACM for now** (#34–35); DFU/MSC/bulk later |
+
+### A — Pi as bench host (can do before morpho)
+| # | Action | Status |
+|---|--------|--------|
+| 26 | Plug Nucleo ST‑LINK micro‑USB into the **Pi** (not the PC) | Pending — can do now |
+| 27 | On Pi: see VCP (`/dev/ttyACM*` / `ttyUSB*`) + run OpenOCD against the Nucleo | Pending — after 26 |
+| 28 | From PC: build, `scp` ELF (or sync repo), **load via SSH on Pi** | Pending — after 27 |
+| 29 | Pi UART console: `uart.py` / `./build.sh uart` equivalent over SSH; shell `help`/`tasks` | Pending — after 27 |
+| 30 | Optional: OpenOCD on Pi, **GDB on PC** → `192.168.1.60:3333` (Cursor debug, cable stays on Pi) | Pending — after 27 |
+| 31 | Ops GUI on Pi: uart + ping/curl `.61` + watch-log tail (LAN bind / SSH tunnel); **not** full build GUI | Pending — after 29 |
+| 32 | Stretch: Pi GUI **Load** button (OpenOCD on Pi) | Pending — after 28 + 31 |
+| 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Pending — after 26 (HW check now; FW later) |
+| 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Pending — after 33 (big FW; after LEDs OK is fine) |
+| 35 | Pi: second TTY from CDC; ops GUI / shell over CDC as well as ST‑LINK VCP | Pending — after 34 |
+| — | DFU / bulk / MSC over user USB | **Later** — not in this plan |
+
+### B — Morpho / modules (after Fri/Sat kit)
 | # | Action | Status |
 |---|--------|--------|
 | 6 | Buy DS1302 coin cell | Later |
 | 7 | Receive soldering iron | Pending — Friday |
 | 8 | Receive multi-row tray | Pending — Friday |
 | 9 | Receive morpho berg strips (CN11 + CN12) | Pending — Saturday |
-| 10 | Place tray + PC + Nucleo + ST-LINK (+ Pi aside) | Pending — after 8 |
+| 10 | Place tray + Nucleo + Pi; ST‑LINK USB → **Pi** (#26) | Pending — after 8 |
 | 11 | Set up breadboard for LEDs | Pending — after 10 (or prep now) |
 | 12 | Solder morpho headers on CN11/CN12 | Pending — after 7 + 9 |
 | 13 | Wire one LED on bit 0 | Pending — after 12 |
@@ -27,14 +49,44 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 18 | Firmware: DS1302 | Pending — after 12 |
 | 21 | Wire IMU on I2C1 (3.3 V) | Pending — after 12 |
 | 22 | Firmware: I2C + IMU read | Pending — after 21 |
-| 23 | Wire M5StickC on USART2 (3.3 V) | Pending — after 12 |
+| 23 | Wire M5StickC on **USART2** (3.3 V) | Pending — after 12 |
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-Next: Fri/Sat kit → morpho LEDs (#7–15); optional now: breadboard prep (#11), DS1302 coin cell (#6). Stages: [Firmware stages](#firmware-stages).
+**Next:** start **#26–29** (ST‑LINK → Pi); check user‑USB jumpers for **#33**; kit → morpho **#7–15**. CDC FW is **#34** (not blocking morpho). Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
+
+### 26 — ST‑LINK USB on the Pi
+Move the Nucleo’s ST‑LINK micro‑USB from the PC to a Pi USB port. One cable = SWD + USART3 VCP. PC keeps Cursor; use SSH / browser to the Pi. [Bench LAN](guides/bench_lan.md) IPs unchanged (ETH still `.61`).
+
+### 27 — OpenOCD + VCP on the Pi
+Install/use OpenOCD on the Pi (or a synced `tools/` tree). Confirm `ls /dev/ttyACM*` (VCP). `openocd` with the Nucleo H743 cfg until it attaches. udev rules if permission denied.
+
+### 28 — Load from PC via Pi
+On PC: `./build.sh h7-rtos` (or GUI build). Copy `firmware.elf` to the Pi (or `git pull` there). SSH: run the same load/OpenOCD flow the PC uses today. Goal: PC off or undocked, bench still flashable.
+
+### 29 — UART console on the Pi
+Point `scripts/uart.py` at the Pi’s VCP (run on Pi, or SSH with the device). Check boot banner + shell. Leaves **USART2** free for M5 (#23).
+
+### 30 — Remote GDB (optional)
+Pi: OpenOCD listen on `0.0.0.0:3333` (LAN-only / firewall aware). PC: GDB `target extended-remote 192.168.1.60:3333`. Cursor/debug on PC; cable stays on Pi.
+
+### 31 — Ops GUI on the Pi
+Run a **thin** GUI on the Pi (or extend current GUI with a “bench host” mode): UART tab, Nucleo LAN ping/curl, tail `~/bench_watch.log`. Bind to `.60` or use `ssh -L 8765:localhost:8765 pi@192.168.1.60` from the PC. **Not** a full move of build/clean/coverage — those stay on the PC with Cursor.
+
+### 32 — Pi GUI Load (stretch)
+Ops GUI button → OpenOCD load on the Pi (needs #28). Still no Cursor on the Pi.
+
+### 33 — User USB cable (STM32 ↔ Pi)
+Second micro‑USB: Nucleo **user USB** connector (STM32 OTG FS — not ST‑LINK) into another Pi USB port. Check UM1974 solder bridges / jumpers so the MCU USB is enabled. Until #34, the Pi may see no useful device (or only power) — that is expected.
+
+### 34 — Firmware: USB CDC (enough for now)
+USB device (FS) + **CDC ACM only**. Nucleo enumerates on the Pi as a serial gadget (`/dev/ttyACM*` next to ST‑LINK VCP). Mirror or alternate log/shell. OpenOCD/ST‑LINK load stays the flash path. **DFU deferred** (needs bootloader; current load flow unchanged).
+
+### 35 — Use CDC on the Pi
+Two serial devices: ST‑LINK VCP (debug/console) + CDC (MCU USB). Point uart tool / ops GUI at CDC when useful; keep ST‑LINK for OpenOCD/load.
 
 ### 6 — DS1302 coin cell
 Buy when ready for DS1302 keep-alive. Not a blocker for #13–15.
@@ -49,7 +101,7 @@ Arriving **Friday**. One home for Nucleo, breadboard, Duponts, modules (keep 3.3
 Male pin headers for **both** CN11 and CN12. Arriving **Saturday**.
 
 ### 10 — Place bench core
-On the tray (8): Nucleo + ST-LINK USB + room for the breadboard; Pi aside.
+On the tray (8): Nucleo + room for breadboard; **Pi beside**; ST‑LINK USB into the **Pi** (#26), not the PC.
 
 ### 11 — Breadboard for LEDs
 One rail GND; space for 16 LEDs per [pin map](guides/bench_station.md) (final Morpho wiring after 12).
@@ -82,7 +134,7 @@ MPU/ITG on **I2C1** PB8 SCL / PB9 SDA, **3.3 V** direct (not through the Uno 5 V
 Bring up I2C1 HAL; whoami / sample read from the IMU; shell e.g. `imu` for raw or scaled axes. Uno as a second I2C peer (via level shifter) can follow once this works.
 
 ### 23 — Wire M5StickC (USART2)
-M5 **3.3 V** UART on PD5 TX / PD6 RX (CN9 D53/D52). Common GND; no 5 V on those lines. Pins: [bench_station.md](guides/bench_station.md).
+M5 **3.3 V** UART on PD5 TX / PD6 RX (CN9 D53/D52). Common GND; no 5 V on those lines. Pins: [bench_station.md](guides/bench_station.md). Do **not** use USART2 for the Pi — Pi uses ST‑LINK VCP (USART3) via USB (#26–29). Extra morpho UART only if PC and Pi both need a console at once.
 
 ### 24 — Firmware: Nucleo ↔ M5 UART
 USART2 driver + a tiny line protocol (or raw echo); M5 sketch prints what it gets / sends a button event. Shell e.g. `m5` to send a test line.
@@ -113,21 +165,22 @@ M5 joins Kottarathil; talk to Nucleo `.61` and/or Pi `.60` over Wi‑Fi (HTTP or
 ## Firmware stages
 1. LEDs — GPIO/`leds` done (HW morpho: plan #13–15; PWM/DMA #16–17)  
 2. ETH / ARP+ICMP+HTTP — Done ([Bench LAN](guides/bench_lan.md))  
-3. Pi as bench watcher — Done ([Bench LAN](guides/bench_lan.md))  
-4. DS1302 — plan #18  
-5. I2C + IMU — plan #21–22 (Uno I2C/SPI after)  
-6. UART + M5 — plan #23–24  
-7. Stretch: M5 Wi‑Fi — plan #25  
-8. LSE RTC  
-9. EXTI (buttons)  
-10. DAC  
-11. IWDG (already in tree; exercise on bench)  
-12. Flash  
-13. USB CDC  
-14. Cache / MPU  
+3. Pi LAN watcher — Done ([Bench LAN](guides/bench_lan.md))  
+4. Pi bench host (ST‑LINK USB + UART + ops GUI) — plan #26–32  
+5. STM32 user USB → Pi + CDC — plan #33–35  
+6. DS1302 — plan #18  
+7. I2C + IMU — plan #21–22 (Uno I2C/SPI after)  
+8. UART + M5 (USART2) — plan #23–24  
+9. Stretch: M5 Wi‑Fi — plan #25  
+10. LSE RTC  
+11. EXTI (buttons)  
+12. DAC  
+13. IWDG (already in tree; exercise on bench)  
+14. Flash  
+15. Cache / MPU  
 
 ## Software ideas
-Not in the Plan table yet.
+Not all are in the Plan table yet. Pi host / ops GUI: plan **#26–32**.
 
 ### Idle task sleeps with WFI
 The custom RTOS idle task is a busy `while(1);`. Using `__asm volatile("wfi")` in the loop stops the
@@ -155,6 +208,7 @@ The console UART already uses DMA (`src/bsp/h7/dma.md`). A copy with no peripher
 - Option 2: keep `tools/` out of git; `scripts/fetch_tools.sh` downloads pinned versions + SHA-256; `build.sh` already falls back to PATH.
 
 ## Ideas for later
+- **USB DFU / bulk / MSC** on user USB (after CDC #34–35); DFU needs a bootloader — OpenOCD/ST‑LINK stays the daily flash path.
 - RTOSes: μC/OS-III, ThreadX, Zephyr, Mynewt ([comparison](https://en.wikipedia.org/wiki/Comparison_of_real-time_operating_systems)).
 - Build and debug: RTOS simulator, target DLL, event-driven PC testing, Emacs + GDB, trace support, IDE debugging, named pipe for HAL simulation.
 - Firmware: bootloader over UART, USB, SPI and I2C; a serial protocol to the PC; C++.

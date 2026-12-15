@@ -73,12 +73,14 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 |---|---|
 | 1. LEDs | LED bank PE/PG/PF (`leds` / mask / sweep) |
 | 2. Ethernet | RJ45 only — [Bench LAN](bench_lan.md) |
-| 3. Pi watcher | same LAN — [Bench LAN](bench_lan.md) |
-| 4. DS1302 | PD3 / PD4 / PD7 (plan #18) |
-| 5. I2C + IMU | PB8/PB9 (plan #21–22); Uno later via shifter |
-| 6. UART + M5 | PD5 / PD6 (plan #23–24); Wi‑Fi stretch #25 |
-| 7. Internal RTC (LSE) | PC14 / PC15 |
-| 8. SPI + Uno | PA5/PA6/PA7 |
+| 3. Pi LAN watcher | same LAN — [Bench LAN](bench_lan.md) |
+| 4. Pi bench host | ST‑LINK USB → Pi (USART3 VCP); plan #26–32 |
+| 5. STM32 user USB | Second micro‑USB (MCU OTG FS) → Pi; CDC FW #33–35 |
+| 6. DS1302 | PD3 / PD4 / PD7 (plan #18) |
+| 7. I2C + IMU | PB8/PB9 (plan #21–22); Uno later via shifter |
+| 8. UART + M5 | PD5 / PD6 USART2 (plan #23–24); Wi‑Fi #25 |
+| 9. Internal RTC (LSE) | PC14 / PC15 |
+| 10. SPI + Uno | PA5/PA6/PA7 |
 
 ## References
 - UM1974 Table 20 — NUCLEO-H743ZI ST Zio pin assignments

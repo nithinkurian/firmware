@@ -23,7 +23,8 @@ Firmware: H7 MAC + LAN8742 RMII; tiny stack (ARP, ICMP echo, TCP HTTP `GET /` on
 | Ping | `ping 192.168.1.61` |
 | HTTP | `curl http://192.168.1.61/` |
 | Shell | `eth` ([Console](console.md#shell-commands)) |
-| GUI | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) — **PC host only** |
+| GUI (PC today) | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) |
+| Pi host (next) | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC (#33–35); ops GUI — [Roadmap #26–35](../roadmap.md#plan) |
 
 ## Pi: first setup
 Scripts live in the **PC** firmware tree (`scripts/pi/`). They are not on the Pi until copied (`./build.sh pi-*`).
