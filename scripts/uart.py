@@ -60,7 +60,7 @@ def port_error(message):
 
 
 def classify_serial_name(name):
-	"""kind for a by-id basename or tty node: stlink | cdc | other (roadmap #34–35)."""
+	"""kind for a by-id basename or tty node: stlink | cdc | other (CDC vs ST-LINK VCP)."""
 	n = name.lower()
 	#ST-LINK VCP (0483:374b) — match before generic "stm"
 	if re.search(r'st-?link|stm32.?stlink|0483_374', n):

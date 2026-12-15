@@ -11,7 +11,7 @@
  *   read          non-blocking bytes from the CDC RX FIFO
  *   ioctl         DRIVER_IOCTL_FLUSH
  *
- * Docs: docs/roadmap.md #34; src/bsp/h7/usb/; docs/guides/console.md
+ * Docs: docs/roadmap.md (Done — CDC); src/bsp/h7/usb/; docs/guides/console.md
  */
 
 #include "driver.h"

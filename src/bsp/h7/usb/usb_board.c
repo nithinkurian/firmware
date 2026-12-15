@@ -1,6 +1,6 @@
 /*
  * Nucleo-H743ZI user USB (CN13): PA11/PA12 OTG FS + TinyUSB init/IRQ.
- * Docs: UM1974 §6.10; RM0433 USB OTG; roadmap #34.
+ * Docs: UM1974 §6.10; RM0433 USB OTG; roadmap Done — user USB + CDC.
  *
  * TinyUSB (OPT_OS_NONE) is not thread-safe: every tud_* from task context goes
  * through usb_board_lock/unlock. The OTG IRQ only calls tud_int_handler.

@@ -2,7 +2,7 @@
  * Nucleo-H743ZI RMII Ethernet + LAN8742A: MAC/DMA, ARP, ICMP echo, and a tiny TCP/HTTP
  * server on :80 (GET /). Polling RX (no ETH IRQ yet). Descriptors/buffers in D2 SRAM (.eth_dma).
  *
- * Docs: RM0433 ETH; UM1974 RMII pins; docs/roadmap.md plan #3–5.
+ * Docs: RM0433 ETH; UM1974 RMII pins; docs/roadmap.md (Done — Bench LAN).
  */
 
 #include "hal_eth.h"

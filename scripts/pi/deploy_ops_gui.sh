@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#From the PC: copy ops GUI to the Pi and start it (roadmap #31).
+#From the PC: copy ops GUI to the Pi and start it (roadmap Done — Pi ops GUI).
 #
 #  ./build.sh pi-ops-gui           # deploy + run (foreground via nohup)
 #  ./build.sh pi-ops-gui install   # also enable user systemd service
@@ -44,7 +44,7 @@ case "$mode" in
 esac
 
 ssh -o BatchMode=yes "$host" "mkdir -p $remote_dir/static ~/firmware-bench"
-#uart.py list_ports() used by ops GUI (#35 ST-LINK vs CDC picker)
+#uart.py list_ports() used by ops GUI (ST-LINK vs CDC picker)
 scp -o BatchMode=yes \
 	"$ROOT/scripts/uart.py" \
 	"${host}:firmware-bench/uart.py"

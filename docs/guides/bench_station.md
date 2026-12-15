@@ -56,15 +56,44 @@ Direct GPIO with series **220–470 Ω** (~5 mA each). Bit **0 = LSB** for a fut
 | VCC | 3.3 V | CN11 pin 16 |
 | GND | GND | CN11 pin 19 |
 
+## SPI1 — Pi master → Nucleo slave (Zio CN7, plan #1–2)
+Use ST Zio **CN7** (Arduino‑compatible sockets already on the board). **No morpho solder. No solder‑bridge change. ETH stays alone.** Do **not** plug an Arduino Uno in for this stage.
+
+Both sides **3.3 V only**. Common GND required. Do **not** connect Pi 5 V to the Nucleo.
+
+### Dupont map (preferred — leave ETH alone)
+
+| Signal | Pi 4B (40‑pin) | Nucleo CN7 | CN7 pin | MCU pin | Notes |
+|--------|----------------|------------|---------|---------|--------|
+| SCLK | **pin 23** (GPIO11) | **D13** | 10 | **PA5** | SPI1_SCK |
+| MISO | **pin 21** (GPIO9) | **D12** | 12 | **PA6** | SPI1_MISO (Nucleo → Pi) |
+| MOSI | **pin 19** (GPIO10) | **D22** | 13 | **PB5** | SPI1_MOSI — **not D11** |
+| CE / NSS | **pin 24** (GPIO8 / CE0) | **D10** | 16 | **PD14** | GPIO chip‑select |
+| GND | **pin 25** (or any GND) | **GND** | 5 or 17 | GND | mandatory |
+
+**Leave D11 unconnected.** D11 defaults to PA7, which is Ethernet CRS_DV — touching it breaks LAN.
+
+Firmware: SPI1 slave with MOSI on **PB5**, SCK **PA5**, MISO **PA6**, NSS **PD14**.
+
+Pi enable (once): `dtparam=spi=on` in `/boot/firmware/config.txt` (or `/boot/config.txt`), reboot → `/dev/spidev0.0`.
+
+### Why not D11?
+D11 = PA7 = RMII CRS_DV (JP6 ON). Alternatives we are **not** using: change SB121/SB122, or break ETH. **D22 (PB5)** is already on CN7 and is SPI1_MOSI — use that.
+
+### Other cautions
+- Prefer **SPI1** over SPI3 — PB3 is SWO (**D23** — do not use for SPI).
+- Optional: logic analyzer on D13 / D12 / D22 / D10.
+- Arduino Uno on this bus later needs a **level shifter** (5 V) — not for this stage.
+
 ## Deferred buses (named for later stages)
 Wire when that stage starts; pins are reserved here so LED bring-up does not steal them.
 
 | Bus | Role | MCU | Notes |
 |---|---|---|---|
-| I2C1 | IMU first, then Uno | PB8 SCL, PB9 SDA (Arduino D15/D14) | IMU **3.3 V** direct; Uno via level shifter |
-| SPI1 | Uno SPI device | PA5 SCK, PA6 MISO, PA7 MOSI; NSS TBD | Prefer SPI1 over SPI3 (PB3 = SWO) |
+| I2C1 | IMU first, then Uno | PB8 SCL, PB9 SDA (Arduino **D15/D14**, CN8) | IMU **3.3 V** direct; Uno via level shifter |
+| SPI1 | Pi master → Nucleo slave | see [SPI1 section](#spi1--pi-master--nucleo-slave-zio-cn7-plan-12) | CN7: D13/D12/**D22**/D10 (skip D11) |
 | USART2 | M5StickC | PD5 TX, PD6 RX (CN9 D53/D52) | Both sides **3.3 V** |
-| Ethernet | Nucleo RJ45 | on-board PHY | Leave PHY pins alone; how-to → [Bench LAN](bench_lan.md) |
+| Ethernet | Nucleo RJ45 | on-board PHY | Leave PHY + D11 alone; how-to → [Bench LAN](bench_lan.md) |
 
 ## Which stage uses what
 Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages).
@@ -74,13 +103,13 @@ Stage numbers match [Roadmap — Firmware stages](../roadmap.md#firmware-stages)
 | 1. LEDs | LED bank PE/PG/PF (`leds` / mask / sweep) |
 | 2. Ethernet | RJ45 only — [Bench LAN](bench_lan.md) |
 | 3. Pi LAN watcher | same LAN — [Bench LAN](bench_lan.md) |
-| 4. Pi bench host | ST‑LINK USB → Pi (USART3 VCP); plan #26–32 |
-| 5. STM32 user USB | Second micro‑USB (MCU OTG FS) → Pi; CDC FW #33–35 |
-| 6. DS1302 | PD3 / PD4 / PD7 (plan #18) |
-| 7. I2C + IMU | PB8/PB9 (plan #21–22); Uno later via shifter |
-| 8. UART + M5 | PD5 / PD6 USART2 (plan #23–24); Wi‑Fi #25 |
-| 9. Internal RTC (LSE) | PC14 / PC15 |
-| 10. SPI + Uno | PA5/PA6/PA7 |
+| 4. Pi bench host | ST‑LINK USB → Pi (USART3 VCP) — Done |
+| 5. STM32 user USB | Second micro‑USB (MCU OTG FS) → Pi; CDC — Done |
+| 6. SPI Pi → Nucleo | CN7 D13/D12/D22/D10 ← Pi SPI0; see [SPI1](#spi1--pi-master--nucleo-slave-zio-cn7-plan-12) |
+| 7. DS1302 | PD3 / PD4 / PD7 (plan #15) |
+| 8. I2C + IMU | PB8/PB9 (plan #16–17); Uno later via shifter |
+| 9. UART + M5 | PD5 / PD6 USART2 (plan #18–19); Wi‑Fi #20 |
+| 10. Internal RTC (LSE) | PC14 / PC15 |
 
 ## References
 - UM1974 Table 20 — NUCLEO-H743ZI ST Zio pin assignments

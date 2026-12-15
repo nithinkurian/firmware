@@ -24,7 +24,7 @@ Firmware: H7 MAC + LAN8742 RMII; tiny stack (ARP, ICMP echo, TCP HTTP `GET /` on
 | HTTP | `curl http://192.168.1.61/` |
 | Shell | `eth` ([Console](console.md#shell-commands)) |
 | GUI (PC today) | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) |
-| Pi host | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC ACM (`LOG_OUT=cdc`, usually `/dev/ttyACM1`) — [Console](console.md#usb-cdc-console); ops GUI port picker (#35) |
+| Pi host | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC ACM (`LOG_OUT=cdc`, usually `/dev/ttyACM1`) — [Console](console.md#usb-cdc-console); ops GUI port picker (ST-LINK vs CDC) |
 
 ### ST‑LINK on the Pi (permissions)
 If OpenOCD prints `LIBUSB_ERROR_ACCESS`, install udev rules (once), then unplug/replug if needed:
@@ -55,14 +55,14 @@ ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'   # cafe:4001 → ttyACM1 typica
 ./build.sh pi-ops-gui
 ```
 
-**Remote GDB (#30)** — OpenOCD on Pi, GDB on PC (ST‑LINK cable stays on Pi):
+**Remote GDB** — OpenOCD on Pi, GDB on PC (ST‑LINK cable stays on Pi):
 ```sh
 ./build.sh pi-openocd              # listens on 192.168.1.60:3333
 ./build.sh pi-debug h7-rtos        # gdb -tui on PC; Ctrl-C to halt
 ./build.sh pi-kill-openocd
 ```
 
-**Ops GUI (#31)** — Pi web UI styled like the PC GUI (sidebar + tabs + ANSI + UART shell/task table):
+**Ops GUI** — Pi web UI styled like the PC GUI (sidebar + tabs + ANSI + UART shell/task table):
 ```sh
 ./build.sh pi-ops-gui install      # http://192.168.1.60:8765
 ./build.sh pi-ops-gui stop

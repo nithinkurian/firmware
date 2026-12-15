@@ -6,7 +6,7 @@
  * server on port 80 (GET /). Not full lwIP (that can replace this later).
  *
  * Board: src/bsp/h7/drv/hal_eth.c. PC: stub.
- * Docs: docs/roadmap.md plan #3–5; docs/guides/bench_station.md (RJ45).
+ * Docs: docs/roadmap.md (Done — Bench LAN); docs/guides/bench_station.md (RJ45).
  */
 
 #include <stdbool.h>
