@@ -26,6 +26,48 @@ Firmware: H7 MAC + LAN8742 RMII; tiny stack (ARP, ICMP echo, TCP HTTP `GET /` on
 | GUI (PC today) | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) |
 | Pi host (next) | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC (#33–35); ops GUI — [Roadmap #26–35](../roadmap.md#plan) |
 
+### ST‑LINK on the Pi (permissions)
+If OpenOCD prints `LIBUSB_ERROR_ACCESS`, install udev rules (once), then unplug/replug if needed:
+```sh
+# /etc/udev/rules.d/99-stlink.rules — MODE 0666, GROUP plugdev, products 3748/374b/374f/3752
+sudo udevadm control --reload-rules && sudo udevadm trigger
+openocd -f board/st_nucleo_h743zi.cfg -c "init; exit"
+```
+VCP: `/dev/ttyACM0` (user in `dialout` / `plugdev`). Also: `sudo apt install openocd python3-serial`.
+
+**Load from PC (build on PC, flash on Pi):**
+```sh
+./build.sh h7-rtos
+scp build/scons/h7-rtos/firmware.elf pi@192.168.1.60:~/firmware-bench/
+ssh pi@192.168.1.60 'openocd -f board/st_nucleo_h743zi.cfg -c "program ~/firmware-bench/firmware.elf verify reset exit"'
+```
+
+**UART on Pi** (match `BAUD` in `build_info.txt`, default 115200):
+```sh
+ssh pi@192.168.1.60
+# after reset, use scripts/uart.py or: python3 -m serial.tools.miniterm /dev/ttyACM0 115200
+```
+
+**Remote GDB (#30)** — OpenOCD on Pi, GDB on PC (ST‑LINK cable stays on Pi):
+```sh
+./build.sh pi-openocd              # listens on 192.168.1.60:3333
+./build.sh pi-debug h7-rtos        # gdb -tui on PC; Ctrl-C to halt
+./build.sh pi-kill-openocd
+```
+
+**Ops GUI (#31)** — Pi web UI styled like the PC GUI (sidebar + tabs + ANSI + UART shell/task table):
+```sh
+./build.sh pi-ops-gui install      # http://192.168.1.60:8765
+./build.sh pi-ops-gui stop
+```
+
+| On Pi ops GUI | Not on Pi (stay on PC `./build.sh gui`) |
+|---------------|----------------------------------------|
+| UART + shell + task table | Build / Clean / options |
+| Nucleo LAN ping / curl / open | Semihosting, SWO |
+| Watch log (`bench_watch`) | Coverage PC/board, decode fault, analyzer |
+| (stretch #32: Load) | Run on PC, full job history across rebuilds |
+
 ## Pi: first setup
 Scripts live in the **PC** firmware tree (`scripts/pi/`). They are not on the Pi until copied (`./build.sh pi-*`).
 

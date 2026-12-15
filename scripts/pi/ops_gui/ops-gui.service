@@ -1,0 +1,14 @@
+[Unit]
+Description=Firmware bench ops GUI (Pi)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/firmware-bench/ops_gui
+ExecStart=/usr/bin/python3 %h/firmware-bench/ops_gui/server.py --bind 0.0.0.0 --port 8765
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

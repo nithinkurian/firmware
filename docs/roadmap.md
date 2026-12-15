@@ -19,12 +19,12 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 ### A — Pi as bench host (can do before morpho)
 | # | Action | Status |
 |---|--------|--------|
-| 26 | Plug Nucleo ST‑LINK micro‑USB into the **Pi** (not the PC) | Pending — can do now |
-| 27 | On Pi: see VCP (`/dev/ttyACM*` / `ttyUSB*`) + run OpenOCD against the Nucleo | Pending — after 26 |
-| 28 | From PC: build, `scp` ELF (or sync repo), **load via SSH on Pi** | Pending — after 27 |
-| 29 | Pi UART console: `uart.py` / `./build.sh uart` equivalent over SSH; shell `help`/`tasks` | Pending — after 27 |
-| 30 | Optional: OpenOCD on Pi, **GDB on PC** → `192.168.1.60:3333` (Cursor debug, cable stays on Pi) | Pending — after 27 |
-| 31 | Ops GUI on Pi: uart + ping/curl `.61` + watch-log tail (LAN bind / SSH tunnel); **not** full build GUI | Pending — after 29 |
+| 26 | Plug Nucleo ST‑LINK micro‑USB into the **Pi** (not the PC) | Done — `0483:374b`, `/dev/ttyACM0` |
+| 27 | On Pi: see VCP (`/dev/ttyACM*` / `ttyUSB*`) + run OpenOCD against the Nucleo | Done — OpenOCD + `ttyACM0`; udev `99-stlink.rules` |
+| 28 | From PC: build, `scp` ELF (or sync repo), **load via SSH on Pi** | Done — `openocd … program … verify reset exit` |
+| 29 | Pi UART console: `uart.py` / `./build.sh uart` equivalent over SSH; shell `help`/`tasks` | Done — `/dev/ttyACM0` @ 115200; `help`/`tasks` OK |
+| 30 | Optional: OpenOCD on Pi, **GDB on PC** → `192.168.1.60:3333` (Cursor debug, cable stays on Pi) | Done — `./build.sh pi-openocd` / `pi-debug` |
+| 31 | Ops GUI on Pi: uart + ping/curl `.61` + watch-log tail (LAN bind / SSH tunnel); **not** full build GUI | Done — `./build.sh pi-ops-gui` → http://192.168.1.60:8765 |
 | 32 | Stretch: Pi GUI **Load** button (OpenOCD on Pi) | Pending — after 28 + 31 |
 | 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Pending — after 26 (HW check now; FW later) |
 | 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Pending — after 33 (big FW; after LEDs OK is fine) |
@@ -53,7 +53,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-**Next:** start **#26–29** (ST‑LINK → Pi); check user‑USB jumpers for **#33**; kit → morpho **#7–15**. CDC FW is **#34** (not blocking morpho). Stages: [Firmware stages](#firmware-stages).
+**Next:** **#32** stretch Load in ops GUI, or **#33** plug user USB; Fri/Sat kit → morpho **#7–15**. CDC FW **#34** after LEDs OK. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -71,10 +71,20 @@ On PC: `./build.sh h7-rtos` (or GUI build). Copy `firmware.elf` to the Pi (or `g
 Point `scripts/uart.py` at the Pi’s VCP (run on Pi, or SSH with the device). Check boot banner + shell. Leaves **USART2** free for M5 (#23).
 
 ### 30 — Remote GDB (optional)
-Pi: OpenOCD listen on `0.0.0.0:3333` (LAN-only / firewall aware). PC: GDB `target extended-remote 192.168.1.60:3333`. Cursor/debug on PC; cable stays on Pi.
+```sh
+./build.sh pi-openocd          # Pi: OpenOCD bind 0.0.0.0:3333
+./build.sh pi-debug h7-rtos    # PC: arm-none-eabi-gdb -tui → .60:3333 (load + run)
+./build.sh pi-kill-openocd
+```
+Override: `OPENOCD_HOST=192.168.1.60 PI_HOST=pi@192.168.1.60`. Scripts: `scripts/pi/remote_gdb.sh`, `openocd_bench.sh`. LAN-only — do not expose :3333 to the internet.
 
 ### 31 — Ops GUI on the Pi
-Run a **thin** GUI on the Pi (or extend current GUI with a “bench host” mode): UART tab, Nucleo LAN ping/curl, tail `~/bench_watch.log`. Bind to `.60` or use `ssh -L 8765:localhost:8765 pi@192.168.1.60` from the PC. **Not** a full move of build/clean/coverage — those stay on the PC with Cursor.
+```sh
+./build.sh pi-ops-gui install    # deploy scripts/pi/ops_gui + user systemd service
+# browse: http://192.168.1.60:8765
+./build.sh pi-ops-gui stop
+```
+Thin page only: Open UART (`/dev/ttyACM0`), ping/curl Nucleo `.61`, refresh `~/bench_watch.log`. Not build/clean/coverage (those stay on the PC).
 
 ### 32 — Pi GUI Load (stretch)
 Ops GUI button → OpenOCD load on the Pi (needs #28). Still no Cursor on the Pi.

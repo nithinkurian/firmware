@@ -38,6 +38,9 @@ Commands:
   pi-smoke [install]    - SSH to the Pi: ping+curl Nucleo .61 (#19); with install, also deploy the
                           5‑min bench_watch timer (#20). Needs ssh-copy-id once. PI_HOST=user@ip
   pi-static             - copy scripts/pi/set_static_ips.sh to the Pi and run it (eth .60, wifi .4)
+  pi-openocd            - start OpenOCD on the Pi (GDB :3333 on LAN). Stop: pi-kill-openocd
+  pi-debug <target>     - arm-none-eabi-gdb on PC → Pi OpenOCD (roadmap #30). OPENOCD_HOST=.60
+  pi-ops-gui [install|stop] - thin Pi ops GUI (uart / ping .61 / watch log) on :8765 (#31)
   test [suite...]       - the tests that need no board (default all): lint static uart swo consoles
                           kernel driver smoke gui; see test/run_tests.sh (static needs cppcheck)
   coverage pc|board|dump [target] - gcov: pc report; board report from .gcda; dump via OpenOCD+GDB
@@ -170,6 +173,20 @@ while [[ $# -gt 0 ]]; do
 			;;
 		pi-static)
 			exec bash "${SCRIPT_DIR}/scripts/pi/pi_lan.sh" static
+			;;
+		pi-openocd)
+			exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" openocd
+			;;
+		pi-kill-openocd)
+			exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" kill-openocd
+			;;
+		pi-debug)
+			shift
+			exec bash "${SCRIPT_DIR}/scripts/pi/remote_gdb.sh" debug "$@"
+			;;
+		pi-ops-gui)
+			shift
+			exec bash "${SCRIPT_DIR}/scripts/pi/deploy_ops_gui.sh" "$@"
 			;;
 		openocd|kill-openocd|load|loadsemi|debug|debugsemi|run|uart|semi|swo|decode|analyzer|imager)
 			BUILD_DIR="${SCRIPT_DIR}/build/scons" exec bash "${SCRIPT_DIR}/run.sh" "$@"

@@ -4,6 +4,7 @@
 1. `./build.sh openocd`: starts OpenOCD with its built-in `board/st_nucleo_h743zi.cfg` (ST-LINK on the Nucleo). GDB server on `localhost:3333`.
 2. `./build.sh load <target>`: runs `arm-none-eabi-gdb --command=build/scons/<target>/flash.gdb build/scons/<target>/firmware.elf`.
 3. `./build.sh debug <target>`: same with `debug.gdb`, but stays in `gdb -tui`. The script leaves the target running; press Ctrl-C to halt.
+3b. **ST‑LINK on the Pi:** `./build.sh pi-openocd` then `./build.sh pi-debug <target>` — GDB on the PC, OpenOCD on `192.168.1.60:3333` ([Bench LAN](bench_lan.md)).
 4. `./build.sh semi <target>` and `./build.sh swo <target>`: steps 1 and 2 plus a console in one terminal, for a `LOG_OUT=semi` or `LOG_OUT=swo` build. Each starts its own OpenOCD, flashes once port 3333 listens, and shows the output in the UART tool. See [Console](console.md#semihosting-console).
 
 All of these are implemented in `run.sh`. `build.sh` forwards them with `BUILD_DIR=build/scons`, and `build/scons/run.sh` (installed by the build) can be used directly from any directory.
