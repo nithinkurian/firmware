@@ -39,9 +39,9 @@ if ARGUMENTS.get('OPT', '0') not in opt_levels:
 	print('Unknown OPT=' + ARGUMENTS.get('OPT') + ', choose one of: ' + ', '.join(opt_levels))
 	Exit(2)
 
-#LOG_OUT=uart|semi|swo picks the driver log lines and printf go to (src/services/log_output.c).
-#On the PC all three write to stdout.
-log_outputs = {'uart': 'LOG_OUT_UART', 'semi': 'LOG_OUT_SEMI', 'swo': 'LOG_OUT_SWO'}
+#LOG_OUT=uart|semi|swo|cdc picks the driver log lines and printf go to (src/services/log_output.c).
+#On the PC all of them write to stdout. cdc = Nucleo CN13 user USB CDC ACM (TinyUSB).
+log_outputs = {'uart': 'LOG_OUT_UART', 'semi': 'LOG_OUT_SEMI', 'swo': 'LOG_OUT_SWO', 'cdc': 'LOG_OUT_CDC'}
 log_out = ARGUMENTS.get('LOG_OUT', 'uart')
 if log_out not in log_outputs:
 	print('Unknown LOG_OUT=' + log_out + ', choose one of: ' + ', '.join(log_outputs))

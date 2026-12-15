@@ -1,6 +1,6 @@
 /*
- * The log output (log_output.h): picks the LOG_OUT driver (SConstruct defines LOG_OUT_UART, LOG_OUT_SEMI or
- * LOG_OUT_SWO) and sends every log line and printf through it.
+ * The log output (log_output.h): picks the LOG_OUT driver (SConstruct defines LOG_OUT_UART,
+ * LOG_OUT_SEMI, LOG_OUT_SWO or LOG_OUT_CDC) and sends every log line and printf through it.
  *
  * Docs: src/services/drivers.md; docs/guides/console.md (reading each output on the PC).
  */
@@ -11,6 +11,16 @@
 //log_output_on_receive(): set by the app once its tasks exist, called from the receive interrupt
 static void (*volatile receive_callback)(void *arg);
 static void *volatile receive_arg;
+
+static void console_received(void *unused)
+{
+	(void)unused;
+	void (*callback)(void *arg) = receive_callback;
+	if(callback != NULL)
+	{
+		callback(receive_arg);
+	}
+}
 
 #if defined(LOG_OUT_SEMI)
 #include "drv/hal_semihosting.h"
@@ -24,6 +34,14 @@ static void *volatile receive_arg;
 #define LOG_NAME	"swo"
 #define LOG_GET_BAUD	HAL_SWO_IOCTL_GET_BAUD
 #define LOG_CAN_READ	false	//SWO only goes out
+#elif defined(LOG_OUT_CDC)
+#include "drv/hal_usb_cdc.h"
+#define LOG_DRIVER	hal_usb_cdc_console
+#define LOG_NAME	"cdc"
+#define LOG_GET_BAUD	0U		//USB packet framing, no UART baud
+#define LOG_CAN_READ	true
+static const hal_usb_cdc_config_t console_config = { .on_receive = console_received };
+#define LOG_CONFIG	(&console_config)
 #else
 #include "drv/hal_usart.h"
 #define LOG_DRIVER	hal_usart_console	//already a pointer: the board picks the instance
@@ -36,17 +54,6 @@ static void *volatile receive_arg;
 #ifndef CONSOLE_DMA
 #define CONSOLE_DMA	1	//SConstruct sets it from UART_DMA=; 0: the TX and RX FIFO interrupts
 #endif
-//The console config is fixed at boot, before the app's tasks exist, so on_receive goes through
-//here to whatever log_output_on_receive() registers later
-static void console_received(void *unused)
-{
-	(void)unused;
-	void (*callback)(void *arg) = receive_callback;
-	if(callback != NULL)
-	{
-		callback(receive_arg);
-	}
-}
 //The rest of the config stays 0: the board's default pins and buffers, priority, no timeouts
 static const hal_usart_config_t console_config = { .baud_rate = CONSOLE_BAUD, .on_receive = console_received,
 	.tx_dma = (CONSOLE_DMA != 0), .rx_dma = (CONSOLE_DMA != 0) };
@@ -103,7 +110,7 @@ const char *log_output_name(void)
 
 bool log_output_errors(log_output_errors_t *errors)
 {
-#if LOG_CAN_READ
+#if defined(LOG_OUT_UART) || (!defined(LOG_OUT_SEMI) && !defined(LOG_OUT_SWO) && !defined(LOG_OUT_CDC))
 	hal_usart_errors_t counters;
 	if(driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_GET_ERRORS, &counters) != DRIVER_OK)
 	{
@@ -123,7 +130,7 @@ bool log_output_errors(log_output_errors_t *errors)
 
 bool log_output_clear_errors(void)
 {
-#if LOG_CAN_READ
+#if defined(LOG_OUT_UART) || (!defined(LOG_OUT_SEMI) && !defined(LOG_OUT_SWO) && !defined(LOG_OUT_CDC))
 	return driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_CLEAR_ERRORS, NULL) == DRIVER_OK;
 #else
 	return false;
@@ -142,7 +149,7 @@ uint32_t log_output_baud(void)
 
 const char *log_output_dma(void)
 {
-#if LOG_CAN_READ
+#if defined(LOG_OUT_UART) || (!defined(LOG_OUT_SEMI) && !defined(LOG_OUT_SWO) && !defined(LOG_OUT_CDC))
 	uint32_t dma = 0;
 	if(driver_ioctl(LOG_DRIVER, HAL_USART_IOCTL_DMA, &dma) != DRIVER_OK)
 	{

@@ -14,5 +14,7 @@
 void hal_clock_init(void);
 //For the boot banner, e.g. "PLL1 400 MHz (HSI)"
 const char *hal_clock_name(void);
+//HSI48 on + USB kernel mux (board); no-op on PC. Used by USB CDC (CN13 / TinyUSB).
+void hal_clock_usb48_enable(void);
 
 #endif // HAL_CLOCK_H

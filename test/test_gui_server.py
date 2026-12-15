@@ -132,7 +132,7 @@ class GuiServerTest(unittest.TestCase):
 		self.assertEqual([t['name'] for t in config['targets']], ['h7-rtos', 'h7-free', 'pc'])
 		self.assertIn('pll400', config['options']['CLOCK']['values'])
 		self.assertIn('fault_div0', config['options']['DEMO']['values'])
-		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo'])
+		self.assertEqual(config['options']['LOG_OUT']['values'], ['uart', 'semi', 'swo', 'cdc'])
 		self.assertIn('swo', config['actions'])
 		self.assertIn('kill-openocd', config['actions'])
 		self.assertIn('ping-eth', config['actions'])

@@ -14,9 +14,11 @@
  *   led_blink_task      ("blink")
  *       YELLOW heartbeat; every blink_semaphore it takes becomes one long blink, and it notifies
  *       notification_task when the LED goes on and off
- *   console_task        ("console", LOG_OUT=uart only)
- *       sleeps until the UART receive interrupt notifies it (CONSOLE_INPUT), then collects what was
- *       typed on the PC (./build.sh uart, the GUI; on the PC build, stdin) into lines and runs each
+ *   usb_task            ("usb")
+ *       pumps TinyUSB (tud_task) so CN13 CDC keeps enumerating even when LOG_OUT=uart
+ *   console_task        ("console", LOG_OUT=uart or cdc)
+ *       sleeps until RX notifies it (CONSOLE_INPUT), then collects what was typed
+ *       (./build.sh uart / pi-uart, the GUI; on the PC build, stdin) into lines and runs each
  *       as a shell command (shell.c: help, tasks, led, eth, fault, errors, status, reset)
  *
  * RTOS features shown: tasks, queue, software timer, direct-to-task notification, counting
@@ -41,6 +43,7 @@
 #include "demo.h"
 #include "hal_watchdog.h"
 #include "hal_eth.h"
+#include "hal_usb.h"
 #include "rtos.h"
 
 #define WATCHDOG_TIMEOUT_MS	2000	//IWDG1; blink must feed within this
@@ -61,6 +64,7 @@
 #define CONSOLE_INPUT		0x01	//console's notification bit: the UART received bytes
 #define CONSOLE_IDLE_MS		1000	//console reads anyway after this long without a notification
 #define ETH_POLL_MS		10	//ARP/ICMP RX poll period
+#define USB_POLL_MS		1	//TinyUSB tud_task period (enumeration + CDC)
 
 //Each log_write needs ~0.5-1 KB of stack (line buffer, vsnprintf, _write); exception frames come
 //on top. The status line shows how much of it each task really uses.
@@ -83,6 +87,7 @@ static void queue_receive_task(void* parameters);
 static void notification_task(void* parameters);
 static void console_task(void* parameters);
 static void eth_task(void* parameters);
+static void usb_task(void* parameters);
 static void console_received(void *console_task_handle);
 static void timer_callback(timerhandle_t timer_handle);
 
@@ -155,6 +160,10 @@ int main(void)
 		LOG_ERR("boot", "ETH init failed (no ping until fixed)");
 	}
 
+	//6c. User USB (CN13 OTG FS + TinyUSB). Always on H7 so the Pi sees CDC even if LOG_OUT=uart.
+	//LOG_OUT=cdc also inits via the console driver; usb_board_init is idempotent.
+	hal_usb_init();
+
 	//7. Create everything the tasks use before any task runs: nothing below runs until run_scheduler()
 	led_blink_task_handle     = check_created(create_task(led_blink_task, "blink", TASK_STACK_BYTES, APP_PRIORITY), "blink task");
 	notification_task_handle  = check_created(create_task(notification_task, "notify", TASK_STACK_BYTES, APP_PRIORITY), "notify task");
@@ -172,6 +181,10 @@ int main(void)
 	{
 		taskhandle_t eth = check_created(create_task(eth_task, "eth", ETH_STACK_BYTES, APP_PRIORITY), "eth task");
 		status_watch_task(eth);
+	}
+	{
+		taskhandle_t usb = check_created(create_task(usb_task, "usb", TASK_STACK_BYTES, APP_PRIORITY), "usb task");
+		status_watch_task(usb);
 	}
 	if(log_output_can_read())
 	{
@@ -333,6 +346,18 @@ static void eth_task(void* parameters)
 	{
 		eth_poll();
 		rtos_delay_ms(ETH_POLL_MS);
+	}
+}
+
+//TinyUSB needs tud_task often; keep enumeration and CDC RX alive while other tasks sleep.
+static void usb_task(void* parameters)
+{
+	(void)parameters;
+	LOG_DBG("usb", "started");
+	while(1)
+	{
+		hal_usb_task();
+		rtos_delay_ms(USB_POLL_MS);
 	}
 }
 

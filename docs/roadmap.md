@@ -26,8 +26,8 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 30 | Optional: OpenOCD on Pi, **GDB on PC** → `192.168.1.60:3333` (Cursor debug, cable stays on Pi) | Done — `./build.sh pi-openocd` / `pi-debug` |
 | 31 | Ops GUI on Pi: uart + ping/curl `.61` + watch-log tail (LAN bind / SSH tunnel); **not** full build GUI | Done — `./build.sh pi-ops-gui` → http://192.168.1.60:8765 |
 | 32 | Pi GUI OpenOCD/Load + PC GUI ST-LINK host = Pi (openocd/load/uart/dump/update ops) | Done |
-| 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Pending — after 26 (HW check now; FW later) |
-| 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Pending — after 33 (big FW; after LEDs OK is fine) |
+| 33 | Second cable: Nucleo **user USB** (MCU) → Pi USB port | Done — cable + LD power |
+| 34 | Firmware: USB device + **CDC ACM only** (no DFU yet) | Done — TinyUSB on CN13; `cafe:4001` → `/dev/ttyACM1`; `LOG_OUT=cdc` shell |
 | 35 | Pi: second TTY from CDC; ops GUI / shell over CDC as well as ST‑LINK VCP | Pending — after 34 |
 | — | DFU / bulk / MSC over user USB | **Later** — not in this plan |
 
@@ -53,7 +53,7 @@ Single plan of next actions (ordered by what you can do first), then detail for 
 | 24 | Firmware: UART link Nucleo ↔ M5 | Pending — after 23 |
 | 25 | Stretch: M5 Wi‑Fi ↔ Nucleo/Pi | Pending — after 24 |
 
-**Next:** **#33** plug user USB; Fri/Sat kit → morpho **#7–15**. CDC FW **#34** after LEDs OK. Stages: [Firmware stages](#firmware-stages).
+**Next:** Fri/Sat kit → morpho **#7–15**, or CDC on ops GUI **#35**. Stages: [Firmware stages](#firmware-stages).
 
 ## Detailed actions (pending)
 How to do each open Plan row.
@@ -90,10 +90,10 @@ Thin page only: Open UART (`/dev/ttyACM0`), ping/curl Nucleo `.61`, refresh `~/b
 Ops GUI button → OpenOCD load on the Pi (needs #28). Still no Cursor on the Pi.
 
 ### 33 — User USB cable (STM32 ↔ Pi)
-Second micro‑USB: Nucleo **user USB** connector (STM32 OTG FS — not ST‑LINK) into another Pi USB port. Check UM1974 solder bridges / jumpers so the MCU USB is enabled. Until #34, the Pi may see no useful device (or only power) — that is expected.
+Done — second micro‑USB: Nucleo **user USB** (CN13, STM32 OTG FS) into a Pi USB port. UM1974 SB132/SB133 ON.
 
 ### 34 — Firmware: USB CDC (enough for now)
-USB device (FS) + **CDC ACM only**. Nucleo enumerates on the Pi as a serial gadget (`/dev/ttyACM*` next to ST‑LINK VCP). Mirror or alternate log/shell. OpenOCD/ST‑LINK load stays the flash path. **DFU deferred** (needs bootloader; current load flow unchanged).
+Done — TinyUSB DWC2 + CDC ACM on PA11/PA12; HSI48 USB clock; `LOG_OUT=cdc`. Pi: `lsusb` shows `cafe:4001` and a second `/dev/ttyACM*` (usually `ttyACM1`). Flash stays OpenOCD/ST‑LINK. See [Console](guides/console.md#usb-cdc-console) / [Bench LAN](guides/bench_lan.md).
 
 ### 35 — Use CDC on the Pi
 Two serial devices: ST‑LINK VCP (debug/console) + CDC (MCU USB). Point uart tool / ops GUI at CDC when useful; keep ST‑LINK for OpenOCD/load.
@@ -232,8 +232,8 @@ How-to for LAN/Pi (IPs, `ssh-copy-id`, `pi-static`, `pi-smoke`, watcher log): **
 - RTOS backends: custom RTOS, FreeRTOS, pthread (PC), behind one API (`src/os/include/rtos.h`).
 - RTOS features: task notification, queue, software timer, counting and binary semaphores, mutex (no priority inheritance in the custom RTOS), delay, delay until, task priorities (custom RTOS and FreeRTOS), stack high-water marks and an overflow canary.
 - Firmware: HAL between application and board, clock setup (HSI or PLL1 400 MHz), fault handlers with a decodable dump, IWDG1 (~2 s, fed by blink; `DEMO=watchdog`).
-- Drivers: one lifecycle for all (`src/services/driver.c`), used by the console UART (RX ring + shell), semihosting, SWO and the GPIO pins.
-- Log output chosen at build time with `LOG_OUT=uart|semi|swo`, one image per target (semihosting and SWO not yet tested on the board).
+- Drivers: one lifecycle for all (`src/services/driver.c`), used by the console UART (RX ring + shell), USB CDC, semihosting, SWO and the GPIO pins.
+- Log output chosen at build time with `LOG_OUT=uart|semi|swo|cdc`, one image per target (semihosting and SWO not yet tested on the board; CDC verified on Pi as `/dev/ttyACM1`).
 - Build and tools: SCons, flashing and debugging through OpenOCD and GDB, UART / semi / SWO consoles, fault decoder, web GUI, CI on GitHub Actions.
 - Coverage: PC `./build.sh coverage pc`; on-target dump + board report — [Coverage](guides/coverage.md).
 - Bench GPIO stage 1 firmware: shell / GUI `leds` (hardware after morpho headers).

@@ -13,6 +13,7 @@ What the firmware uses on the board. Pin functions are in the board user manual 
 | MCO2 clock output (`DEMO=mco2`), AF0 | PC9 (CN8 pin 4) | `src/bsp/h7/hal_demo.c` |
 | SWD to the on-board ST-LINK | PA13 / PA14 | used by OpenOCD |
 | SWO (TRACESWO, AF0) to the on-board ST-LINK, `LOG_OUT=swo` | PB3 | `src/bsp/h7/drv/hal_swo.c` |
+| USB OTG FS DM / DP (user micro-USB CN13), AF10 | PA11 / PA12 | `src/bsp/h7/usb/` (TinyUSB CDC); UM1974 SB132/SB133 ON |
 | Bench 16-LED morpho bank (GPIO stage 1) | see [Bench station](../../../docs/guides/bench_station.md) | `src/services/led.c` (pin table), `bench_leds.c`, shell `leds` |
 
 The LED roles are named after their use, not their colour; check the colours on your board revision in UM1974. What each LED shows is in [Console](../../../docs/guides/console.md#leds).
@@ -21,7 +22,7 @@ The LED roles are named after their use, not their colour; check the colours on 
 Sources on the chip and board:
 - HSI: internal RC, 64 MHz. The reset clock, and the one the firmware uses.
 - HSE: external, 4-48 MHz (8 MHz from the ST-LINK MCO on the Nucleo). Not used yet.
-- CSI 4 MHz, HSI48 48 MHz, LSI 32 kHz: internal RC oscillators. LSI clocks IWDG1 (`hal_watchdog.c`, ~2 s).
+- CSI 4 MHz, HSI48 48 MHz, LSI 32 kHz: internal RC oscillators. LSI clocks IWDG1 (`hal_watchdog.c`, ~2 s). HSI48 clocks USB2 OTG FS when CDC is used (`hal_clock_usb48_enable`).
 - LSE: 32.768 kHz crystal. Not used yet.
 - Three PLLs. PLL1 makes the system clock with `CLOCK=pll400`.
 

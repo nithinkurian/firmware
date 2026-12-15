@@ -544,6 +544,10 @@ _Static_assert(offsetof(IWDG_RegDef_t, WINR) == 0x10, "IWDG layout");
 #define IRQ_NO_USART6               71
 #define IRQ_NO_UART7                82
 #define IRQ_NO_UART8                83
+#define IRQ_NO_OTG_FS_EP1_OUT       98
+#define IRQ_NO_OTG_FS_EP1_IN        99
+#define IRQ_NO_OTG_FS_WKUP          100
+#define IRQ_NO_OTG_FS               101	//USB2 OTG FS (user CN13)
 
 /*
  *  NVIC IRQ (Interrupt Request) Priority: 0 is the most urgent, 15 the least. A lower number

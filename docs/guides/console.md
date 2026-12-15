@@ -18,7 +18,7 @@ Levels: info says what happened, a few lines every 5 s. Debug adds the detail be
 
 Colours: the time is dark gray. The level letter is bold red `E`, bold yellow `W`, bold green `I` or gray `D`. Each tag keeps its own colour, so one task's lines are easy to follow. Error messages are bold red, warnings yellow, info in the normal colour, and debug messages gray so they stay in the background. The boot lines are white on yellow, so a restart stands out when scrolling back. `COLOUR=0` turns colours off.
 
-Where the bytes go (USART3, semihosting or SWO, chosen with `LOG_OUT`, and why lines never mix) is in [Debug](debug.md#where-output-goes).
+Where the bytes go (USART3, user-USB CDC, semihosting or SWO, chosen with `LOG_OUT`, and why lines never mix) is in [Debug](debug.md#where-output-goes).
 
 ## LEDs
 | LED | Meaning |
@@ -43,7 +43,7 @@ With `--expect`, any `E` line fails the run (exit 2) unless `--allow-errors` is 
 Typing: lines typed in the terminal running `./build.sh uart` go to the board after Enter, exactly as typed (ending in `\n`, nothing added), and the console task runs each one as a shell command (below). `--send TEXT` sends bytes once the port is open, with `\n`, `\r`, `\t` and `\xNN` escapes, for scripted checks: `./build.sh uart --send 'tasks\n' --expect 'shell +: console +2 +running'`. The GUI's UART and Run on PC tabs have an input box with a line ending choice (see [Web GUI](gui.md)); `uart.py` forwards whatever comes on its stdin, so a pipe works too. On the PC build, the console task reads stdin: type into `./build.sh run pc`.
 
 ### Shell commands
-With `LOG_OUT=uart` (and on the PC), each typed line is a command: words separated by spaces, `\r` or `\n` ends the line. Every answer is a log line tagged `shell`, starting with the command echoed back (`I shell : > led red on`). An unknown command or wrong arguments give a `W` line with the usage. The code is in `src/app/shell.c`; the commands run in the console task.
+With `LOG_OUT=uart` or `LOG_OUT=cdc` (and on the PC), each typed line is a command: words separated by spaces, `\r` or `\n` ends the line. Every answer is a log line tagged `shell`, starting with the command echoed back (`I shell : > led red on`). An unknown command or wrong arguments give a `W` line with the usage. The code is in `src/app/shell.c`; the commands run in the console task.
 
 | Command | What it does |
 |---|---|
@@ -70,6 +70,17 @@ I shell  : rx           2  blocked    ...%  ...
 I shell  : console      2  running    ...%  ...
 I shell  : cpu over the last 5000 ms
 ```
+
+## USB CDC console
+For an image built with `LOG_OUT=cdc`. Log and shell use the Nucleo **user USB** connector (CN13 → STM32 OTG FS), not the ST-LINK VCP. On the Pi (ST-LINK + user USB both plugged in):
+```sh
+./build.sh COVERAGE=0 LOG_OUT=cdc h7-rtos
+./build.sh pi-load h7-rtos
+ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'
+# expect 0483:374b (ST-LINK → ttyACM0) and cafe:4001 (CDC → ttyACM1)
+./build.sh pi-uart --port /dev/ttyACM1 --send 'help\n' --expect 'shell +: > help'
+```
+BAUD is ignored (USB packet framing). Flash still goes through ST-LINK/OpenOCD. Dual-shell mux (both ports at once) is out of scope — [Roadmap #35](../roadmap.md).
 
 ## Semihosting console
 For an image built with `LOG_OUT=semi`. `./build.sh semi <target>` is the same console as `uart`, but semihosting output appears wherever OpenOCD prints, so `semi` starts OpenOCD itself and sends its output into the tool with `--port -`. Once OpenOCD listens, it flashes `firmware.elf`. The options are the same as for `uart`, and logs go to `build/logs/semi_*.log`. OpenOCD's own `Info :` lines appear too. Stop any other OpenOCD first, because the ST-LINK can only be used by one. Ctrl-C stops both.

@@ -24,7 +24,7 @@ Firmware: H7 MAC + LAN8742 RMII; tiny stack (ARP, ICMP echo, TCP HTTP `GET /` on
 | HTTP | `curl http://192.168.1.61/` |
 | Shell | `eth` ([Console](console.md#shell-commands)) |
 | GUI (PC today) | **Nucleo LAN** — Ping / HTTP / Open in browser ([GUI](gui.md)) |
-| Pi host (next) | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC (#33–35); ops GUI — [Roadmap #26–35](../roadmap.md#plan) |
+| Pi host | ST‑LINK USB → OpenOCD + USART3 VCP; **user USB** → STM32 CDC ACM (`LOG_OUT=cdc`, usually `/dev/ttyACM1`) — [Console](console.md#usb-cdc-console); ops GUI port picker — [Roadmap #35](../roadmap.md#plan) |
 
 ### ST‑LINK on the Pi (permissions)
 If OpenOCD prints `LIBUSB_ERROR_ACCESS`, install udev rules (once), then unplug/replug if needed:
@@ -46,6 +46,11 @@ ssh pi@192.168.1.60 'openocd -f board/st_nucleo_h743zi.cfg -c "program ~/firmwar
 ```sh
 ssh pi@192.168.1.60
 # after reset, use scripts/uart.py or: python3 -m serial.tools.miniterm /dev/ttyACM0 115200
+```
+**User USB CDC** (`LOG_OUT=cdc`): second ACM next to ST-LINK — [Console](console.md#usb-cdc-console).
+```sh
+ssh pi@192.168.1.60 'lsusb; ls -l /dev/ttyACM*'   # cafe:4001 → ttyACM1 typically
+./build.sh pi-uart --port /dev/ttyACM1
 ```
 
 **Remote GDB (#30)** — OpenOCD on Pi, GDB on PC (ST‑LINK cable stays on Pi):

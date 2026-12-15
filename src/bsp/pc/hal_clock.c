@@ -15,3 +15,7 @@ const char *hal_clock_name(void)
 {
 	return "host";
 }
+
+void hal_clock_usb48_enable(void)
+{
+}

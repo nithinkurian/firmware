@@ -50,12 +50,27 @@ extern uint32_t SystemCoreClock;
 #define USART234578SEL_Pos	0U	//D2CCIP2R[2:0]: USART2/3, UART4/5/7/8
 #define USART16SEL_Pos		3U	//D2CCIP2R[5:3]: USART1/6
 #define USARTSEL_HSI		3U	//value of either field for hsi_ker_ck
+#define USBSEL_Pos		20U	//D2CCIP2R[21:20]: USB kernel clock
+#define USBSEL_HSI48		3U	//hsi48_ck
+#define RCC_CR_HSI48ON		(1U << 12)
+#define RCC_CR_HSI48RDY		(1U << 13)
+#define PWR_CR3_USB33DEN	(1U << 24)	//USB VDD33USB voltage detector
+#define PWR_CR3_USBREGEN	(1U << 25)	//USB regulator enable (when present)
 
 //Every USART/UART kernel clock = HSI, so the baud rate doesn't depend on the bus clocks
 static void usart_clock_from_hsi(void)
 {
 	RCC->D2CCIP2R = (RCC->D2CCIP2R & ~((0x7UL << USART234578SEL_Pos) | (0x7UL << USART16SEL_Pos)))
 	              | (USARTSEL_HSI << USART234578SEL_Pos) | (USARTSEL_HSI << USART16SEL_Pos);
+}
+
+//48 MHz for USB2 OTG FS (CN13 user USB / TinyUSB CDC). Safe to call more than once.
+void hal_clock_usb48_enable(void)
+{
+	PWR->CR3 |= PWR_CR3_USB33DEN;
+	RCC->CR |= RCC_CR_HSI48ON;
+	while(!(RCC->CR & RCC_CR_HSI48RDY));
+	RCC->D2CCIP2R = (RCC->D2CCIP2R & ~(3UL << USBSEL_Pos)) | (USBSEL_HSI48 << USBSEL_Pos);
 }
 
 #if defined(CLOCK_PLL400)

@@ -17,6 +17,8 @@ source.append('hal_demo.c')
 source.append('hal_watchdog.c')
 source.append('drv/hal_semihosting.c')
 source.append('drv/hal_swo.c')
+source.append('drv/hal_usb_cdc.c')
+source.append('hal_usb.c')
 source.append('drv/hal_eth.c')
 
 Import('bsp_defines')
