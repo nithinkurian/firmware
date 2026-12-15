@@ -415,7 +415,9 @@ case "$action" in
         if [[ "${STLINK_HOST:-local}" == pi ]]; then
             gdb_host="${OPENOCD_HOST:-192.168.1.60}"
             if ! timeout 0.3 bash -c "echo >/dev/tcp/${gdb_host}/3333" 2>/dev/null; then
-                die "OpenOCD not reachable at ${gdb_host}:3333 (ST-LINK on Pi). On PC: ./build.sh pi-openocd — or Pi ops GUI OpenOCD"
+                echo "coverage-dump: OpenOCD not on ${gdb_host}:3333 — starting pi-openocd…"
+                bash "${REPO_ROOT}/scripts/pi/remote_gdb.sh" openocd || \
+                    die "could not start OpenOCD on Pi (ST-LINK). Try: ./build.sh pi-openocd"
             fi
         else
             require_openocd
